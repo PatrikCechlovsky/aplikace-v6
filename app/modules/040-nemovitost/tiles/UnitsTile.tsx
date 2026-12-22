@@ -645,16 +645,6 @@ export default function UnitsTile({
           }
           break
         
-        case 'add':
-          if (viewMode === 'attachments-manager') {
-            const api = attachmentsManagerApiRef.current
-            if (api) api.add()
-            break
-          }
-          // Pro list mode - přidat novou jednotku (implementováno později)
-          break
-        
-        case 'view':
         case 'detail':
           if (viewMode === 'attachments-manager') {
             const api = attachmentsManagerApiRef.current
@@ -662,15 +652,7 @@ export default function UnitsTile({
             break
           }
           break
-        
-        case 'edit':
-          if (viewMode === 'attachments-manager') {
-            const api = attachmentsManagerApiRef.current
-            if (api) api.edit()
-            break
-          }
-          break
-        
+
         case 'attachmentsNewVersion':
           if (viewMode === 'attachments-manager') {
             const api = attachmentsManagerApiRef.current

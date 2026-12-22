@@ -79,7 +79,6 @@ function generateIcons() {
 
     // Končí tabulka – prázdný řádek nebo něco jiného než "|"
     if (!line.startsWith("|")) {
-      mode = mode; // nic, jen pokračujeme
       continue;
     }
 

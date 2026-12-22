@@ -949,18 +949,6 @@ export default function DetailAttachmentsSection({
 // ============================================================================
 // 6) RENDER
 // ============================================================================
-  if (!canLoad) {
-    return (
-      <div className="detail-view__section">
-        <div className="detail-form__hint">
-          Přílohy budou dostupné po uložení záznamu.
-          <br />
-          Režim: <strong>{mode}</strong>
-        </div>
-      </div>
-    )
-  }
-
   const filteredCount = filteredRows.length
 
   // V manager variantě nechceme zobrazovat nadpis "Přílohy" - je to v TileLayout
@@ -1040,6 +1028,83 @@ export default function DetailAttachmentsSection({
     })
   }, [viewRows, resolveName, handleOpenLatestByPath, resolveEntityTypeLabel, resolveEntityName])
 
+
+  // ==========================================================================
+  // MANAGER (ListView + panel + verze/historie) – bez lokálních tlačítek
+  // ==========================================================================
+  const managerRows: ListViewRow<AttachmentRow>[] = listRows
+  const expandedVersions = expandedDocId ? versionsByDocId[expandedDocId] ?? [] : []
+
+  // history rows (sloupce stejné jako nahoře)
+  // Filtr z historie byl odstraněn podle požadavku uživatele
+  const historyRows: ListViewRow<AttachmentVersionRow>[] = useMemo(() => {
+    if (!expandedDocId) return []
+    const entityTypeLabel = selectedRow ? resolveEntityTypeLabel(selectedRow) : '—'
+    const entityName = selectedRow ? resolveEntityName(selectedRow) : '—'
+    const q = historyFilter.trim().toLowerCase()
+    const filteredVersions = q
+      ? expandedVersions.filter((v) => {
+          const title = (v.title ?? selectedRow?.title ?? '').toLowerCase()
+          const desc = (v.description ?? selectedRow?.description ?? '').toLowerCase()
+          const file = (v.file_name ?? '').toLowerCase()
+          return title.includes(q) || desc.includes(q) || file.includes(q)
+        })
+      : expandedVersions
+
+    return filteredVersions.map((v) => {
+      const who = resolveName(null, v.created_by)
+
+      // ✅ snapshot metadat pro konkrétní verzi (fallback pro staré řádky)
+      const vTitle = (v.title ?? selectedRow?.title) ?? '—'
+      const vDesc = (v.description ?? selectedRow?.description) ?? '—'
+
+      return {
+        id: v.id,
+        raw: v,
+        data: {
+          title: (
+            <span className="detail-attachments__cell-title">
+              {vTitle}
+              {v.is_archived ? <span className="detail-attachments__archived-badge">archiv</span> : null}
+            </span>
+          ),
+          description: <span className="detail-attachments__muted">{vDesc}</span>,
+          entityType: <span className="detail-attachments__muted">{entityTypeLabel}</span>,
+          entityName: <span className="detail-attachments__muted">{entityName}</span>,
+          file: (
+            <button
+              type="button"
+              className="detail-attachments__link"
+              onClick={() => void openFileByPath(v.file_path)}
+              disabled={!v.file_path}
+              title={v.file_name ?? ''}
+              aria-label={v.file_name ?? 'Otevřít verzi'}
+            >
+              {v.file_name ?? '—'}
+            </button>
+          ),
+          ver: <span className="detail-attachments__muted">v{String(v.version_number ?? 0).padStart(3, '0')}</span>,
+          uploaded: (
+            <span className="detail-attachments__muted">
+              {formatDateTime(v.created_at)} • kdo: {who}
+            </span>
+          ),
+        },
+      }
+    })
+  }, [expandedDocId, expandedVersions, historyFilter, resolveName, openFileByPath, selectedRow, resolveEntityTypeLabel, resolveEntityName])
+
+  if (!canLoad) {
+    return (
+      <div className="detail-view__section">
+        <div className="detail-form__hint">
+          Přílohy budou dostupné po uložení záznamu.
+          <br />
+          Režim: <strong>{mode}</strong>
+        </div>
+      </div>
+    )
+  }
 
   // READ-ONLY UI (nebo manager bez práv)
   if (!isManager) {
@@ -1140,70 +1205,6 @@ export default function DetailAttachmentsSection({
       </div>
     )
   }
-  // ==========================================================================
-  // MANAGER (ListView + panel + verze/historie) – bez lokálních tlačítek
-  // ==========================================================================
-  const managerRows: ListViewRow<AttachmentRow>[] = listRows
-  const expandedVersions = expandedDocId ? versionsByDocId[expandedDocId] ?? [] : []
-
-  // history rows (sloupce stejné jako nahoře)
-  // Filtr z historie byl odstraněn podle požadavku uživatele
-  const historyRows: ListViewRow<AttachmentVersionRow>[] = useMemo(() => {
-    if (!expandedDocId) return []
-    const entityTypeLabel = selectedRow ? resolveEntityTypeLabel(selectedRow) : '—'
-    const entityName = selectedRow ? resolveEntityName(selectedRow) : '—'
-    const q = historyFilter.trim().toLowerCase()
-    const filteredVersions = q
-      ? expandedVersions.filter((v) => {
-          const title = (v.title ?? selectedRow?.title ?? '').toLowerCase()
-          const desc = (v.description ?? selectedRow?.description ?? '').toLowerCase()
-          const file = (v.file_name ?? '').toLowerCase()
-          return title.includes(q) || desc.includes(q) || file.includes(q)
-        })
-      : expandedVersions
-
-    return filteredVersions.map((v) => {
-      const who = resolveName(null, v.created_by)
-
-      // ✅ snapshot metadat pro konkrétní verzi (fallback pro staré řádky)
-      const vTitle = (v.title ?? selectedRow?.title) ?? '—'
-      const vDesc = (v.description ?? selectedRow?.description) ?? '—'
-
-      return {
-        id: v.id,
-        raw: v,
-        data: {
-          title: (
-            <span className="detail-attachments__cell-title">
-              {vTitle}
-              {v.is_archived ? <span className="detail-attachments__archived-badge">archiv</span> : null}
-            </span>
-          ),
-          description: <span className="detail-attachments__muted">{vDesc}</span>,
-          entityType: <span className="detail-attachments__muted">{entityTypeLabel}</span>,
-          entityName: <span className="detail-attachments__muted">{entityName}</span>,
-          file: (
-            <button
-              type="button"
-              className="detail-attachments__link"
-              onClick={() => void openFileByPath(v.file_path)}
-              disabled={!v.file_path}
-              title={v.file_name ?? ''}
-              aria-label={v.file_name ?? 'Otevřít verzi'}
-            >
-              {v.file_name ?? '—'}
-            </button>
-          ),
-          ver: <span className="detail-attachments__muted">v{String(v.version_number ?? 0).padStart(3, '0')}</span>,
-          uploaded: (
-            <span className="detail-attachments__muted">
-              {formatDateTime(v.created_at)} • kdo: {who}
-            </span>
-          ),
-        },
-      }
-    })
-  }, [expandedDocId, expandedVersions, historyFilter, resolveName, openFileByPath, selectedRow, resolveEntityTypeLabel, resolveEntityName])
 
   const selectedTitle = selectedRow?.title?.trim() ? selectedRow.title : '—'
 

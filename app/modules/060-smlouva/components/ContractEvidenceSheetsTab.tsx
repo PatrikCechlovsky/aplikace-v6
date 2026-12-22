@@ -102,7 +102,20 @@ function getSortValue(item: EvidenceSheetListItem, key: string): string | number
   }
 }
 
-export default function ContractEvidenceSheetsTab({
+export default function ContractEvidenceSheetsTab(props: Props) {
+  const { contractId } = props
+  if (!contractId || contractId === 'new') {
+    return (
+      <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>
+        Evidenční listy budou dostupné po uložení smlouvy.
+      </div>
+    )
+  }
+
+  return <SavedContractEvidenceSheets {...props} />
+}
+
+function SavedContractEvidenceSheets({
   contractId,
   contractNumber,
   contractSignedAt,
@@ -144,14 +157,6 @@ export default function ContractEvidenceSheetsTab({
     colOrder: [],
     colHidden: [],
   })
-
-  if (!contractId || contractId === 'new') {
-    return (
-      <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>
-        Evidenční listy budou dostupné po uložení smlouvy.
-      </div>
-    )
-  }
 
   const load = useCallback(async () => {
     try {

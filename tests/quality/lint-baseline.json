@@ -1,7 +1,1 @@
-{
-  "app/UI/detail-sections/DetailAttachmentsSection.tsx react-hooks/rules-of-hooks": 4,
-  "app/modules/010-sprava-uzivatelu/forms/UserDetailFrame.tsx no-unsafe-finally": 1,
-  "app/modules/040-nemovitost/tiles/UnitsTile.tsx no-duplicate-case": 3,
-  "app/modules/060-smlouva/components/ContractEvidenceSheetsTab.tsx react-hooks/rules-of-hooks": 16,
-  "scripts/generate-icons-from-md.js no-self-assign": 1
-}
+{}

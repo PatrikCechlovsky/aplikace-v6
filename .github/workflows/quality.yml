@@ -50,8 +50,8 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm ci --prefix tests/quality --ignore-scripts --no-audit --no-fund
-      - name: ESLint – žádné nové chyby proti evidovanému stavu
-        run: node tests/quality/lint.mjs
+      - name: ESLint – žádné chyby
+        run: node tests/quality/lint.mjs --strict
       - name: Testy služeb, API, oprávnění a transakcí v paměti
         run: NODE_PATH="$PWD/tests/quality/node_modules" node --test tests/*.test.cjs tests/*.pg.cjs
       - name: Testy exportu bez připojení k databázi

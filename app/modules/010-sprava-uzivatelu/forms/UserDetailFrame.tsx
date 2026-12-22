@@ -502,8 +502,7 @@ export default function UserDetailFrame({
         setInviteError(e?.message ?? 'Chyba načtení pozvánky')
         setLatestInvite(null)
       } finally {
-        if (!mounted) return
-        setInviteLoading(false)
+        if (mounted) setInviteLoading(false)
       }
     }
 
