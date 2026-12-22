@@ -107,6 +107,14 @@ function addDaysToDateString(dateString: string | null, days: number): string | 
   return date.toISOString().slice(0, 10)
 }
 
+function resolveServiceName(...candidates: Array<string | null | undefined>): string {
+  for (const candidate of candidates) {
+    const value = (candidate ?? '').trim()
+    if (value) return value
+  }
+  return ''
+}
+
 function buildFormValueFromRow(row: UnitServiceRow): ServiceFormValue {
   const resolvedCategoryId = row.resolved_category_id ?? row.category_id ?? null
   const resolvedBillingTypeId = row.resolved_billing_type_id ?? row.billing_type_id ?? null
@@ -115,7 +123,7 @@ function buildFormValueFromRow(row: UnitServiceRow): ServiceFormValue {
 
   return {
     serviceId: row.service_id ?? '',
-    name: row.name ?? row.service_name ?? row.catalog_service_name ?? '',
+    name: resolveServiceName(row.name, row.service_name, row.catalog_service_name),
     categoryId: resolvedCategoryId,
     billingTypeId: resolvedBillingTypeId,
     unitId: resolvedUnitId,
@@ -146,7 +154,7 @@ function hasDuplicateServiceName(
   if (!normalized) return false
   return services.some((s) => {
     if (currentId && s.id === currentId) return false
-    const serviceName = s.name ?? s.service_name ?? s.catalog_service_name ?? ''
+    const serviceName = resolveServiceName(s.name, s.service_name, s.catalog_service_name)
     return normalizeServiceName(serviceName) === normalized
   })
 }
