@@ -14,6 +14,7 @@ Tento adresář obsahuje detailní dokumentaci všech významných implementací
 | [CHANGELOG-RELATIONS-LIST-BADGES.md](CHANGELOG-RELATIONS-LIST-BADGES.md) | 25.1.2026 | 🎨 **Barevné štítky a statusy ve vazbách**<br/>- Vazby používají stejné barevné badge jako entity<br/>- Status jednotky má český popisek + ikonu<br/>- Aktualizováno napříč moduly 030/040/050 |
 | [CHANGELOG-2026-02-services-and-rls.md](CHANGELOG-2026-02-services-and-rls.md) | 11.2.2026 | 🧾 **Služby + RLS + kvalita dat**<br/>- Nová služba v sidebaru + create form<br/>- Filtry katalogu při přidávání služeb<br/>- RLS pro delegáty (účty, nemovitosti, jednotky)<br/>- Sync bank list dle ČNB + PSČ formátování |
 | [CHANGELOG-2026-02-subjects-module.md](CHANGELOG-2026-02-subjects-module.md) | 11.2.2026 | 👤 **Modul Subjekty**<br/>- Nový modul 800 pro centrální seznam subjektů<br/>- Detail s účty, zástupci, přílohami a systémem<br/>- Role flagy + migrace sloupců |
+| [CHANGELOG-2026-12-svj-unit-services-import.md](CHANGELOG-2026-12-svj-unit-services-import.md) | 22.12.2026 | 🧾 **SVJ import do služeb jednotek + formuláře katalogu**<br/>- SVJ data přesunuta do `unit_services` (landlord náklady)<br/>- stabilní párování na `service_catalog` bez duplicit<br/>- měsíční periodicita + roční vyúčtování<br/>- oprava zobrazení názvu katalogové služby po uložení |
 
 ---
 
