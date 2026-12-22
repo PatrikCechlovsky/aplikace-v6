@@ -723,10 +723,6 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
   const canGoPrevious = selectedIndex > 0
   const canGoNext = selectedIndex >= 0 && selectedIndex < services.length - 1
   const positionLabel = selectedIndex >= 0 ? `${selectedIndex + 1}/${orderedServices.length}` : null
-  const selectedServiceLabel = useMemo(
-    () => resolveServiceName(formValue.name, selectedRow?.service_name, selectedRow?.catalog_service_name, selectedRow?.name),
-    [formValue.name, selectedRow]
-  )
 
   if (!unitId || unitId === 'new') {
     return (
@@ -979,15 +975,6 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
                 </div>
               </div>
 
-              <div className="detail-form__field detail-form__field--span-2">
-                <label className="detail-form__label">Aktuální služba</label>
-                <input
-                  className="detail-form__input"
-                  value={selectedServiceLabel}
-                  readOnly
-                />
-              </div>
-
               {!isCustomService && (
                 <div className="detail-form__field detail-form__field--span-2">
                   <label className="detail-form__label">Katalogová služba</label>
@@ -1047,15 +1034,17 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
                 </div>
               )}
 
-              <div className="detail-form__field detail-form__field--span-2">
-                <label className="detail-form__label">Název služby</label>
-                <input
-                  className="detail-form__input"
-                  value={formValue.name}
-                  onChange={(e) => setFormValue((prev) => ({ ...prev, name: e.target.value }))}
-                  readOnly={isFormReadOnly || !isCustomService}
-                />
-              </div>
+              {isCustomService && (
+                <div className="detail-form__field detail-form__field--span-2">
+                  <label className="detail-form__label">Název služby</label>
+                  <input
+                    className="detail-form__input"
+                    value={formValue.name}
+                    onChange={(e) => setFormValue((prev) => ({ ...prev, name: e.target.value }))}
+                    readOnly={isFormReadOnly}
+                  />
+                </div>
+              )}
 
               {isCopyMode && (
                 <div className="detail-form__field detail-form__field--span-2">
