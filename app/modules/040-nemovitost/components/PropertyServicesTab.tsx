@@ -751,6 +751,10 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
   const canGoPrevious = selectedIndex > 0
   const canGoNext = selectedIndex >= 0 && selectedIndex < services.length - 1
   const positionLabel = selectedIndex >= 0 ? `${selectedIndex + 1}/${orderedServices.length}` : null
+  const selectedServiceLabel = useMemo(
+    () => resolveServiceName(formValue.name, selectedRow?.service_name, selectedRow?.catalog_service_name, selectedRow?.name),
+    [formValue.name, selectedRow]
+  )
 
 
   if (!propertyId || propertyId === 'new') {
@@ -1029,6 +1033,15 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
                     <span>Vlastní služba</span>
                   </label>
                 </div>
+              </div>
+
+              <div className="detail-form__field detail-form__field--span-2">
+                <label className="detail-form__label">Aktuální služba</label>
+                <input
+                  className="detail-form__input"
+                  value={selectedServiceLabel}
+                  readOnly
+                />
               </div>
 
               {!isCustomService && (
