@@ -1023,7 +1023,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
                 </div>
               </div>
 
-              {!isCustomService && detailMode === 'create' && (
+              {!isCustomService && (
                 <div className="detail-form__field detail-form__field--span-2" style={{ padding: 12, background: 'var(--color-bg-secondary)', borderRadius: 4 }}>
                   <label className="detail-form__label" style={{ marginBottom: 8 }}>Katalogová služba</label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
@@ -1056,6 +1056,9 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
                     disabled={isFormReadOnly || loadingCatalog}
                   >
                     <option value="">{loadingCatalog ? 'Načítám katalog...' : '— vyber službu —'}</option>
+                    {!!formValue.serviceId && !catalog.some((c) => c.id === formValue.serviceId) && (
+                      <option value={formValue.serviceId}>{formValue.name || 'Vybraná služba'}</option>
+                    )}
                     {catalog.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -1092,7 +1095,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
                   className="detail-form__input"
                   value={formValue.name}
                   onChange={(e) => setFormValue((prev) => ({ ...prev, name: e.target.value }))}
-                  readOnly={isFormReadOnly}
+                  readOnly={isFormReadOnly || !isCustomService}
                 />
               </div>
 
