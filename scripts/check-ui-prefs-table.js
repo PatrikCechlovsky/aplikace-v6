@@ -31,12 +31,7 @@ async function checkTable() {
   const { data, error } = await supabase.from('ui_view_prefs').select('*').limit(0)
   
   if (error) {
-    console.log('❌ Tabulka ui_view_prefs neexistuje nebo nemá správné permissions:')
-    console.log(error.message)
-    console.log('\n📝 Musíš spustit SQL migraci v Supabase Dashboard:')
-    console.log('1. Otevři: https://supabase.com/dashboard/project/' + url.split('//')[1].split('.')[0] + '/sql/new')
-    console.log('2. Vlož obsah z supabase/migrations/069_create_ui_view_prefs.sql')
-    console.log('3. Klikni RUN')
+    console.log('Kontrola ui_view_prefs selhala. Ověřte oprávnění a existenci tabulky.')
   } else {
     console.log('✅ Tabulka ui_view_prefs existuje a je přístupná')
   }

@@ -253,7 +253,6 @@ export default function UnitsTile({
   onRegisterCommonActionHandler,
   onNavigate,
 }: UnitsTileProps) {
-  console.log('🔍 UnitsTile: Renderuji s filtry:', { propertyId, unitTypeCode, status })
   const toast = useToast()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -820,7 +819,6 @@ export default function UnitsTile({
     fetchUnits()
   }, [fetchUnits])
   
-  console.log('🔍 UnitsTile: State - loading:', loading, 'units:', units.length, 'error:', error, 'viewMode:', viewMode)
 
   if (viewMode === 'list') {
     return (

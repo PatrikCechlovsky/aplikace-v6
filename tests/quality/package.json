@@ -1,0 +1,15 @@
+{
+  "name": "pronajimatel-kontroly",
+  "private": true,
+  "scripts": {
+    "lint": "cd ../.. && node tests/quality/lint.mjs",
+    "e2e": "cd ../.. && python3 scripts/isolated-build.py --e2e"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
+    "@playwright/test": "1.66.1",
+    "@typescript-eslint/parser": "8.77.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1"
+  }
+}

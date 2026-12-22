@@ -37,6 +37,7 @@ import { SkeletonCentered } from '@/app/UI/SkeletonLoader'
 import { applyThemeToLayout, loadThemeFromLocalStorage } from '@/app/lib/themeSettings'
 import { applyIconDisplayToLayout, loadIconDisplayFromLocalStorage } from '@/app/lib/iconDisplaySettings'
 
+import { setHistoryAccount } from '@/app/lib/formHistory'
 import { getCurrentSession, onAuthStateChange, logout } from '@/app/lib/services/auth'
 import { getLandlordCountsByType } from '@/app/lib/services/landlords'
 import { getSubjectCountsByType } from '@/app/lib/services/subjects'
@@ -229,28 +230,6 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
     setCommonActionHandler(() => fn)
   }, [])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    const w = window as any
-    const getState = () => ({
-      commonActionsUi,
-      activeSelection,
-      urlState,
-      searchParams: Object.fromEntries(searchParams?.entries() || []),
-    })
-
-    w.__appDebug = {
-      getState,
-      dump: () => console.log('APP_DEBUG', getState()),
-      navigate: (selection: SidebarSelection) => handleModuleSelect(selection),
-    }
-
-    return () => {
-      if (w.__appDebug) delete w.__appDebug
-    }
-  }, [commonActionsUi, activeSelection, urlState, searchParams, handleModuleSelect])
-
   const getDefaultTileId = useCallback(
     (moduleId?: string | null) => {
       if (!moduleId) return null
@@ -397,14 +376,18 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
 
   // Auth init
   useEffect(() => {
+    let cancelled = false
     let unsubscribe: (() => void) | undefined
 
     async function initAuth() {
       try {
         const { data, error } = await getCurrentSession()
-        if (error) console.error('getCurrentSession error:', error)
+        if (cancelled) return
+        if (error) throw error
 
         const session = data?.session ?? null
+        let accountId = session?.user?.id ?? null
+        setHistoryAccount(accountId)
         if (session?.user) {
           const meta = session.user.user_metadata || {}
           setIsAuthenticated(true)
@@ -421,9 +404,19 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
           resetCommonActions()
         }
 
-        const { data: sub } = onAuthStateChange((event: string, sess: any) => {
-          console.log('[auth] event', event)
+        const { data: sub } = onAuthStateChange((_event: string, sess: any) => {
 
+          if (cancelled) return
+          const nextId = sess?.user?.id ?? null
+          if (nextId !== accountId) {
+            accountId = nextId
+            setHistoryAccount(nextId)
+            setModules([])
+            setModulesLoading(true)
+            setActiveSelection(null)
+            setActiveModuleId(null)
+            resetCommonActions()
+          }
           if (sess?.user) {
             const meta = sess.user.user_metadata || {}
             setIsAuthenticated(true)
@@ -441,22 +434,24 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
           }
         })
 
-        unsubscribe = sub?.subscription?.unsubscribe
+        unsubscribe = () => sub.subscription.unsubscribe()
       } catch (err) {
-        console.error('Chyba při načítání session:', err)
+        if (cancelled) return
+        setHistoryAccount(null)
         setIsAuthenticated(false)
         setUser(null)
         setActiveModuleId(null)
         setActiveSelection(null)
         resetCommonActions()
       } finally {
-        setAuthLoading(false)
+        if (!cancelled) setAuthLoading(false)
       }
     }
 
     initAuth()
     return () => {
-      if (unsubscribe) unsubscribe()
+      cancelled = true
+      unsubscribe?.()
     }
   }, [])
 
@@ -464,11 +459,13 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   useEffect(() => {
     let cancelled = false
 
+    if (!isAuthenticated || !user?.id) return
     async function loadModules() {
       try {
         const loaded: ModuleConfig[] = []
 
         for (const loader of MODULE_SOURCES) {
+          if (cancelled) return
           try {
             const modModule: any = await loader()
             const cfg: any = modModule.default ?? modModule
@@ -924,7 +921,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
     return () => {
       cancelled = true
     }
-  }, [isAuthenticated]) // Načíst počty až po autentizaci
+  }, [isAuthenticated, user?.id]) // Načíst počty až po autentizaci
 
   // Initial module
   useEffect(() => {
@@ -1039,6 +1036,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   async function handleLogout() {
     if (!confirmIfDirty('Máš neuložené změny. Opravdu se chceš odhlásit?')) return
     await logout()
+    setHistoryAccount(null)
     setIsAuthenticated(false)
     setUser(null)
     setActiveModuleId(null)
@@ -1059,12 +1057,6 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
       (activeSelection?.sectionId ?? null) === (finalSelection.sectionId ?? null) &&
       (activeSelection?.tileId ?? null) === (finalSelection.tileId ?? null)
 
-    console.log('🔍 handleModuleSelect:', { 
-      selection: finalSelection, 
-      sameSelection, 
-      tileRenderKey,
-      searchParams: Object.fromEntries(searchParams?.entries() || [])
-    })
 
     // ✅ FIX: Pokud je stejná selection, ale máme otevřený detail (tile-specifické parametry),
     // zavřeme detail a otevřeme seznam
@@ -1093,7 +1085,6 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
       // ✅ FIX: Pokud klikneš na stejný tile znovu (bez detail params)
       // → force remount tile (aby se CommonActions znovu zaregistroval)
       if (finalSelection.tileId) {
-        console.log('⚡ Force remount - incrementing tileRenderKey from', tileRenderKey, 'to', tileRenderKey + 1)
         setTileRenderKey(prev => prev + 1)
         // NEMAŽ CommonActions - nechej staré, tile se remountuje a přepíše je
         return
@@ -1480,7 +1471,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
       </div>
 
       <main className="layout__content">
-        <ErrorBoundary>
+        <ErrorBoundary key={user?.id ?? 'guest'}>
           {renderContent()}
         </ErrorBoundary>
       </main>

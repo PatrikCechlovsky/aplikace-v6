@@ -1,6 +1,12 @@
+import { checkEnvironment } from './scripts/environment-guard.mjs'
+
+checkEnvironment(process.env)
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Zamezit výpisům dat z aplikačních komponent i v lokálním Next.js.
+  compiler: { removeConsole: true },
   
   // Security headers
   async headers() {

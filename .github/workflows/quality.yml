@@ -1,0 +1,62 @@
+name: Kontrola aplikace
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+    steps:
+      - name: Načíst pouze zdroje, konfiguraci sestavení a testovací podklady
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /app/
+            /public/
+            /tests/
+            /scripts/
+            /supabase/migrations/
+            /docs/etapa02/kontrola-schematu.sql
+            /package.json
+            /package-lock.json
+            /next.config.mjs
+            /next-env.d.ts
+            /tsconfig.json
+      - name: Zastavit při sledování lokálního prostředí
+        run: |
+          if [ -n "$(git ls-files -- '.env' '.env.local' '.env.*.local' '.env.production' '.env.development')" ]; then
+            echo "::error::SEC-01 – lokální konfigurace je sledována Gitem."
+            exit 1
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Instalace ze zámků bez instalačních skriptů
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix tests/quality --ignore-scripts --no-audit --no-fund
+      - name: ESLint – žádné nové chyby proti evidovanému stavu
+        run: node tests/quality/lint.mjs
+      - name: Testy služeb, API, oprávnění a transakcí v paměti
+        run: NODE_PATH="$PWD/tests/quality/node_modules" node --test tests/*.test.cjs tests/*.pg.cjs
+      - name: Testy exportu bez připojení k databázi
+        run: python3 -B tests/test_export_schema.py
+      - name: Instalace testovacího prohlížeče
+        run: node tests/quality/node_modules/@playwright/test/cli.js install --with-deps chromium
+      - name: TypeScript, produkční build, kontrola klientského JS a Playwright
+        run: python3 -B scripts/isolated-build.py --e2e

@@ -466,11 +466,9 @@ export default function LandlordDetailFrame({
         // Použít ref místo state pro získání aktuální hodnoty
         const v = formValueRef.current ?? buildInitialFormValue(resolvedLandlord)
         
-        console.log('[LandlordDetailFrame] Validating form values - companyName:', v.companyName, 'ic:', v.ic, 'city:', v.city, 'email:', v.email)
 
         // Použít změněný subjectType pokud je v edit mode, jinak použít z resolvedLandlord
         const subjectType = selectedSubjectType || resolvedLandlord.subjectType || 'osoba'
-        console.log('[LandlordDetailFrame] Subject type:', subjectType)
         
         if (!subjectType) {
           toast.showError('Typ subjektu je povinný')
@@ -500,15 +498,10 @@ export default function LandlordDetailFrame({
         // Pro firmy, spolky, státní organizace
         const isCompanyType = ['firma', 'spolek', 'statni'].includes(subjectType)
         if (isCompanyType) {
-          console.log('[LandlordDetailFrame] Checking company fields:', {
-            companyName: v.companyName,
-            ic: v.ic
-          })
           if (!v.companyName?.trim()) missingFields.push('Název společnosti')
           if (!v.ic?.trim()) missingFields.push('IČ')
         }
 
-        console.log('[LandlordDetailFrame] Missing fields:', missingFields)
 
         // Pokud chybí nějaká pole, zobrazit chybu
         if (missingFields.length > 0) {
@@ -818,7 +811,6 @@ export default function LandlordDetailFrame({
                 }
               }}
               onValueChange={(val) => {
-                console.log('[LandlordDetailFrame] onValueChange - companyName:', val.companyName, 'ic:', val.ic, 'city:', val.city)
                 setFormValue(val)
                 formValueRef.current = val // Synchronně aktualizovat ref
                 markDirtyIfChanged(val)

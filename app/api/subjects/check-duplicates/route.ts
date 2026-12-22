@@ -1,65 +1,48 @@
 // FILE: app/api/subjects/check-duplicates/route.ts
-// PURPOSE: API endpoint pro kontrolu duplicitních subjektů podle IČ, emailu a dalších polí
-// USAGE: POST /api/subjects/check-duplicates
+import { checkDuplicates, criteria } from '../../../lib/services/subjectDuplicates.server'
 
-import { NextResponse } from 'next/server'
+function reply(status: number, match = false) {
+  const headers = new Headers({ 'Cache-Control': 'private, no-store' })
+  if (status === 429) headers.set('Retry-After', '60')
+  // Zachování pole duplicates pro kontrolu délky bez identifikátorů a osobních polí.
+  const data = status === 200 ? { duplicates: match ? [{ match: true }] : [] }
+    : { error: status === 401 ? 'unauthorized' : status === 403 ? 'forbidden'
+      : status === 429 ? 'rate_limit' : status === 503 ? 'unavailable' : 'invalid_request' }
+  return Response.json(data, { status, headers })
+}
 
-export async function POST(req: Request) {
+export async function POST(request: Request) {
+  const authorization = request.headers.get('authorization')
+  if (!authorization || !/^Bearer [^\s,]{1,8192}$/.test(authorization)) return reply(401)
+  if (!/^application\/json(?:;|$)/i.test(request.headers.get('content-type') || '')) return reply(415)
+  if (Number(request.headers.get('content-length')) > 4096) return reply(413)
+  let input
   try {
-    const body = await req.json()
-    const { ic, email, excludeSubjectId } = body
-
-    if (!ic && !email) {
-      return Response.json({ duplicates: [] }, { status: 200 })
+    const reader = request.body?.getReader()
+    if (!reader) return reply(400)
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let raw = ''
+    let size = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > 4096) {
+        await reader.cancel()
+        return reply(413)
+      }
+      raw += decoder.decode(value, { stream: true })
     }
+    input = criteria(JSON.parse(raw + decoder.decode()))
+    if (!input) return reply(400)
+  } catch {
+    return reply(400)
+  }
 
-    // Vytvořit Supabase client
-    const { createClient } = await import('@supabase/supabase-js')
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    )
-
-    const conditions: string[] = []
-    
-    // Kontrola IČ (jen pro firmy)
-    if (typeof ic === 'string' && ic.trim()) {
-      const icTrimmed = ic.trim()
-      conditions.push(`ic.eq.${icTrimmed}`)
-    }
-
-    // Kontrola emailu (vždy)
-    if (email?.trim()) {
-      const emailNormalized = email.trim().toLowerCase()
-      conditions.push(`email.eq.${emailNormalized}`)
-    }
-
-    if (conditions.length === 0) {
-      return NextResponse.json({ duplicates: [] })
-    }
-
-    // Dotaz na databázi
-    let query = supabase
-      .from('subjects')
-      .select('id, display_name, email, ic, company_name, first_name, last_name, subject_type, is_landlord, is_tenant, is_user')
-      .or(conditions.join(','))
-      .limit(10)
-
-    // Vyloučit aktuálně editovaný subjekt
-    if (excludeSubjectId && excludeSubjectId !== 'new') {
-      query = query.neq('id', excludeSubjectId)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-      console.error('[check-duplicates] Error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    return NextResponse.json({ duplicates: data || [] })
-  } catch (err: any) {
-    console.error('[check-duplicates] Error:', err)
-    return NextResponse.json({ error: err.message || 'Chyba při kontrole duplicit' }, { status: 500 })
+  try {
+    const result = await checkDuplicates(authorization, input)
+    return typeof result === 'boolean' ? reply(200, result) : reply(result)
+  } catch {
+    return reply(503)
   }
 }

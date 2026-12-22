@@ -1,8 +1,9 @@
 // FILE: app/UI/AddressAutocomplete.tsx
-// PURPOSE: Autocomplete komponenta pro adresy pomocí RÚIAN API (ČÚZK)
+// PURPOSE: Autocomplete komponenta pro adresy přes zabezpečené adresní API
 
 'use client'
 
+import { supabase } from '@/app/lib/supabaseClient'
 import React, { useEffect, useRef, useState } from 'react'
 
 export type AddressSuggestion = {
@@ -33,91 +34,22 @@ export type AddressAutocompleteProps = {
   placeholder?: string
 }
 
-/**
- * RÚIAN API endpoint pro autocomplete
- * Používáme Next.js API route jako proxy (řeší CORS problémy)
- */
-const API_ROUTE = '/api/address-search'
-
-/**
- * Funkce pro vyhledávání adres v RÚIAN
- * Vrací pole návrhů a informaci o mock mode
- */
-async function searchRuianAddresses(query: string): Promise<{ suggestions: AddressSuggestion[]; isMock: boolean }> {
-  if (!query || query.trim().length < 3) {
-    return { suggestions: [], isMock: false }
-  }
-
-  const trimmedQuery = query.trim()
-  console.log('🔍 Searching RÚIAN addresses for:', trimmedQuery)
-
-  try {
-    // Použijeme Next.js API route jako proxy (řeší CORS problémy)
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 8000) // 8 sekund timeout
-    
-    const response = await fetch(`${API_ROUTE}?q=${encodeURIComponent(trimmedQuery)}`, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-      },
-      signal: controller.signal,
-    })
-    
-    clearTimeout(timeoutId)
-
-    if (!response.ok) {
-      console.error('❌ API route returned:', response.status, response.statusText)
-      const errorData = await response.json().catch(() => ({}))
-      console.error('Error data:', errorData)
-      return { suggestions: [], isMock: false }
-    }
-
-    // Zkontrolujme debug headers z API route
-    const debugErrors = response.headers.get('X-Debug-Errors')
-    if (debugErrors) {
-      try {
-        const errors = JSON.parse(debugErrors)
-        console.error('❌ API route debug errors:', errors)
-      } catch (e) {
-        console.warn('⚠️ Could not parse debug errors:', debugErrors)
-      }
-    }
-    
-    // Zkontroluj mock mode
-    const debugMode = response.headers.get('X-Debug-Mode')
-    const debugMessage = response.headers.get('X-Debug-Message')
-    const isMock = debugMode === 'mock'
-    if (isMock) {
-      console.log('ℹ️ Using mock data:', debugMessage)
-    }
-
-    const data = await response.json()
-    console.log('✅ API response:', data)
-    console.log('Data type:', Array.isArray(data) ? 'array' : typeof data)
-    console.log('Results count:', Array.isArray(data) ? data.length : 0)
-    
-    if (Array.isArray(data) && data.length === 0 && debugErrors) {
-      console.warn('⚠️ No results found - check server logs for details')
-    }
-
-    // API route už vrací transformovaná data ve správném formátu
-    if (Array.isArray(data)) {
-      return { 
-        suggestions: data.filter((r: AddressSuggestion) => r.fullAddress.trim().length > 0),
-        isMock 
-      }
-    }
-
-    return { suggestions: [], isMock }
-  } catch (error) {
-    console.error('❌ Error fetching RÚIAN addresses:', error)
-    if (error instanceof Error) {
-      console.error('Error message:', error.message)
-      console.error('Error stack:', error.stack)
-    }
-    return { suggestions: [], isMock: false }
-  }
+async function addressPost(route: string, body: Record<string, string>) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('unauthorized')
+  const response = await fetch(route, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + session.access_token,
+    },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(12000),
+  })
+  if (!response.ok) throw new Error('unavailable')
+  return response.json()
 }
 
 export default function AddressAutocomplete({
@@ -146,29 +78,28 @@ export default function AddressAutocomplete({
   }
 
   const [query, setQuery] = useState(buildQuery())
+  const [typing, setTyping] = useState(false)
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [isMockMode, setIsMockMode] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const suggestionsRef = useRef<HTMLDivElement>(null)
 
   // Aktualizovat query když se změní props (např. z ARES API)
   useEffect(() => {
+    setTyping(false)
     const newQuery = buildQuery()
     if (newQuery && newQuery !== query) {
-      console.log('🔄 Updating query from props:', newQuery)
       setQuery(newQuery)
     }
   }, [street, city, zip, houseNumber])
 
   // Načíst návrhy při změně query
   useEffect(() => {
-    if (!query || query.trim().length < 3 || country !== 'CZ') {
+    if (!typing || disabled || !query || query.trim().length < 3 || country !== 'CZ') {
       setSuggestions([])
       setIsOpen(false)
       setLoading(false)
-      setIsMockMode(false)
       return
     }
 
@@ -178,22 +109,13 @@ export default function AddressAutocomplete({
       setLoading(true)
       setIsOpen(false) // Skrýt předchozí výsledky během načítání
       try {
-        console.log('🔍 Loading suggestions for query:', query)
-        
-        const { suggestions: results, isMock } = await searchRuianAddresses(query)
-        setIsMockMode(isMock)
-        
-        console.log('✅ Received', results.length, 'suggestions', isMock ? '(mock data)' : '')
-        
+        const data = await addressPost('/api/address-search', { q: query.trim() })
+        const results = Array.isArray(data) ? data : []
         if (!cancelled) {
           setSuggestions(results)
           setIsOpen(results.length > 0)
-          if (results.length === 0) {
-            console.warn('⚠️ No suggestions found for query:', query)
-          }
         }
-      } catch (error) {
-        console.error('❌ Error loading address suggestions:', error)
+      } catch {
         if (!cancelled) {
           setSuggestions([])
           setIsOpen(false)
@@ -212,7 +134,7 @@ export default function AddressAutocomplete({
       clearTimeout(timeoutId)
       setLoading(false)
     }
-  }, [query, country])
+  }, [query, country, typing, disabled])
 
   // Zavřít dropdown při kliknutí mimo
   useEffect(() => {
@@ -235,6 +157,7 @@ export default function AddressAutocomplete({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value
+    setTyping(true)
     setQuery(value)
 
     // Pokud uživatel ručně edituje, aktualizovat hodnoty
@@ -244,22 +167,12 @@ export default function AddressAutocomplete({
   }
 
   const handleSuggestionClick = async (suggestion: AddressSuggestion) => {
-    console.log('📍 Clicked suggestion:', suggestion)
-    
+    setTyping(false)
     // Pokud máme place_id, načíst kompletní detaily včetně PSČ
     if (suggestion.placeId) {
       try {
-        console.log('🔄 Fetching place details for placeId:', suggestion.placeId)
-        const response = await fetch(`/api/place-details?place_id=${encodeURIComponent(suggestion.placeId)}`)
-        
-        if (!response.ok) {
-          console.error('❌ Failed to fetch place details:', response.status)
-          throw new Error('Failed to fetch place details')
-        }
-        
-        const details = await response.json()
-        console.log('✅ Place details received:', details)
-        
+        const details = await addressPost('/api/place-details', { place_id: suggestion.placeId })
+
         onAddressChange({
           street: details.street || suggestion.street,
           city: details.city || suggestion.city,
@@ -272,7 +185,6 @@ export default function AddressAutocomplete({
         setIsOpen(false)
         return
       } catch (error) {
-        console.error('❌ Error fetching place details:', error)
         // Fallback na původní data ze suggestion
       }
     }
@@ -375,7 +287,7 @@ export default function AddressAutocomplete({
       )}
 
       {/* Info zpráva pokud autocomplete nefunguje */}
-      {country === 'CZ' && !loading && query.trim().length >= 3 && suggestions.length === 0 && (
+      {typing && country === 'CZ' && !loading && query.trim().length >= 3 && suggestions.length === 0 && (
         <div
           style={{
             position: 'absolute',
@@ -392,32 +304,7 @@ export default function AddressAutocomplete({
             zIndex: 1000,
           }}
         >
-          {isMockMode 
-            ? 'Mock data nenalezena. Vyplňte adresu ručně níže.'
-            : 'Autocomplete adres momentálně není k dispozici. Prosím vyplňte adresu ručně.'
-          }
-        </div>
-      )}
-
-      {/* Mock mode indikátor */}
-      {isMockMode && isOpen && suggestions.length > 0 && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
-            marginTop: '4px',
-            padding: '4px 8px',
-            backgroundColor: 'var(--color-warning-soft, #fff3cd)',
-            border: '1px solid var(--color-warning, #ffc107)',
-            borderRadius: '4px',
-            fontSize: '0.75rem',
-            color: 'var(--color-warning-dark, #856404)',
-            zIndex: 999,
-          }}
-        >
-          ⚠️ Testovací data - Nakonfigurujte Google Places API pro skutečné adresy
+          Autocomplete adres momentálně není k dispozici. Prosím vyplňte adresu ručně.
         </div>
       )}
 
@@ -427,6 +314,7 @@ export default function AddressAutocomplete({
           type="button"
           onClick={() => {
             setIsOpen(false)
+            setTyping(false)
             setQuery('')
             setSuggestions([])
           }}

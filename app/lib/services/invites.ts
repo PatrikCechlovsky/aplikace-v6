@@ -147,7 +147,7 @@ export async function sendInvite(v: InviteFormValue): Promise<InviteResult> {
     .single()
 
   if (error) {
-    console.error('[sendInvite] DB error:', error)
+    console.error('services/invites.ts: chyba operace')
     throw new Error(error.message)
   }
   if (!data?.id) throw new Error('Pozvánku se nepodařilo vytvořit.')

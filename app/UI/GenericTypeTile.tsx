@@ -396,14 +396,9 @@ export default function GenericTypeTile({
       active: selectedCode ? (form.active ?? true) : true,
     }
 
-    // LOGY – můžeš pak zase odstranit
-    console.log('SAVE selectedCode=', selectedCode)
-    console.log('SAVE payload=', payload)
-
     try {
       if (!selectedCode) {
         const created = await createItem(payload)
-        console.log('SAVE created returned=', created)
 
         setItems((prev) => {
           const merged = [...prev, created]
@@ -421,7 +416,6 @@ export default function GenericTypeTile({
         setInfo('Záznam byl vytvořen.')
       } else {
         const updated = await updateItem(selectedCode, payload)
-        console.log('SAVE updated returned=', updated)
 
         setItems((prev) => {
           const idx = prev.findIndex((it) => it.code === selectedCode)

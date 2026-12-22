@@ -6,6 +6,7 @@
 // Sekce: Osobní údaje -> Adresa -> Základní údaje (email, telefon)
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { fetchAres } from '@/app/lib/services/ares'
 import InputWithHistory from '@/app/UI/InputWithHistory'
 import AddressAutocomplete from '@/app/UI/AddressAutocomplete'
 import { useToast } from '@/app/UI/Toast'
@@ -214,14 +215,11 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
 
   // Když se změní landlord, přepiš form
   useEffect(() => {
-    console.log('[LandlordDetailForm] useEffect triggered, initial changed. dirty:', dirtyRef.current)
     // Pokud je formulář dirty, neresetuj ho - uživatel právě edituje
     if (dirtyRef.current) {
-      console.log('[LandlordDetailForm] Skipping reset because form is dirty')
       return
     }
     // Vytvořit nový objekt, ne jen referenci
-    console.log('[LandlordDetailForm] Resetting form to initial values:', initial)
     const newVal = { ...initial }
     setVal(newVal)
     dirtyRef.current = false
@@ -232,13 +230,10 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
   }, [initial])
 
   const update = (patch: Partial<LandlordFormValue>) => {
-    console.log('[LandlordDetailForm] update() called with:', patch)
     setVal((prev) => {
       const next = { ...prev, ...patch }
-      console.log('[LandlordDetailForm] New form value:', next)
 
       if (!dirtyRef.current) {
-        console.log('[LandlordDetailForm] Setting dirty to true')
         dirtyRef.current = true
         onDirtyChange?.(true)
       }
@@ -342,22 +337,18 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
 
     try {
       setLoadingAres(true)
-      const response = await fetch(`/api/ares?ico=${encodeURIComponent(currentIc)}`)
+      const response = await fetchAres(currentIc)
       const data = await response.json()
 
-      console.log('[Frontend] ARES API response:', data)
-      console.log('[Frontend] Response OK:', response.ok)
 
       if (!response.ok) {
         throw new Error(data.error || 'Nepodařilo se načíst data z ARES')
       }
 
       // Předvyplnit formulář daty z ARES přímo
-      console.log('[Frontend] Updating form with ARES data')
       
       // Použít funkční update aby se použil aktuální stav
       setVal((currentVal) => {
-        console.log('[Frontend] Current val before update:', currentVal)
         
         const updatedVal = {
           ...currentVal,
@@ -373,7 +364,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
           country: data.country || currentVal.country,
         }
         
-        console.log('[Frontend] Updated val - companyName:', updatedVal.companyName, 'ic:', updatedVal.ic, 'city:', updatedVal.city, 'email:', updatedVal.email)
         
         // Nastavit dirty a propagovat změnu
         if (!dirtyRef.current) {
@@ -387,7 +377,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
       
       toast.showSuccess('Data z ARES byla úspěšně načtena')
     } catch (error: any) {
-      console.error('ARES load failed:', error)
+      console.error('forms/LandlordDetailForm.tsx: chyba operace')
       toast.showError(error.message || 'Nepodařilo se načíst data z ARES')
     } finally {
       setLoadingAres(false)

@@ -131,10 +131,6 @@ export async function loadViewPrefs(viewKey: string, defaults: ViewPrefs): Promi
     
     // Silently ignore errors (table may not exist yet)
     if (error) {
-      // Only log in development
-      if (process.env.NODE_ENV === 'development') {
-        console.debug('[viewPrefs] Table ui_view_prefs not ready:', error.message)
-      }
       if ((error as any)?.status === 400) {
         DISABLE_DB_PREFS = true
         if (typeof window !== 'undefined') {
@@ -193,10 +189,6 @@ export async function saveViewPrefs(viewKey: string, prefs: ViewPrefs): Promise<
 
     // Silently ignore errors (table may not exist yet)
     if (error) {
-      // Only log in development
-      if (process.env.NODE_ENV === 'development') {
-        console.debug('[viewPrefs] Failed to save to DB:', error.message)
-      }
       DISABLE_DB_PREFS = true
       if (typeof window !== 'undefined') {
         try {
@@ -209,9 +201,6 @@ export async function saveViewPrefs(viewKey: string, prefs: ViewPrefs): Promise<
     }
   } catch (err) {
     // Silently ignore (RLS/table not ready)
-    if (process.env.NODE_ENV === 'development') {
-      console.debug('[viewPrefs] Exception saving prefs:', err)
-    }
     DISABLE_DB_PREFS = true
     if (typeof window !== 'undefined') {
       try {
