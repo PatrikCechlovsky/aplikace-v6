@@ -50,6 +50,8 @@ type UiContractRow = {
   id: string
   contractNumber: string
   status: string
+  isExpired: boolean
+  expiryKind: 'contract' | 'evidence' | 'both' | null
   tenantName: string
   unitName: string
   propertyName: string
@@ -59,11 +61,76 @@ type UiContractRow = {
   isArchived: boolean
 }
 
+function parseDateOnly(value: string | null | undefined): Date | null {
+  if (!value) return null
+  const parsed = new Date(`${value}T00:00:00`)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+function isEvidenceSheetActiveOnDate(row: { valid_from: string | null; valid_to: string | null }, today: string): boolean {
+  return !!row.valid_from && row.valid_from <= today && (!row.valid_to || row.valid_to >= today)
+}
+
+function isEvidenceSheetExpired(row: ContractsListRow): boolean {
+  if (row.is_archived) return false
+
+  const sheets = (row.evidence_sheets ?? []).filter((sheet) => {
+    if (!sheet) return false
+    if (sheet.is_archived) return false
+    if (sheet.status === 'archived') return false
+    if (sheet.status === 'draft') return false
+    return true
+  })
+
+  if (!sheets.length) return false
+
+  const today = new Date().toISOString().split('T')[0]
+  const hasActive = sheets.some((sheet) => isEvidenceSheetActiveOnDate(sheet, today))
+  if (hasActive) return false
+
+  const hasFuture = sheets.some((sheet) => !!sheet.valid_from && sheet.valid_from > today)
+  if (hasFuture) return false
+
+  return sheets.every((sheet) => !!sheet.valid_to && sheet.valid_to < today)
+}
+
+function resolveExpiryKind(row: ContractsListRow): 'contract' | 'evidence' | 'both' | null {
+  const contractExpired = isContractExpired(row)
+  const evidenceExpired = isEvidenceSheetExpired(row)
+
+  if (contractExpired && evidenceExpired) return 'both'
+  if (contractExpired) return 'contract'
+  if (evidenceExpired) return 'evidence'
+  return null
+}
+
+function getExpiredStatusLabel(kind: 'contract' | 'evidence' | 'both' | null, fallbackStatus: string | null): string {
+  if (kind === 'both') return 'Po termínu: smlouva + EL'
+  if (kind === 'contract') return 'Po termínu: smlouva'
+  if (kind === 'evidence') return 'Po termínu: evidenční list'
+  return fallbackStatus || '—'
+}
+
+function isContractExpired(row: ContractsListRow): boolean {
+  if (row.is_archived) return false
+  if (row.doba_neurcita) return false
+
+  const endDate = parseDateOnly(row.datum_konec)
+  if (!endDate) return false
+
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return endDate.getTime() < today.getTime()
+}
+
 function mapRowToUi(row: ContractsListRow): UiContractRow {
+  const expiryKind = resolveExpiryKind(row)
   return {
     id: row.id,
     contractNumber: row.cislo_smlouvy || '—',
-    status: row.stav || '—',
+    status: getExpiredStatusLabel(expiryKind, row.stav),
+    isExpired: !!expiryKind,
+    expiryKind,
     tenantName: row.tenant_name || '—',
     unitName: row.unit_name || '—',
     propertyName: row.property_name || '—',
@@ -75,11 +142,39 @@ function mapRowToUi(row: ContractsListRow): UiContractRow {
 }
 
 function toRow(c: UiContractRow): ListViewRow<UiContractRow> {
+  const badgeClass = c.expiryKind === 'both'
+    ? 'contract-status-badge contract-status-badge--expired-both'
+    : c.expiryKind === 'evidence'
+      ? 'contract-status-badge contract-status-badge--expired-evidence'
+      : 'contract-status-badge contract-status-badge--expired-contract'
+
+  const statusTitle = c.expiryKind === 'both'
+    ? 'Po termínu je smlouva i evidenční list'
+    : c.expiryKind === 'evidence'
+      ? 'Po termínu je evidenční list smlouvy'
+      : 'Smlouva je po datu konce'
+
+  const rowClassName = c.isArchived
+    ? 'row--archived'
+    : c.expiryKind === 'both'
+      ? 'row--expired-both'
+      : c.expiryKind === 'evidence'
+        ? 'row--expired-evidence'
+        : c.isExpired
+          ? 'row--expired-contract'
+          : undefined
+
   return {
     id: c.id,
     data: {
       contractNumber: c.contractNumber,
-      status: c.status,
+      status: c.isExpired ? (
+        <span className={badgeClass} title={statusTitle}>
+          {c.status}
+        </span>
+      ) : (
+        c.status
+      ),
       tenantName: c.tenantName,
       unitName: c.unitName,
       propertyName: c.propertyName,
@@ -87,7 +182,7 @@ function toRow(c: UiContractRow): ListViewRow<UiContractRow> {
       validTo: c.validTo ? formatDate(c.validTo) : '—',
       paymentState: c.paymentState,
     },
-    className: c.isArchived ? 'row--archived' : undefined,
+    className: rowClassName,
     raw: c,
   }
 }

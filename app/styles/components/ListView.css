@@ -150,6 +150,60 @@
   background: var(--color-surface-hover);
 }
 
+.generic-type__row.row--expired-contract > td {
+  background: color-mix(in srgb, var(--color-warning-bg) 45%, transparent);
+}
+
+.generic-type__row.row--expired-contract:not(.generic-type__row--selected):hover > td {
+  background: color-mix(in srgb, var(--color-warning-bg) 65%, transparent);
+}
+
+.generic-type__row.row--expired-evidence > td {
+  background: color-mix(in srgb, var(--color-primary-soft) 46%, transparent);
+}
+
+.generic-type__row.row--expired-evidence:not(.generic-type__row--selected):hover > td {
+  background: color-mix(in srgb, var(--color-primary-soft) 66%, transparent);
+}
+
+.generic-type__row.row--expired-both > td {
+  background: color-mix(in srgb, var(--color-danger-bg) 32%, transparent);
+}
+
+.generic-type__row.row--expired-both:not(.generic-type__row--selected):hover > td {
+  background: color-mix(in srgb, var(--color-danger-bg) 48%, transparent);
+}
+
+.contract-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.contract-status-badge--expired-contract {
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text);
+  font-weight: 600;
+}
+
+.contract-status-badge--expired-evidence {
+  background: var(--color-primary-soft);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, white);
+  color: var(--color-primary-strong);
+  font-weight: 600;
+}
+
+.contract-status-badge--expired-both {
+  background: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text);
+  font-weight: 700;
+}
+
 /* Odkazy a tlačítka v buňkách se chovají stejně */
 .generic-type__cell a,
 .generic-type__cell button,

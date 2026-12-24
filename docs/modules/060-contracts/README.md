@@ -63,4 +63,9 @@ Poznámka: Periodicita nájmu používá `service_periodicities` (shodné s peri
 - Evidenční listy se číslují od 1 výše a vždy mohou nahradit předchozí list.
 - Změny osob/služeb se provádí vždy vytvořením nového evidenčního listu (předchozí se ukončí).
 - **Konec smlouvy** je skrytý, pokud je nastavena **doba neurčitá**.
+- V seznamu smluv se automaticky rozlišují stavy po termínu (bez archivace):
+  - **Po termínu: smlouva**
+  - **Po termínu: evidenční list**
+  - **Po termínu: smlouva + EL**
+  Řádek je pro každý typ barevně zvýrazněn.
 - Výpočty plateb a stavů budou napojeny na modul Plateb.

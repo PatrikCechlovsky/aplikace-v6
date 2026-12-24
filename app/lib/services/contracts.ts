@@ -56,6 +56,12 @@ export type ContractsListRow = {
   tenant_name?: string | null
   property_name?: string | null
   unit_name?: string | null
+  evidence_sheets?: Array<{
+    status: string | null
+    valid_from: string | null
+    valid_to: string | null
+    is_archived: boolean | null
+  }> | null
 }
 
 export async function listContracts(params: ContractsListParams = {}): Promise<ContractsListRow[]> {
@@ -80,6 +86,7 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
         stav_plateb_smlouvy,
         is_archived,
         created_at,
+        evidence_sheets:contract_evidence_sheets(status, valid_from, valid_to, is_archived),
         landlord:subjects!contracts_landlord_id_fkey(display_name),
         tenant:subjects!contracts_tenant_id_fkey(display_name),
         property:properties!contracts_property_id_fkey(display_name),
