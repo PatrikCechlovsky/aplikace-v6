@@ -288,6 +288,20 @@ Pro řešení:
 - přesunů,
 - částečných úhrad.
 
+### 5.4 Tabulky `landlord_cost_*` (náklady pronajímatele)
+
+Pro evidenci odchozích plateb (SVJ, ČEZ, pojištění, daň) a jejich roční souhrn:
+
+- `landlord_cost_groups` – logický balík nákladů (např. SVJ 01/2027)
+- `landlord_cost_group_items` – položky balíku (více služeb, mezisoučet)
+- `landlord_cost_payments` – skutečné odchozí platby
+
+Klíčová pravidla:
+- 1 skupina může mít více položek,
+- 1 skutečná platba je navázána na skupinu (MVP),
+- podporovány jsou periody `monthly`, `quarterly`, `yearly`, `one_time`,
+- `split_to_units` je povoleno jen pro položky navázané na `property_services`.
+
 ---
 
 ## 6. Služby

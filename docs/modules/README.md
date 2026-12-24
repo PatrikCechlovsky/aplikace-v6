@@ -16,6 +16,7 @@ Každý modul má číselnou předponu podle pořadí v aplikaci:
 | **030** | [030-landlords-alt/](030-landlords-alt/) | 🏢 Alternativní dokumentace pronajímatelů |
 | **050** | [050-tenants/](050-tenants/) | 🏠 Nájemníci (tenants) |
 | **060** | [060-contracts/](060-contracts/) | 📄 Smlouvy (contracts) |
+| **080** | [080-payments/](080-payments/) | 💳 Platby (náklady pronajímatele) |
 | **03** | [03-ui/](03-ui/) | 🎨 UI komponenty a design system |
 
 ---
