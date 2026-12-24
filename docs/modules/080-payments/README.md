@@ -45,6 +45,14 @@ Obsahuje:
 - list/save pro skutečné platby,
 - roční souhrn (`plannedTotal`, `paidTotal`, `difference`).
 
+## UI (MVP)
+- Tile: `Přehled plateb pronajímatele` v modulu 080
+- Umí zobrazit:
+   - seznam nákladových skupin,
+   - položky vybrané skupiny,
+   - skutečné platby vybrané skupiny,
+   - souhrn položek vs. plateb.
+
 ## Další krok
 Navázat UI tile v modulu 080:
 1. Seznam skupin (filtr rok/nemovitost/jednotka)

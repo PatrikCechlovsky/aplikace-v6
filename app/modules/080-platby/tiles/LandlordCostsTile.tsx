@@ -1,0 +1,321 @@
+// FILE: app/modules/080-platby/tiles/LandlordCostsTile.tsx
+// PURPOSE: Přehled nákladových skupin a plateb pronajímatele (MVP)
+// NOTES: Read-only první verze pro okamžitou viditelnost dat z tabulek landlord_cost_*
+
+'use client'
+
+import React, { useEffect, useMemo, useState } from 'react'
+import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
+import type { CommonActionId, ViewMode } from '@/app/UI/CommonActions'
+import {
+  listLandlordCostGroups,
+  listLandlordCostGroupItems,
+  listLandlordCostPayments,
+  type LandlordCostGroupRow,
+  type LandlordCostGroupItemRow,
+  type LandlordCostPaymentRow,
+} from '@/app/lib/services/landlordCostPayments'
+import { formatDate } from '@/app/lib/formatters/formatDateTime'
+import '@/app/styles/components/TileLayout.css'
+
+type Props = {
+  onRegisterCommonActions?: (actions: CommonActionId[]) => void
+  onRegisterCommonActionsState?: (state: { viewMode: ViewMode; hasSelection: boolean; isDirty: boolean }) => void
+}
+
+type UiGroup = {
+  id: string
+  name: string
+  scope: string
+  status: string
+  period: string
+  dueDate: string
+  plannedTotal: number
+  paidTotal: number
+  difference: number
+  raw: LandlordCostGroupRow
+}
+
+const GROUP_COLUMNS = [
+  { key: 'name', label: 'Skupina', width: 220, sortable: true },
+  { key: 'scope', label: 'Úroveň', width: 120, sortable: true },
+  { key: 'status', label: 'Stav', width: 140, sortable: true },
+  { key: 'period', label: 'Období', width: 120, sortable: true },
+  { key: 'dueDate', label: 'Splatnost', width: 120, sortable: true },
+  { key: 'plannedTotal', label: 'Plán', width: 130, sortable: true, align: 'right' as const },
+  { key: 'paidTotal', label: 'Zaplaceno', width: 130, sortable: true, align: 'right' as const },
+  { key: 'difference', label: 'Rozdíl', width: 130, sortable: true, align: 'right' as const },
+]
+
+function formatMoney(value: number): string {
+  return `${Number(value || 0).toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kč`
+}
+
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+}
+
+function mapGroupToUi(row: LandlordCostGroupRow): UiGroup {
+  const scope = row.property_id ? 'Nemovitost' : row.unit_id ? 'Jednotka' : '—'
+  const statusMap: Record<string, string> = {
+    draft: 'Koncept',
+    k_uhrade: 'K úhradě',
+    castecne_uhrazeno: 'Částečně uhrazeno',
+    uhrazeno: 'Uhrazeno',
+    po_splatnosti: 'Po splatnosti',
+    zruseno: 'Zrušeno',
+  }
+  const period = row.period_year
+    ? `${row.period_month ? String(row.period_month).padStart(2, '0') + '/' : ''}${row.period_year}`
+    : '—'
+
+  const planned = Number(row.planned_total ?? 0)
+  const paid = Number(row.paid_total ?? 0)
+
+  return {
+    id: row.id,
+    name: row.name,
+    scope,
+    status: statusMap[row.status] ?? row.status,
+    period,
+    dueDate: row.due_date ? formatDate(row.due_date) : '—',
+    plannedTotal: planned,
+    paidTotal: paid,
+    difference: planned - paid,
+    raw: row,
+  }
+}
+
+function getSortValue(row: UiGroup, key: string): string | number {
+  switch (key) {
+    case 'name':
+      return normalizeText(row.name)
+    case 'scope':
+      return normalizeText(row.scope)
+    case 'status':
+      return normalizeText(row.status)
+    case 'period':
+      return normalizeText(row.period)
+    case 'dueDate':
+      return normalizeText(row.dueDate)
+    case 'plannedTotal':
+      return row.plannedTotal
+    case 'paidTotal':
+      return row.paidTotal
+    case 'difference':
+      return row.difference
+    default:
+      return ''
+  }
+}
+
+export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterCommonActionsState }: Props) {
+  const [groups, setGroups] = useState<UiGroup[]>([])
+  const [items, setItems] = useState<LandlordCostGroupItemRow[]>([])
+  const [payments, setPayments] = useState<LandlordCostPaymentRow[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sort, setSort] = useState<ListViewSortState>({ key: 'period', dir: 'desc' })
+
+  useEffect(() => {
+    onRegisterCommonActions?.([])
+    onRegisterCommonActionsState?.({ viewMode: 'list', hasSelection: !!selectedId, isDirty: false })
+  }, [onRegisterCommonActions, onRegisterCommonActionsState, selectedId])
+
+  useEffect(() => {
+    let mounted = true
+    async function load() {
+      setLoading(true)
+      setError(null)
+      try {
+        const rows = await listLandlordCostGroups({ includeArchived: showArchived })
+        if (!mounted) return
+        setGroups(rows.map(mapGroupToUi))
+      } catch (e: any) {
+        if (!mounted) return
+        setError(e?.message ?? 'Nepodařilo se načíst nákladové skupiny')
+      } finally {
+        if (mounted) setLoading(false)
+      }
+    }
+
+    void load()
+    return () => {
+      mounted = false
+    }
+  }, [showArchived])
+
+  useEffect(() => {
+    let mounted = true
+    async function loadDetail() {
+      if (!selectedId) {
+        setItems([])
+        setPayments([])
+        return
+      }
+
+      try {
+        const [itemRows, paymentRows] = await Promise.all([
+          listLandlordCostGroupItems(selectedId, showArchived),
+          listLandlordCostPayments(selectedId, showArchived),
+        ])
+        if (!mounted) return
+        setItems(itemRows)
+        setPayments(paymentRows)
+      } catch {
+        if (!mounted) return
+        setItems([])
+        setPayments([])
+      }
+    }
+
+    void loadDetail()
+    return () => {
+      mounted = false
+    }
+  }, [selectedId, showArchived])
+
+  const filtered = useMemo(() => {
+    const q = normalizeText(search.trim())
+    if (!q) return groups
+    return groups.filter((g) => normalizeText([g.name, g.scope, g.status, g.period].join(' ')).includes(q))
+  }, [groups, search])
+
+  const sorted = useMemo(() => {
+    if (!sort) return filtered
+    const { key, dir } = sort
+    return [...filtered].sort((a, b) => {
+      const va = getSortValue(a, key)
+      const vb = getSortValue(b, key)
+      if (va < vb) return dir === 'asc' ? -1 : 1
+      if (va > vb) return dir === 'asc' ? 1 : -1
+      return 0
+    })
+  }, [filtered, sort])
+
+  const rows = useMemo<ListViewRow<UiGroup>[]>(() => sorted.map((g) => ({
+    id: g.id,
+    data: {
+      name: g.name,
+      scope: g.scope,
+      status: g.status,
+      period: g.period,
+      dueDate: g.dueDate,
+      plannedTotal: formatMoney(g.plannedTotal),
+      paidTotal: formatMoney(g.paidTotal),
+      difference: formatMoney(g.difference),
+    },
+    raw: g,
+  })), [sorted])
+
+  const totals = useMemo(() => {
+    return {
+      planned: items.reduce((acc, i) => acc + Number(i.amount ?? 0), 0),
+      paid: payments.reduce((acc, p) => acc + Number(p.amount ?? 0), 0),
+    }
+  }, [items, payments])
+
+  return (
+    <div className="tile-layout">
+      <div className="tile-layout__header">
+        <h1 className="tile-layout__title">Platby pronajímatele</h1>
+        <p className="tile-layout__description">Seskupené náklady (SVJ, ČEZ, pojištění, daň) a skutečné platby.</p>
+      </div>
+
+      <div className="tile-layout__content" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {error ? <div className="tile-layout__error">{error}</div> : null}
+
+        <ListView
+          columns={GROUP_COLUMNS}
+          rows={rows}
+          filterValue={search}
+          onFilterChange={setSearch}
+          filterPlaceholder="Hledat skupinu (název, stav, období)..."
+          showArchived={showArchived}
+          onShowArchivedChange={setShowArchived}
+          emptyText={loading ? 'Načítání...' : 'Žádné nákladové skupiny.'}
+          selectedId={selectedId}
+          onRowClick={(row) => setSelectedId(String(row.id))}
+          sort={sort}
+          onSortChange={setSort}
+        />
+
+        {selectedId ? (
+          <div className="detail-form" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="detail-form__section" style={{ margin: 0 }}>
+              <h3 className="detail-form__section-title">Položky skupiny ({items.length})</h3>
+              <div style={{ overflow: 'auto', maxHeight: 280 }}>
+                <table className="generic-type__table">
+                  <thead>
+                    <tr>
+                      <th className="generic-type__cell">Název</th>
+                      <th className="generic-type__cell">Zdroj</th>
+                      <th className="generic-type__cell generic-type__cell--right">Částka</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.length === 0 ? (
+                      <tr><td className="generic-type__cell" colSpan={3}>Žádné položky.</td></tr>
+                    ) : items.map((item) => (
+                      <tr key={item.id} className="generic-type__row">
+                        <td className="generic-type__cell">{item.label}</td>
+                        <td className="generic-type__cell">{item.source_type}</td>
+                        <td className="generic-type__cell generic-type__cell--right">{formatMoney(Number(item.amount ?? 0))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="detail-form__section" style={{ margin: 0 }}>
+              <h3 className="detail-form__section-title">Platby ({payments.length})</h3>
+              <div style={{ overflow: 'auto', maxHeight: 280 }}>
+                <table className="generic-type__table">
+                  <thead>
+                    <tr>
+                      <th className="generic-type__cell">Datum</th>
+                      <th className="generic-type__cell">Příjemce</th>
+                      <th className="generic-type__cell generic-type__cell--right">Částka</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payments.length === 0 ? (
+                      <tr><td className="generic-type__cell" colSpan={3}>Žádné platby.</td></tr>
+                    ) : payments.map((payment) => (
+                      <tr key={payment.id} className="generic-type__row">
+                        <td className="generic-type__cell">{formatDate(payment.paid_at)}</td>
+                        <td className="generic-type__cell">{payment.payee_name || '—'}</td>
+                        <td className="generic-type__cell generic-type__cell--right">{formatMoney(Number(payment.amount ?? 0))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="detail-form__section" style={{ margin: 0, gridColumn: '1 / span 2' }}>
+              <h3 className="detail-form__section-title">Souhrn skupiny</h3>
+              <div className="detail-form__grid detail-form__grid--narrow">
+                <div className="detail-form__field">
+                  <label className="detail-form__label">Součet položek</label>
+                  <input className="detail-form__input detail-form__input--readonly" value={formatMoney(totals.planned)} readOnly />
+                </div>
+                <div className="detail-form__field">
+                  <label className="detail-form__label">Součet plateb</label>
+                  <input className="detail-form__input detail-form__input--readonly" value={formatMoney(totals.paid)} readOnly />
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}

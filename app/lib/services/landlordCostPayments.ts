@@ -63,7 +63,7 @@ export type LandlordCostPaymentRow = {
 }
 
 export async function listLandlordCostGroups(params: {
-  landlordId: string
+  landlordId?: string | null
   propertyId?: string | null
   unitId?: string | null
   year?: number | null
@@ -72,7 +72,8 @@ export async function listLandlordCostGroups(params: {
   let q = supabase
     .from('landlord_cost_groups')
     .select('*')
-    .eq('landlord_id', params.landlordId)
+
+  if (params.landlordId) q = q.eq('landlord_id', params.landlordId)
 
   if (params.propertyId) q = q.eq('property_id', params.propertyId)
   if (params.unitId) q = q.eq('unit_id', params.unitId)

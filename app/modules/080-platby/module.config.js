@@ -1,4 +1,8 @@
-// FILE: src/app/modules/080-platby/module.config.js
+// FILE: app/modules/080-platby/module.config.js
+// PURPOSE: Konfigurace modulu 080 – Platby
+// NOTES: MVP tile pro nákladové skupiny a skutečné platby pronajímatele
+
+import LandlordCostsTile from './tiles/LandlordCostsTile'
 
 export default {
   id: '080-platby',
@@ -6,4 +10,13 @@ export default {
   label: 'Platby',
   icon: 'payments',
   enabled: true,
+  tiles: [
+    {
+      id: 'landlord-cost-groups',
+      label: 'Přehled plateb pronajímatele',
+      icon: 'list-alt',
+      component: LandlordCostsTile,
+      order: 10,
+    },
+  ],
 }
