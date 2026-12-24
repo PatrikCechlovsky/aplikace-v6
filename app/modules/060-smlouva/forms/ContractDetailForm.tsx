@@ -67,6 +67,7 @@ export type ContractDetailFormProps = {
   paymentDayOptions: LookupOption[]
   resetToken?: number
   rentAmountOverride?: number | null
+  monthlyPaymentTotalOverride?: number | null
   userCountOverride?: number | null
   onDirtyChange?: (dirty: boolean) => void
   onValueChange?: (val: ContractFormValue) => void
@@ -95,6 +96,7 @@ export default function ContractDetailForm({
   paymentDayOptions,
   resetToken = 0,
   rentAmountOverride = null,
+  monthlyPaymentTotalOverride = null,
   userCountOverride = null,
   onDirtyChange,
   onValueChange,
@@ -469,6 +471,15 @@ export default function ContractDetailForm({
             <input
               className="detail-form__input detail-form__input--readonly"
               value={rentAmountOverride ?? formVal.najemVyse ?? ''}
+              readOnly
+            />
+          </div>
+
+          <div className="detail-form__field">
+            <label className="detail-form__label">Měsíční předpis celkem (Kč)</label>
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={monthlyPaymentTotalOverride ?? ''}
               readOnly
             />
           </div>

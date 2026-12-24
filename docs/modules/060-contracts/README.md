@@ -69,4 +69,5 @@ Poznámka: Periodicita nájmu používá `service_periodicities` (shodné s peri
   - **Po termínu: smlouva + EL**
   Řádek je pro každý typ barevně zvýrazněn.
 - Nový stav **K vypořádání** je určený pro přechodné období po ukončení nájmu (kauce, doúčtování služeb/SVJ). Tento ruční stav má v seznamu prioritu před automatickým „Po termínu“.
+- V detailu smlouvy je readonly pole **Měsíční předpis celkem (Kč)**. Hodnota se načítá z aktivního evidenčního listu podle aktuálního data (fallback na výši nájmu).
 - Výpočty plateb a stavů budou napojeny na modul Plateb.
