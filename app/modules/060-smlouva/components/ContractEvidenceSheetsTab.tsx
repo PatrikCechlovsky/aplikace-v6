@@ -70,9 +70,12 @@ type EvidenceSheetListItem = {
   statusLabel: string
   validFrom: string
   validTo: string
+  rentAmount: number
   totalPersons: number
   servicesTotal: number
   totalAmount: number
+  description: string
+  notes: string
   raw: EvidenceSheetRow
 }
 
@@ -93,10 +96,16 @@ function getSortValue(item: EvidenceSheetListItem, key: string): string | number
       return item.validTo
     case 'totalPersons':
       return item.totalPersons
+    case 'rentAmount':
+      return item.rentAmount
     case 'servicesTotal':
       return item.servicesTotal
     case 'totalAmount':
       return item.totalAmount
+    case 'description':
+      return item.description
+    case 'notes':
+      return item.notes
     default:
       return ''
   }
@@ -353,9 +362,12 @@ function SavedContractEvidenceSheets({
         statusLabel: getSheetBadge(row) ?? row.status ?? '—',
         validFrom: row.valid_from ?? '',
         validTo: row.valid_to ?? '',
+        rentAmount: row.rent_amount ?? 0,
         totalPersons: row.total_persons ?? 1,
         servicesTotal: row.services_total ?? 0,
         totalAmount: row.total_amount ?? 0,
+        description: row.description ?? '',
+        notes: row.notes ?? '',
         raw: row,
       })),
     [rows]
@@ -369,7 +381,9 @@ function SavedContractEvidenceSheets({
         String(item.sheetNumber).includes(q) ||
         item.statusLabel.toLowerCase().includes(q) ||
         item.validFrom.toLowerCase().includes(q) ||
-        item.validTo.toLowerCase().includes(q)
+          item.validTo.toLowerCase().includes(q) ||
+          item.description.toLowerCase().includes(q) ||
+          item.notes.toLowerCase().includes(q)
       )
     })
   }, [listItems, searchText])
@@ -401,9 +415,12 @@ function SavedContractEvidenceSheets({
           status: item.statusLabel,
           validFrom: item.validFrom || '—',
           validTo: item.validTo || '—',
+          rentAmount: formatMoney(item.rentAmount),
           totalPersons: item.totalPersons,
           servicesTotal: formatMoney(item.servicesTotal),
           totalAmount: formatMoney(item.totalAmount),
+          description: item.description || '—',
+          notes: item.notes || '—',
         },
       })),
     [sortedItems]

@@ -16,7 +16,10 @@ export const EVIDENCE_SHEETS_BASE_COLUMNS: ListViewColumn[] = [
   { key: 'status', label: 'Stav', width: 150, sortable: true },
   { key: 'validFrom', label: 'Platný od', width: 140, sortable: true },
   { key: 'validTo', label: 'Platný do', width: 140, sortable: true },
+  { key: 'rentAmount', label: 'Nájemné (Kč)', width: 140, sortable: true, align: 'right' },
   { key: 'totalPersons', label: 'Osob', width: 90, sortable: true, align: 'center' },
   { key: 'servicesTotal', label: 'Služby (Kč)', width: 140, sortable: true, align: 'right' },
   { key: 'totalAmount', label: 'Celkem (Kč)', width: 140, sortable: true, align: 'right' },
+  { key: 'description', label: 'Popis', width: 220, sortable: true },
+  { key: 'notes', label: 'Poznámka', width: 240, sortable: true },
 ]

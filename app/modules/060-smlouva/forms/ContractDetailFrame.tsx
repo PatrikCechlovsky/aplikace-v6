@@ -166,6 +166,7 @@ export default function ContractDetailFrame({
   const [tenantFallbackActive, setTenantFallbackActive] = useState(false)
   const [statusOptions, setStatusOptions] = useState<LookupOption[]>([])
   const [rentPeriodOptions, setRentPeriodOptions] = useState<LookupOption[]>([])
+  const [servicesTotalOverride, setServicesTotalOverride] = useState<number | null>(null)
   const [monthlyPaymentTotalOverride, setMonthlyPaymentTotalOverride] = useState<number | null>(null)
 
   const paymentDayOptions = useMemo<LookupOption[]>(() => {
@@ -259,7 +260,10 @@ export default function ContractDetailFrame({
     async function loadMonthlyPaymentTotal() {
       const contractId = resolvedContract.id
       if (!contractId || contractId === 'new') {
-        if (mounted) setMonthlyPaymentTotalOverride(formValue.najemVyse ?? null)
+        if (mounted) {
+          setServicesTotalOverride(null)
+          setMonthlyPaymentTotalOverride(formValue.najemVyse ?? null)
+        }
         return
       }
 
@@ -267,16 +271,28 @@ export default function ContractDetailFrame({
         const rows = await listEvidenceSheets(contractId, false)
         const today = new Date().toISOString().split('T')[0]
 
-        const active = rows
+        const published = rows
           .filter((row) => row.status !== 'draft' && row.status !== 'archived')
-          .filter((row) => !!row.valid_from && row.valid_from <= today && (!row.valid_to || row.valid_to >= today))
-          .sort((a, b) => b.sheet_number - a.sheet_number)[0]
+          .sort((a, b) => b.sheet_number - a.sheet_number)
 
-        const total = active?.total_amount ?? formValue.najemVyse ?? null
-        if (mounted) setMonthlyPaymentTotalOverride(total !== null ? Number(total) : null)
+        const active = published
+          .filter((row) => !!row.valid_from && row.valid_from <= today && (!row.valid_to || row.valid_to >= today))[0]
+
+        const selected = active ?? published[0] ?? null
+
+        const servicesTotal = selected?.services_total ?? null
+        const total = selected?.total_amount ?? formValue.najemVyse ?? null
+
+        if (mounted) {
+          setServicesTotalOverride(servicesTotal !== null ? Number(servicesTotal) : null)
+          setMonthlyPaymentTotalOverride(total !== null ? Number(total) : null)
+        }
       } catch (err) {
         logger.error('Failed to load monthly payment total from evidence sheets', err)
-        if (mounted) setMonthlyPaymentTotalOverride(formValue.najemVyse ?? null)
+        if (mounted) {
+          setServicesTotalOverride(null)
+          setMonthlyPaymentTotalOverride(formValue.najemVyse ?? null)
+        }
       }
     }
 
@@ -639,6 +655,7 @@ export default function ContractDetailFrame({
             rentPeriodOptions={rentPeriodOptions}
             paymentDayOptions={paymentDayOptions}
             resetToken={formResetToken}
+            servicesTotalOverride={servicesTotalOverride}
             monthlyPaymentTotalOverride={monthlyPaymentTotalOverride}
             onDirtyChange={handleFormDirtyChange}
             onValueChange={handleFormValueChange}
