@@ -535,6 +535,15 @@ Navázat na datový model plateb a návrh potvrzení. Cíl: mít průchod „kon
 - [ ] **Automatický výpočet zbývajícího dluhu** – po uložení platby přepočítat stav smlouvy: předepsáno, uhrazeno, zbývá doplatit. Zahrnout i částečné úhrady.
 - [ ] **Kontrolní přehled dluhu** – přidat list/indikátor na úrovni smlouvy: „aktuální dluh“, „po splatnosti“, „přeplatek“.
 
+### P1 – seskupení služeb a 1 platba (MVP provoz)
+
+- [ ] **080 / skupiny nákladů** – doplnit CRUD workflow pro `landlord_cost_groups` (název, scope, období, stav, splatnost).
+- [ ] **080 / položky skupiny** – doplnit výběr více služeb z `property_services`/`unit_services` a mezisoučet skupiny.
+- [ ] **080 / skutečná platba** – doplnit akci zápisu platby ke skupině (datum, částka, VS, poznámka).
+- [ ] **080 / roční přehled** – doplnit agregaci plán vs zaplaceno vs rozdíl po rocích.
+- [ ] **060 / měsíční předpis celkem** – v detailu smlouvy zobrazit readonly součet `najem_vyse + služby aktivního evidenčního listu` podle data.
+- [ ] **Validace period a split pravidel** – sjednotit pravidla `periodicity`, `billing_periodicity`, `split_to_units` napříč service vrstvou.
+
 ### P1 – potvrzení o platbě
 
 - [ ] **Vystavení potvrzení k platbě** – generovat potvrzení s částkou, datem, vazbou na smlouvu a větou „zbývá doplatit: X CZK“.

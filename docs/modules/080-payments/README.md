@@ -59,3 +59,6 @@ Navázat UI tile v modulu 080:
 2. Detail skupiny (položky + mezisoučet)
 3. Záložka plateb (reálné platby)
 4. Roční souhrn a export
+
+## Detailní návrh
+- Viz [PAYMENT-FLOW-MVP.md](PAYMENT-FLOW-MVP.md)
