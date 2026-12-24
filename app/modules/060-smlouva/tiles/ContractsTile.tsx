@@ -67,6 +67,29 @@ function parseDateOnly(value: string | null | undefined): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+function normalizeStatusCode(value: string | null | undefined): string {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+}
+
+function isSettlementStatus(value: string | null | undefined): boolean {
+  const code = normalizeStatusCode(value)
+  return code === 'vyporadani' || code === 'k-vyporadani' || code === 'kvyporadani'
+}
+
+function getManualStatusLabel(value: string | null | undefined): string {
+  const code = normalizeStatusCode(value)
+  if (code === 'koncept') return 'Koncept'
+  if (code === 'aktivni') return 'Aktivní'
+  if (code === 'vyporadani' || code === 'k-vyporadani' || code === 'kvyporadani') return 'K vypořádání'
+  if (code === 'ukoncena') return 'Ukončená'
+  if (code === 'archivovana') return 'Archivovaná'
+  return value?.trim() || '—'
+}
+
 function isEvidenceSheetActiveOnDate(row: { valid_from: string | null; valid_to: string | null }, today: string): boolean {
   return !!row.valid_from && row.valid_from <= today && (!row.valid_to || row.valid_to >= today)
 }
@@ -124,13 +147,17 @@ function isContractExpired(row: ContractsListRow): boolean {
 }
 
 function mapRowToUi(row: ContractsListRow): UiContractRow {
+  const manualStatusLabel = getManualStatusLabel(row.stav)
+  const settlement = isSettlementStatus(row.stav)
   const expiryKind = resolveExpiryKind(row)
+  const effectiveExpiryKind = settlement ? null : expiryKind
+
   return {
     id: row.id,
     contractNumber: row.cislo_smlouvy || '—',
-    status: getExpiredStatusLabel(expiryKind, row.stav),
-    isExpired: !!expiryKind,
-    expiryKind,
+    status: getExpiredStatusLabel(effectiveExpiryKind, manualStatusLabel),
+    isExpired: !!effectiveExpiryKind,
+    expiryKind: effectiveExpiryKind,
     tenantName: row.tenant_name || '—',
     unitName: row.unit_name || '—',
     propertyName: row.property_name || '—',

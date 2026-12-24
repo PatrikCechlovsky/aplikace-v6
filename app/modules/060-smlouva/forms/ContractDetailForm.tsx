@@ -551,19 +551,7 @@ export default function ContractDetailForm({
                 </option>
               ))}
             </select>
-          </div>
-
-          <div className="detail-form__field">
-            <label className="detail-form__label">Stav záznamu</label>
-            <select
-              className={inputClass}
-              value={formVal.isArchived ? 'archived' : 'active'}
-              onChange={(e) => update({ isArchived: e.target.value === 'archived' })}
-              disabled={readOnly}
-            >
-              <option value="active">Aktivní</option>
-              <option value="archived">Archivovaný</option>
-            </select>
+            <div className="detail-form__hint">Volba „Archivovaná“ automaticky nastaví archivaci záznamu.</div>
           </div>
         </div>
       </div>

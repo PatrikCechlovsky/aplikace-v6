@@ -51,7 +51,7 @@ Poznámka: Periodicita nájmu používá `service_periodicities` (shodné s peri
   - Evidenční listy (detail listu: osoby, služby, přílohy)
   - Finance
   - Poznámky
-  - Stavy (stav smlouvy + stav záznamu Aktivní/Archivovaný)
+  - Stavy (jeden výběr stavu smlouvy; volba „Archivovaná“ automaticky archivuje záznam)
   - Přílohy
   - Systémová metadata
 
@@ -68,4 +68,5 @@ Poznámka: Periodicita nájmu používá `service_periodicities` (shodné s peri
   - **Po termínu: evidenční list**
   - **Po termínu: smlouva + EL**
   Řádek je pro každý typ barevně zvýrazněn.
+- Nový stav **K vypořádání** je určený pro přechodné období po ukončení nájmu (kauce, doúčtování služeb/SVJ). Tento ruční stav má v seznamu prioritu před automatickým „Po termínu“.
 - Výpočty plateb a stavů budou napojeny na modul Plateb.

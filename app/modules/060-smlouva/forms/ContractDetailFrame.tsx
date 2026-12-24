@@ -88,7 +88,7 @@ type Props = {
 function buildInitialFormValue(c: UiContract): ContractFormValue {
   return {
     cisloSmlouvy: c.cisloSmlouvy || '',
-    stav: c.stav || '',
+    stav: c.stav || (c.isArchived ? 'archivovana' : ''),
     landlordId: c.landlordId || '',
     tenantId: c.tenantId || '',
     landlordAccountId: c.landlordAccountId || '',
@@ -470,7 +470,7 @@ export default function ContractDetailFrame({
         stav_najmu: current.stavNajmu || null,
         stav_plateb_smlouvy: current.stavPlatebSmlouvy || null,
         poznamky: current.poznamky || null,
-        is_archived: current.isArchived,
+        is_archived: current.stav === 'archivovana',
       }
 
       const savedRow = await saveContract(input)
