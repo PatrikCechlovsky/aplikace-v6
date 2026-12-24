@@ -51,7 +51,7 @@ Poznámka: Periodicita nájmu používá `service_periodicities` (shodné s peri
   - Evidenční listy (detail listu: osoby, služby, přílohy)
   - Finance
   - Poznámky
-  - Archivace
+  - Stavy (stav smlouvy + stav záznamu Aktivní/Archivovaný)
   - Přílohy
   - Systémová metadata
 

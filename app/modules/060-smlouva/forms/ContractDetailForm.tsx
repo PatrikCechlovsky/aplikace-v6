@@ -266,23 +266,6 @@ export default function ContractDetailForm({
               maxLength={50}
             />
           </div>
-
-          <div className="detail-form__field">
-            <label className="detail-form__label">Stav smlouvy *</label>
-            <select
-              className={inputClass}
-              value={formVal.stav}
-              onChange={(e) => update({ stav: e.target.value })}
-              disabled={readOnly}
-            >
-              <option value="">— vyberte stav —</option>
-              {statusOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
 
         <div className="detail-form__grid detail-form__grid--narrow">
@@ -551,16 +534,36 @@ export default function ContractDetailForm({
       </div>
 
       <div className="detail-form__section">
-        <h3 className="detail-form__section-title">Archivace</h3>
+        <h3 className="detail-form__section-title">Stavy</h3>
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
-            <label className="detail-form__label">Archivováno</label>
-            <input
-              type="checkbox"
-              checked={formVal.isArchived}
-              onChange={(e) => update({ isArchived: e.target.checked })}
+            <label className="detail-form__label">Stav smlouvy *</label>
+            <select
+              className={inputClass}
+              value={formVal.stav}
+              onChange={(e) => update({ stav: e.target.value })}
               disabled={readOnly}
-            />
+            >
+              <option value="">— vyberte stav —</option>
+              {statusOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="detail-form__field">
+            <label className="detail-form__label">Stav záznamu</label>
+            <select
+              className={inputClass}
+              value={formVal.isArchived ? 'archived' : 'active'}
+              onChange={(e) => update({ isArchived: e.target.value === 'archived' })}
+              disabled={readOnly}
+            >
+              <option value="active">Aktivní</option>
+              <option value="archived">Archivovaný</option>
+            </select>
           </div>
         </div>
       </div>
