@@ -3,7 +3,17 @@
   align-items: center;
   gap: 8px;
 }
-.sg-list .sg-parent { background: var(--color-surface-subtle); font-weight: 600; }
+.sg-list .sg-parent { font-weight: 600; }
+.sg-list .sg-parent > td, .sg-list .sg-child > td {
+  background-color: color-mix(in srgb, var(--color-primary) var(--sg-tint), var(--color-surface));
+}
+.sg-list .sg-parent { --sg-tint: 14%; }
+.sg-list .sg-child { --sg-tint: 5%; }
+.sg-list :is(.sg-parent,.sg-child) > td:first-child {
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.sg-meta { display: block; color: var(--color-text-muted); font-weight: 400; }
+.sg-list .sg-child .generic-type__name-badge { white-space: nowrap; }
 .sg-list .sg-title button, .sg-list .sg-child button {
   border: 0;
   color: inherit;
@@ -18,55 +28,22 @@
 .sg-list .sg-child button { padding-left: 26px; }
 .sg-list .sg-title button:hover, .sg-list .sg-child button:hover { color: var(--color-primary); }
 .sg-mobile { display: none; }
-.sg-form.detail-form__section {
-  display: block;
-  overflow: auto;
-  min-height: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.sg-form > * { margin-bottom: 14px; }
-.sg-actions { flex-wrap: wrap; }
+.sg-form .sg-actions { margin-bottom: 12px; }
 .sg-actions h3 { margin: 0 auto 0 0; }
-.sg-actions:first-child {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-block: 6px;
-  background: var(--color-surface);
-}
-.sg-form button, .sg-form input:not([type=checkbox]), .sg-form select, .sg-form output {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-subtle);
-  color: var(--color-text);
-  border-radius: 7px;
-  padding: 8px 10px;
-  font: inherit;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-.sg-form button, .sg-form summary { cursor: pointer; }
-.sg-form button:disabled { opacity: .6; }
-.sg-form button.sg-primary, .sg-tabs button[aria-pressed=true] {
-  background: var(--color-primary);
-  color: white;
-}
-.sg-tabs { border-bottom: 1px solid var(--color-border); padding-bottom: 10px; }
-.sg-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr));
-  border: 0;
-  padding: 0;
-  min-width: 0;
-  gap: 14px;
-  align-items: end;
-}
-.sg-grid label, .sg-form label:not(.sg-check) { display: grid; gap: 6px; min-width: 0; }
-.sg-grid .sg-check, .sg-check { display: flex; align-items: center; gap: 6px; padding-block: 8px; }
+.sg-form .detail-subdetail__tabs { gap: 10px; margin-bottom: 14px; }
+.sg-form .detail-subdetail__content > * { margin-bottom: 12px; }
+.sg-grid { min-inline-size: 0; border: 0; padding: 0; margin-inline: 0; }
+.sg-grid .detail-form__input { min-width: 0; }
+.sg-grid > .common-actions__btn { align-self: end; justify-self: start; }
+.sg-form .sg-check { display: flex; align-items: center; gap: 6px; padding-block: 8px; }
 .sg-form small { display: block; color: var(--color-text-muted); }
-.sg-line { border-top: 1px solid var(--color-border); padding: 12px 0; }
+.sg-form .sg-line { border-top: 1px solid var(--color-border); padding: 12px 0; }
 .sg-form [role=alert] { color: var(--color-danger-text); }
+.sg-form summary { cursor: pointer; }
+.sg-form.detail-form__section--scroll, .sg-form .detail-subdetail, .sg-form .detail-subdetail__content {
+  flex-basis: auto;
+}
+.sg-form .detail-form__grid.sg-grid { overflow: visible; }
 @media (max-width: 650px) {
   .sg-mobile { display: block; margin-top: 4px; font-weight: 400; color: var(--color-text-muted); }
   .sg-list table, .sg-list table :is(td,th):first-child {
@@ -83,5 +60,10 @@
   .sg-list button, .sg-form button, .sg-form input:not([type=checkbox]), .sg-form select { min-height: 44px; }
   .sg-list .sg-title button[aria-expanded] { min-width: 44px; }
   .sg-form input, .sg-form select { font-size: 16px; }
-  .sg-grid { grid-template-columns: minmax(0,1fr); }
+  .sg-form .sg-grid { grid-template-columns: minmax(0, 1fr); }
+  .sg-list .sg-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+  .sg-list .sg-badges .generic-type__name-badge { width: auto; max-width: 100%; white-space: normal; }
+  .sg-form .detail-subdetail__tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .sg-form .detail-subdetail__tabs button { flex-shrink: 0; }
+  .sg-form .detail-subdetail__header h3 { width: 100%; }
 }

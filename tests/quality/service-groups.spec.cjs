@@ -13,12 +13,12 @@ const js = ts.transpileModule(fs.readFileSync(component+'.tsx','utf8'), {
 for(const scope of ['property','unit']) {
   test('040 – '+scope+' · sbalený řádek, detail a kopie všech položek',async ({page})=>{
     await page.setViewportSize({width:scope==='property'?320:375,height:660})
-    await page.setContent('<main style="height:600px"></main>')
+    await page.setContent('<main style="height:600px;--color-primary:#5040ee;--color-surface:#fff"></main>')
     for(const pkg of ['react','react-dom']) await page.addScriptTag({path:path.join(root,'node_modules',pkg,'umd',pkg+'.production.min.js')})
-    for(const css of ['DetailForm','ListView']) await page.addStyleTag({path:path.join(root,'app/styles/components',css+'.css')})
+    for(const css of ['DetailForm','ListView','CommonActions','GenericTypeTile']) await page.addStyleTag({path:path.join(root,'app/styles/components',css+'.css')})
     await page.addStyleTag({path:component+'.css'})
     await page.evaluate(scope=>{
-      const services=['Voda','Teplo','Internet'].map((name,i)=>({id:name,name,amount:i+1,
+      const services=['Voda','Teplo','Internet'].map((name,i)=>({id:name,name,amount:i+1,category_name:'Voda',category_color:'#00aadd',billing_type_name:'Pevná sazba',billing_type_color:'#008877',
         valid_from:'2028-01-01',valid_to:'2028-02-29',[scope+'_id']:'object'}))
       const group={id:'g',name:'SVJ',payee:'Správa',due_day:15,revision:'r',valid_from:'2028-01-01',
         valid_to:'2028-02-29',account:'123/1234',vs:'001',periodicity_id:null,billing_periodicity_id:null,
@@ -31,7 +31,8 @@ for(const scope of ['property','unit']) {
           return {data:'saved'}
         }
       }
-      window.require=name=>name==='react'?window.React:{supabase:client}
+      window.modules={}
+      window.require=name=>name==='react'?window.React:window.modules[name] || {supabase:client}
       window.exports={}
       window.mount=()=>{
         const el=window.React.createElement
@@ -43,13 +44,20 @@ for(const scope of ['property','unit']) {
           if(view.screen)return view.screen
           const rows=view.combine(services.filter(s=>!view.grouped.has(s.id)).map(s=>({id:s.id,data:{name:s.name},raw:s})))
           return el('div',{className:'sg-list'},view.toolbar,el(window.ListView,{
-            columns:window.exports.groupColumns([{key:'basePrice',label:'Kč'}]),rows,
+            columns:window.exports.groupColumns([{key:'category',label:'Kategorie'},{key:'billingType',label:'Typ účtování'},{key:'basePrice',label:'Kč'}]),rows,
             filterValue:search,onFilterChange:setSearch,showArchived:all,onShowArchivedChange:setAll
           }))
         }
         window.ReactDOM.createRoot(document.querySelector('main')).render(el(App))
       }
     },scope)
+    for(const file of ['app/UI/icons','app/lib/colorUtils','app/modules/070-sluzby/serviceCatalogListConfig']) {
+      const code=ts.transpileModule(fs.readFileSync(path.join(root,file+'.ts'),'utf8'),{
+        compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}
+      }).outputText
+      await page.addScriptTag({content:'(function(exports){'+code+'})(window.exports)'})
+      await page.evaluate(file=>{window.modules['@/'+file]=window.exports;window.exports={}},file)
+    }
     const list=ts.transpileModule(fs.readFileSync(path.join(root,'app/UI/ListView.tsx'),'utf8'),{
       compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}
     }).outputText
@@ -63,9 +71,20 @@ for(const scope of ['property','unit']) {
     await button('Rozbalit SVJ').click()
     await expect(page.locator('tbody tr')).toHaveCount(4)
     await expect(page.locator('.sg-child').first()).toContainText('Voda')
+    const child=page.locator('.sg-child').first()
+    await expect(child.locator('.sg-badges .generic-type__name-badge')).toHaveCount(2)
+    await expect(child.locator('.sg-badges').first()).toBeVisible()
+    await page.setViewportSize({width:1150,height:800})
+    await expect(child.locator('td:nth-child(4) .generic-type__name-badge')).toHaveCSS('background-color','rgb(0, 170, 221)')
+    await expect(child.locator('td:nth-child(5) .generic-type__name-badge')).toHaveCSS('background-color','rgb(0, 136, 119)')
+    await expect(page.locator('.sg-parent td:nth-child(4)')).toHaveText('—')
+    expect(await child.locator('td').first().evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
     await button('Sbalit SVJ').click()
     await button(/SVJ \(2\)/).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button('Kopírovat').locator('.common-actions__icon')).toBeVisible()
+    await expect(page.locator('.detail-form__grid--narrow .detail-form__input').first()).toBeVisible()
+    await page.setViewportSize({width:scope==='property'?320:375,height:660})
     await button('Kopírovat').click()
     await expect(page.getByLabel('Platí od')).toHaveValue('2028-03-01')
     await expect(page.getByLabel('Platí od')).toBeDisabled()
