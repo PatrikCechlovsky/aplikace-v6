@@ -93,4 +93,59 @@ test('040 → 080 | skupiny služeb a návrhy plateb', async t => {
     await plan([c.id],300,unit)
     assert.equal((await one('select name from landlord_cost_groups')).name,'Byt')
   })
+  await t.test('120 – navazující skupina, společná platnost a oddělená historie',async () => {
+    await db.exec(`reset role;
+      create table generic_types(id uuid primary key);
+      alter table property_services add column billing_periodicity_id uuid,add column category_id uuid,
+        add column billing_type_id uuid,add column vat_rate_id uuid,add column unit_id uuid,add column payer_side text,add column note text,
+        alter column id set default gen_random_uuid();
+      alter table unit_services add column billing_periodicity_id uuid,add column category_id uuid,
+        add column billing_type_id uuid,add column vat_rate_id uuid,add column service_unit_id uuid,add column payer_side text,add column note text,
+        alter column id set default gen_random_uuid();
+      grant insert,update on property_services,unit_services to authenticated;
+      update unit_services set valid_to='2028-02-29';`)
+    await db.exec(migration('120_service_group_versions'))
+    await db.exec('set role authenticated')
+    const original = await one('select *,valid_to::text as ending from service_groups')
+    assert.equal(original.ending,'2028-02-29')
+    const write = async (group,items,action) => (await db.query('select write_service_group($1,$2,$3) id',
+      [JSON.stringify(group),JSON.stringify(items),action])).rows[0].id
+    const base = {...original,valid_from:'2028-03-01',valid_to:null,vs:'0012'}
+    const rows=[{id:id(9).slice(1,-1),amount:320},{name:'Úklid',amount:120}]
+    await assert.rejects(write({...base,valid_from:'2028-03-02'},rows,'copy'),/následující/)
+    await assert.rejects(write(base,[...rows,{name:'Chyba',amount:-20}],'copy'),/částka/)
+    assert.equal((await one('select count(*) n from unit_services')).n,1)
+    const next = await write(base,rows,'copy')
+    const get = () => one(`select * from service_groups where id='${next}'`)
+    assert.equal((await get()).previous_id,original.id)
+    assert.equal((await get()).vs,'0012')
+    assert.equal((await one("select count(*) n from unit_services where valid_from='2028-03-01'")).n,2)
+    assert.equal((await one(`select amount from unit_services where id=${id(9)}`)).amount,'300')
+    await assert.rejects(write(original,rows,'update'),/Předchozí/)
+    await write(await get(),[],'archive')
+    assert.equal((await one('select count(*) n from unit_services where is_archived')).n,2)
+    await write(await get(),[],'restore')
+    await assert.rejects(db.exec("update unit_services set amount=1 where valid_from='2028-03-01'"),/detailu skupiny/)
+    const planned=await plan([next],440,'null,'+id(5),'2028-03-01')
+    assert.deepEqual((await one(`select payment_terms from landlord_cost_groups where id='${planned.id}'`)).payment_terms,{vs:'0012'})
+    await db.exec(`set test.uid=${id(11)}`)
+    await assert.rejects(write(base,rows,'copy'),/Neplatný/)
+    const first = await one(`select * from service_groups where id='${a.id}'`)
+    const edited = {...first,valid_from:'2028-01-01',valid_to:'2028-12-31'}
+    const lines=[{id:id(6).slice(1,-1),amount:130,is_rebillable:true,split_to_units:true,split_basis:'persons'}]
+    await write(edited,lines,'update')
+    await assert.rejects(write(edited,lines,'update'),/změnila/)
+    const updated = await one(`select * from service_groups where id='${a.id}'`)
+    const continued=await write({...updated,valid_from:'2029-01-01',valid_to:null,vs:'033'},lines,'copy')
+    const second=await write({...updated,name:'Druhá složka',valid_from:'2029-01-01',valid_to:null,vs:'034'},[{name:'Servis',amount:20}],'create')
+    await assert.rejects(plan([continued,second],150,undefined,'2029-01-01'),/platebních/)
+    const x=await plan([continued],130,undefined,'2029-01-01')
+    const y=await plan([second],20,undefined,'2029-01-01')
+    await assert.rejects(one(`select merge_service_drafts(array['${x.id}','${y.id}']::uuid[],150)`),/Nelze/)
+    const third=await write({...updated,name:'Třetí složka',valid_from:'2029-01-01',valid_to:null,vs:'033'},[{name:'Úklid',amount:10}],'create')
+    const z=await plan([third],10,undefined,'2029-01-01')
+    const combined=await one(`select merge_service_drafts(array['${x.id}','${z.id}']::uuid[],140) id`)
+    assert.equal((await one(`select payment_terms->>'vs' vs from landlord_cost_groups where id='${combined.id}'`)).vs,'033')
+    assert.equal((await one("select count(*) n from property_services where split_to_units and split_basis='persons'")).n,2)
+  })
 })

@@ -223,6 +223,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
 
   const current = groups.find(g => g.id === selectedId)
   const payee = current?.raw.payee_name
+  const terms = current?.raw.payment_terms
   const candidates = current ? groups.filter(g => g.id !== current.id && compatibleDrafts(current.raw, g.raw)) : []
   const bundle = current ? [current, ...candidates.filter(g => mergeIds.includes(g.id))] : []
   const cents = bundle.reduce((n, g) => n + Math.round(g.plannedTotal * 100), 0)
@@ -289,6 +290,11 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
                   onClick={() => void merge()}>Sloučit · {formatMoney(cents / 100)}</button>
               </details>}
               {payee && <p>Příjemce · {payee}</p>}
+              {terms && <div style={{overflowWrap:'anywhere'}}>
+                {terms.account && <p>Účet · {terms.account}</p>}
+                {terms.method && <p>Způsob úhrady · {terms.method}</p>}
+                {[terms.vs && 'VS '+terms.vs, terms.ss && 'SS '+terms.ss, terms.ks && 'KS '+terms.ks].filter(Boolean).join(' · ')}
+              </div>}
               <h3 className="detail-form__section-title">Položky skupiny ({items.length})</h3>
               <div style={{ overflow: 'auto', maxHeight: 280 }}>
                 <table className="generic-type__table">

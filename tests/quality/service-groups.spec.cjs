@@ -3,96 +3,89 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require('typescript')
 
-// Exercise the dialog without a signed-in session or Supabase network calls.
+// Exercise the form without a signed-in session or Supabase network calls.
 const root = process.env.ISOLATED_NEXT_DIR
 const component = path.join(root,'app/modules/040-nemovitost/components/ServiceGroups')
 const js = ts.transpileModule(fs.readFileSync(component+'.tsx','utf8'), {
   compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}
 }).outputText
 
-for (const scope of ['property','unit']) {
-  test('Skupiny služeb – '+scope, async ({page}) => {
-    await page.setViewportSize({width:scope==='unit'?320:375,height:640})
-    await page.setContent('<main></main>')
-    for (const pkg of ['react','react-dom']) {
-      await page.addScriptTag({path:path.join(root,'node_modules',pkg,'umd',pkg+'.production.min.js')})
-    }
+for(const scope of ['property','unit']) {
+  test('040 – '+scope+' · sbalený řádek, detail a kopie všech položek',async ({page})=>{
+    await page.setViewportSize({width:scope==='property'?320:375,height:660})
+    await page.setContent('<main style="height:600px"></main>')
+    for(const pkg of ['react','react-dom']) await page.addScriptTag({path:path.join(root,'node_modules',pkg,'umd',pkg+'.production.min.js')})
+    for(const css of ['DetailForm','ListView']) await page.addStyleTag({path:path.join(root,'app/styles/components',css+'.css')})
     await page.addStyleTag({path:component+'.css'})
-    await page.evaluate(scope => {
-      const groups = window.groups = []
-      const client = {
-        from: () => ({select: () => ({eq: () => ({order: () => ({data:[...groups]})})})}),
-        rpc: (name,p) => {
-          if (name==='service_group_owner') return {data:'owner'}
-          if (name==='save_service_group' && p.p_id) {
-            groups.find(g=>g.id===p.p_id).service_group_members=p.p_services.map(id=>({[scope+'_service_id']:id}))
-          } else if (name==='save_service_group') groups.push({id:p.p_name,name:p.p_name,payee:p.p_payee,due_day:p.p_day,
-            service_group_members:p.p_services.map(id=>({[scope+'_service_id']:id}))})
-          else window.plan = p
-          return {}
+    await page.evaluate(scope=>{
+      const services=['Voda','Teplo','Internet'].map((name,i)=>({id:name,name,amount:i+1,
+        valid_from:'2028-01-01',valid_to:'2028-02-29',[scope+'_id']:'object'}))
+      const group={id:'g',name:'SVJ',payee:'Správa',due_day:15,revision:'r',valid_from:'2028-01-01',
+        valid_to:'2028-02-29',account:'123/1234',vs:'001',periodicity_id:null,billing_periodicity_id:null,
+        service_group_members:services.slice(0,2).map(s=>({[scope+'_service_id']:s.id}))}
+      const client={
+        from:()=>({select:()=>({eq:()=>({order:()=>({data:[group]})})})}),
+        rpc:(name,args)=>{
+          if(name==='service_group_owner') return {data:'owner'}
+          window.call={name,args}
+          return {data:'saved'}
         }
       }
-      window.require = name => name==='react' ? window.React : {supabase:client}
-      window.exports = {}
-      window.renderGroups = (readOnly,serviceId) => {
-        window.root ??= window.ReactDOM.createRoot(document.querySelector('main'))
-        const services = ['Voda','Teplo'].map((name,i)=>({name,id:name,amount:i+1,[scope+'_id']:'object'}))
-        if (serviceId) {
-          Object.assign(services[0],{service_id:'catalog',valid_to:'2026-12-31'})
-          services.push({id:'next',name:'Voda',service_id:'catalog',valid_from:'2027-01-01',amount:3,[scope+'_id']:'object'},
-            {id:'extra',name:'Úklid',amount:4,[scope+'_id']:'object'})
+      window.require=name=>name==='react'?window.React:{supabase:client}
+      window.exports={}
+      window.mount=()=>{
+        const el=window.React.createElement
+        function App(){
+          const [all,setAll]=window.React.useState(true)
+          const [search,setSearch]=window.React.useState('')
+          const view=window.exports.useServiceGroups({scope,id:'object',services,showInactive:all,search,listing:true,
+            periodicities:[],catalog:[],readOnly:false,back:()=>{},refresh:async()=>{}})
+          if(view.screen)return view.screen
+          const rows=view.combine(services.filter(s=>!view.grouped.has(s.id)).map(s=>({id:s.id,data:{name:s.name},raw:s})))
+          return el('div',{className:'sg-list'},view.toolbar,el(window.ListView,{
+            columns:window.exports.groupColumns([{key:'basePrice',label:'Kč'}]),rows,
+            filterValue:search,onFilterChange:setSearch,showArchived:all,onShowArchivedChange:setAll
+          }))
         }
-        window.root.render(window.React.createElement(window.exports.default,{key:serviceId,serviceId,scope,id:'object',services,readOnly}))
+        window.ReactDOM.createRoot(document.querySelector('main')).render(el(App))
       }
     },scope)
+    const list=ts.transpileModule(fs.readFileSync(path.join(root,'app/UI/ListView.tsx'),'utf8'),{
+      compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}
+    }).outputText
+    await page.addScriptTag({content:'(function(){'+list+'})()'})
+    await page.evaluate(()=>{window.ListView=window.exports.default;window.exports={}})
     await page.addScriptTag({content:js})
-    await page.evaluate(()=>window.renderGroups(false))
-    const button = name => page.getByRole('button',{name})
-    await button('Skupiny služeb').click()
-    for (const service of ['Voda','Teplo']) {
-      await button('Nová skupina').click()
-      await page.getByLabel('Název skupiny').fill(service)
-      await page.getByLabel('Příjemce').fill('SVJ')
-      await page.getByRole('checkbox',{name:new RegExp(service)}).check()
-      await button('Uložit skupinu').click()
-    }
-    for (const name of [/Voda/,/Teplo/]) await page.getByRole('checkbox',{name}).check()
-    await expect(page.getByRole('dialog')).toBeVisible()
-    expect(await page.getByRole('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
-    await button('Společný návrh').click()
-    await expect(page.getByRole('status')).toContainText('Koncept')
-    expect(await page.evaluate(()=>window.plan)).toMatchObject({p_groups:['Voda','Teplo'],p_total:3,['p_'+scope]:'object'})
-    await button('Zavřít').click()
-    await page.evaluate(()=>window.renderGroups(true))
-    await button('Skupiny služeb').click()
-    await expect(page.getByText('Teplo',{exact:true}).first()).toBeVisible()
-    await expect(button('Upravit')).toHaveCount(0)
-    await expect(page.getByRole('checkbox')).toHaveCount(0)
-    await expect(button('Kopírovat skupinu')).toHaveCount(0)
-    await button('Zavřít').click()
-    await page.evaluate(()=>window.renderGroups(false,'extra'))
-    await button('Přidat do skupiny').click()
-    const dialog = page.getByRole('dialog')
+    await page.evaluate(()=>window.mount())
+    const button=name=>page.getByRole('button',{name})
+    await expect(button('Rozbalit SVJ')).toBeVisible()
+    await expect(page.locator('tbody tr')).toHaveCount(2)
+    await button('Rozbalit SVJ').click()
+    await expect(page.locator('tbody tr')).toHaveCount(4)
+    await expect(page.locator('.sg-child').first()).toContainText('Voda')
+    await button('Sbalit SVJ').click()
+    await button(/SVJ \(2\)/).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await button('Kopírovat').click()
+    await expect(page.getByLabel('Platí od')).toHaveValue('2028-03-01')
+    await expect(page.getByLabel('Platí od')).toBeDisabled()
+    await expect(page.getByLabel('Platí do')).toHaveValue('')
+    await button('Platební údaje').click()
+    await expect(page.getByLabel('Variabilní symbol')).toHaveValue('001')
+    await button(/Položky/).click()
+    await expect(page.getByLabel('Částka v Kč')).toHaveCount(2)
+    await page.getByLabel('Částka v Kč').first().fill('450,50')
+    expect(await page.locator('.sg-form').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    await button('Uložit skupinu').click()
+    await expect(button('Rozbalit SVJ')).toBeVisible()
+    expect(await page.evaluate(()=>window.call)).toMatchObject({name:'write_service_group',args:{p_action:'copy',
+      p_group:{valid_from:'2028-03-01',valid_to:null,name:'SVJ'},p_items:[{id:'Voda',amount:'450.50'},{id:'Teplo'}]}})
     await button('Nová skupina').click()
-    await expect(dialog.getByRole('checkbox',{name:/Úklid/})).toBeChecked()
-    await button('Zpět').click()
-    await dialog.getByRole('button',{name:'Přidat do skupiny'}).first().click()
-    await expect(dialog.getByRole('checkbox',{name:/Úklid/})).toBeChecked()
-    await expect(dialog.getByRole('checkbox',{name:/^Voda.*31\.12\.2026/})).toBeChecked()
-    await expect(dialog.getByRole('checkbox',{name:/Voda.*01\.01\.2027/})).not.toBeChecked()
-    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
-    await dialog.getByText(/V jiných skupinách/).click()
-    await expect(dialog.locator('details')).toContainText('Teplo')
-    await button('Uložit skupinu').click()
-    await expect(dialog.getByText(/Úklid · Skupina/)).toBeVisible()
-    await button('Kopírovat skupinu').click()
-    await expect(page.getByLabel('Název skupiny')).toHaveValue('Voda (kopie)')
-    await expect(page.getByLabel('Příjemce')).toHaveValue('SVJ')
-    await expect(dialog.getByRole('checkbox',{name:/Voda.*01\.01\.2027/})).toBeChecked()
-    await button('Uložit skupinu').click()
-    await expect(dialog.getByRole('status')).toContainText('uložena')
-    expect(await page.evaluate(()=>window.groups.map(g=>g.service_group_members.map(m=>Object.values(m)[0]))))
-      .toEqual([['Voda','extra'],['Teplo'],['next']])
+    await button(/Položky/).click()
+    await page.getByLabel('Existující služba').selectOption('Internet')
+    await page.getByLabel('Vlastní služba').fill('Úklid')
+    await button('Přidat vlastní službu').click()
+    await expect(page.getByLabel('Částka v Kč')).toHaveCount(2)
   })
 }
 

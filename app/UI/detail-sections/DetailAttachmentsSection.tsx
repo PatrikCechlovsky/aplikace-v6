@@ -139,6 +139,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   equipment_binding: 'Vybavení (jednotka)',
   property_equipment_binding: 'Vybavení (nemovitost)',
   property_service_binding: 'Služby (nemovitost)',
+  service_group: 'Skupina služeb',
   unit_service_binding: 'Služby (jednotka)',
 }
 

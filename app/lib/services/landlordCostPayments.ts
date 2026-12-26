@@ -8,6 +8,7 @@ export type LandlordCostGroupRow = {
   id: string
   landlord_id: string
   service_frequency?: string | null
+  payment_terms?: Partial<Record<'account' | 'vs' | 'ss' | 'ks' | 'method', string>> | null
   payee_name?: string | null
   property?: { display_name: string } | null
   unit?: { display_name: string } | null
@@ -236,6 +237,8 @@ export async function getLandlordCostYearSummary(landlordId: string, year: numbe
 export function compatibleDrafts(a: LandlordCostGroupRow, b: LandlordCostGroupRow) {
   return [a, b].every(g => g.status === 'draft' && !g.is_archived && g.payee_name &&
     g.service_frequency && g.due_date && g.currency === 'CZK' && Number(g.paid_total) === 0)
+    && Boolean(a.payment_terms) === Boolean(b.payment_terms)
+    && (['account','vs','ss','ks','method'] as const).every(k => a.payment_terms?.[k] === b.payment_terms?.[k])
     && a.landlord_id === b.landlord_id && a.property_id === b.property_id && a.unit_id === b.unit_id
     && a.payee_name === b.payee_name && a.due_date === b.due_date && a.service_frequency === b.service_frequency
     && a.period_month === b.period_month && a.period_year === b.period_year

@@ -4,7 +4,7 @@
 
 'use client'
 
-import ServiceGroups from './ServiceGroups'
+import { useServiceGroups, groupColumns } from './ServiceGroups'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { listUnitServices, saveUnitService, setUnitServiceArchived, type UnitServiceRow } from '@/app/lib/services/unitServices'
 import { listServiceCatalog, type ServiceCatalogRow } from '@/app/lib/services/serviceCatalog'
@@ -479,8 +479,13 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
     onAttachmentsChanged?.()
   }, [attachmentsReturnView, onAttachmentsChanged])
 
+  const groupView = useServiceGroups({
+    scope: 'unit', id: unitId, services, readOnly, catalog, periodicities, search: searchText, showInactive, sort,
+    listing: viewMode === 'list', refresh: reloadServices, back: () => { setSelectedId(null); setViewMode('list') },
+  })
+  const { grouped } = groupView
   const orderedServices = useMemo(() => {
-    const items = [...services]
+    const items = services.filter(s => !grouped.has(s.id))
     return items.sort((a, b) => {
       const aDate = a.valid_from ? new Date(a.valid_from).getTime() : Number.NEGATIVE_INFINITY
       const bDate = b.valid_from ? new Date(b.valid_from).getTime() : Number.NEGATIVE_INFINITY
@@ -492,7 +497,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
       const bName = normalizeServiceName(b.service_name ?? b.name ?? b.catalog_service_name ?? '')
       return aName.localeCompare(bName, 'cs')
     })
-  }, [services])
+  }, [services, grouped])
 
   const handlePrevious = useCallback(() => {
     if (!selectedId) return
@@ -671,8 +676,8 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
   }, [listItems, searchText, showInactive])
 
   useEffect(() => {
-    onCountChange?.(filteredItems.length)
-  }, [filteredItems.length, onCountChange])
+    onCountChange?.(filteredItems.length + groupView.count)
+  }, [filteredItems.length, groupView.count, onCountChange])
 
   const preparedColumns = useMemo(() => applyColumnPrefs(SERVICE_CATALOG_BASE_COLUMNS, colPrefs), [colPrefs])
 
@@ -716,9 +721,10 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
   )
   const isFormReadOnly = readOnly || detailMode === 'read'
   const canGoPrevious = selectedIndex > 0
-  const canGoNext = selectedIndex >= 0 && selectedIndex < services.length - 1
+  const canGoNext = selectedIndex >= 0 && selectedIndex < orderedServices.length - 1
   const positionLabel = selectedIndex >= 0 ? `${selectedIndex + 1}/${orderedServices.length}` : null
 
+  if (groupView.screen) return groupView.screen
   if (!unitId || unitId === 'new') {
     return (
       <div className="detail-form">
@@ -736,11 +742,11 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
     <div className="detail-form detail-form--fill">
       {viewMode === 'list' && (
         <>
-          <section className="detail-form__section detail-form__section--scroll detail-form__section--fit">
+          <section className="detail-form__section detail-form__section--scroll detail-form__section--fit sg-list">
             <div style={{ flexWrap: 'wrap', gap: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 className="detail-form__section-title">Seznam služeb</h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <ServiceGroups key={unitId} scope="unit" id={unitId} services={services} readOnly={readOnly} />
+                {groupView.toolbar}
                 {!readOnly && (
                   <button type="button" className="common-actions__btn" onClick={openCreate}>
                     <span className="common-actions__icon">{getIcon('add' as IconKey)}</span>
@@ -781,24 +787,25 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
               </div>
             </div>
 
-            {loading && <div className="detail-form__hint">Načítám služby...</div>}
+            {(loading || groupView.loading) && <div className="detail-form__hint">Načítám služby...</div>}
 
-            {!loading && filteredItems.length === 0 && <div className="detail-form__hint">Zatím nejsou přiřazeny žádné služby.</div>}
-
-            {!loading && filteredItems.length > 0 && (
+            {!loading && !groupView.loading && (
               <ListView
-                columns={preparedColumns}
-                rows={sortedRows}
+                columns={groupColumns(preparedColumns)}
+                rows={groupView.combine(sortedRows)}
                 filterValue={searchText}
                 onFilterChange={setSearchText}
                 showArchived={showInactive}
                 onShowArchivedChange={setShowInactive}
                 showArchivedLabel="Zobrazit neaktivní"
                 selectedId={selectedId}
-                onRowClick={(row) => setSelectedId(String(row.id))}
+                onRowClick={(row) => row.raw?.group ? groupView.open(row.raw.group) : setSelectedId(String(row.id))}
                 onRowDoubleClick={(row) => {
-                  setSelectedId(String(row.id))
-                  openDetailRead()
+                  if (row.raw?.group) return groupView.open(row.raw.group)
+                  selectService(String(row.id))
+                  setDetailMode('read')
+                  setActiveTab('form')
+                  setViewMode('detail')
                 }}
                 sort={sort}
                 onSortChange={handleSortChange}
@@ -864,8 +871,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
               </h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               {detailMode !== 'create' && selectedRow && !selectedRow.is_archived && (
-                <ServiceGroups key={selectedRow.id} scope="unit" id={unitId} services={services}
-                  serviceId={selectedRow.id} readOnly={readOnly} />
+                detailMode === 'read' && groupView.assign(selectedRow)
               )}
               {detailMode !== 'create' && selectedId && positionLabel && (
                 <span className="common-actions__counter">{positionLabel}</span>

@@ -1,285 +1,422 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import type { PropertyServiceRow } from '@/app/lib/services/propertyServices'
 import type { UnitServiceRow } from '@/app/lib/services/unitServices'
+import type { ServiceCatalogRow } from '@/app/lib/services/serviceCatalog'
+import type { ListViewColumn, ListViewRow, ListViewSortState } from '@/app/UI/ListView'
+import AttachmentsManagerFrame, { type AttachmentsManagerApi, type AttachmentsManagerUiState } from '@/app/UI/attachments/AttachmentsManagerFrame'
 import './ServiceGroups.css'
 
 type Service = PropertyServiceRow | UnitServiceRow
 type Props = {
   scope: 'unit' | 'property'
   id: string
-  serviceId?: string
   services: Service[]
   readOnly: boolean
+  catalog: ServiceCatalogRow[]
+  periodicities: {id:string; name:string}[]
+  refresh: () => Promise<void>
+  back: () => void
+  showInactive: boolean
+  search: string
+  sort: ListViewSortState
+  listing: boolean
 }
-type Group = {
-  id: string
-  revision: string
-  name: string
-  payee: string
-  due_day: number
-  service_group_members: { property_service_id: string | null; unit_service_id: string | null }[]
+type Dates = {valid_from: string | null; valid_to: string | null}
+type Group = Dates & {
+  id: string; revision: string; previous_id: string | null
+  name: string; payee: string; due_day: number
+  archived: boolean; needs_review: boolean
+  periodicity_id: string | null; billing_periodicity_id: string | null
+  account: string | null; vs: string | null; ss: string | null; ks: string | null
+  payment_method: string | null; note: string | null
+  service_group_members: {property_service_id: string | null; unit_service_id: string | null}[]
 }
-const money = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK' })
-const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]
-const members = (g: Group) => g.service_group_members.map(m => m.property_service_id ?? m.unit_service_id ?? '')
+type Item = {
+  id: string | null; service_id: string | null; name: string; amount: string
+  is_rebillable: boolean; split_to_units: boolean; split_basis: string
+}
+type Mode = 'read' | 'update' | 'create' | 'copy' | 'assign'
+type Page = {mode:Mode; group?:Group; focus?:Service}
+const money = new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'})
 const label = (s: Service) => s.service_name || s.name || s.catalog_service_name || 'Bez názvu'
 const price = (s: Service) => s.amount ?? s.catalog_base_price
-function validity(s: Service) {
-  const format = (date: string) => date.slice(0, 10).split('-').reverse().join('.')
-  const from = s.valid_from ? 'Od ' + format(s.valid_from) : 'Bez data od'
-  const to = s.valid_to ? 'do ' + format(s.valid_to) : 'bez data do'
-  return from + ' · ' + to
+const members = (g: Group) => g.service_group_members.map(m=>m.property_service_id ?? m.unit_service_id ?? '')
+const fmt = (date: string | null) => date ? date.slice(0,10).split('-').reverse().join('.') : '—'
+const range = (s: Dates) => fmt(s.valid_from) + ' – ' + fmt(s.valid_to)
+const amount = (s: Service) => price(s) == null ? 'Chybí částka' : money.format(Number(price(s)))
+function nextDay(date: string | null) {
+  if (!date) return null
+  const d = new Date(date+'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate()+1)
+  return d.toISOString().slice(0,10)
+}
+function asItem(s:Service):Item {
+  return {id:s.id,service_id:s.service_id,name:label(s),amount:String(price(s) ?? ''),
+    is_rebillable:!!s.is_rebillable,split_to_units:!!s.split_to_units,split_basis:s.split_basis || ''}
+}
+function blank(s?:Service):Group {
+  return {id:'',revision:'',name:'',payee:'',due_day:15,previous_id:null,archived:false,needs_review:false,
+    valid_from:s?.valid_from ?? null,valid_to:s?.valid_to ?? null,periodicity_id:s?.periodicity_id ?? null,
+    billing_periodicity_id:s?.billing_periodicity_id ?? null,account:null,vs:null,ss:null,ks:null,
+    note:null,payment_method:null,service_group_members:[]}
+}
+const today = () => new Date().toLocaleDateString('sv-SE')
+const current = (s:Dates) => (!s.valid_from || s.valid_from<=today()) && (!s.valid_to || s.valid_to>=today())
+const key = (g:Group) => 'group-'+g.id
+
+export function groupColumns(columns:ListViewColumn[]) {
+  const name = columns.find(c=>c.key==='name')
+  return [{...name,key:'name',label:'Služba / skupina',width:name?.width ?? 260},
+    {key:'from',label:'Platí od',width:110},{key:'to',label:'Platí do',width:110},
+    ...columns.filter(c=>c.key!=='name')]
 }
 
-function sum(rows: Service[]) {
-  return rows.reduce((n, s) => n + Math.round(Number(price(s)) * 100), 0) / 100
+export function useServiceGroups(props: Props) {
+  const {scope,id,services,readOnly,search,showInactive,sort,listing} = props
+  const [data,setData] = useState<{id:string; groups:Group[]; modern:boolean; owner:boolean} | null>(null)
+  const [failed,setFailed] = useState(false)
+  const [stamp,reload] = useState(0)
+  const [expanded,setExpanded] = useState<string[]>([])
+  const [page,setPage] = useState<Page | null>(null)
+  const [notice,setNotice] = useState('')
+  useEffect(()=>{
+    let live=true
+    if (!id || id==='new') return
+    setFailed(false)
+    async function fetchGroups() {
+      const owner=await supabase.rpc('service_group_owner',{p_property:scope==='property'?id:null,p_unit:scope==='unit'?id:null})
+      if (owner.error) throw owner.error
+      const result = await supabase.from('service_groups')
+        .select('*,service_group_members(property_service_id,unit_service_id)').eq(scope+'_id',id).order('name')
+      if (result.error) throw result.error
+      const rows = result.data as Group[]
+      const modern = rows.length ? 'valid_from' in rows[0] :
+        !(await supabase.from('service_groups').select('valid_from').limit(0)).error
+      if (live) setData({id,groups:rows,modern,owner:!!owner.data})
+    }
+    void fetchGroups().catch(()=>{if(live) setFailed(true)})
+    return ()=>{live=false}
+  },[scope,id,stamp])
+  useEffect(()=>{setExpanded([])},[id,listing,page])
+  useEffect(()=>{setPage(null);setNotice('')},[id])
+  const ready=data?.id===id && !failed
+  const groups=useMemo(()=>{
+    if (!ready) return []
+    if (data.modern) return data.groups
+    return data.groups.map(g=>{
+      const rows=services.filter(s=>members(g).includes(s.id))
+      const first=rows[0]
+      const mixed=rows.some(s=>s.valid_from!==first.valid_from || s.valid_to!==first.valid_to)
+      return {...blank(mixed ? undefined : first),...g,needs_review:mixed}
+    })
+  },[ready,data,services])
+  const grouped=useMemo(()=>new Set(groups.flatMap(members)),[groups])
+  const byId=new Map(services.map(s=>[s.id,s]))
+  const lines=(g:Group)=>members(g).map(k=>byId.get(k)).filter((s):s is Service=>!!s)
+  const visible=groups.filter(g=>{
+    const rows=lines(g)
+    if (!showInactive && (g.archived || (!g.needs_review && !current(g)))) return false
+    return [g.name,g.payee,range(g),...rows.map(label)].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))
+  })
+  function open(g:Group) {setNotice('');setPage({mode:'read',group:g})}
+  function combine(standalone:ListViewRow[]) {
+    const parents: ListViewRow[] = visible.map(g=>{
+      const rows=lines(g)
+      const sum=rows.reduce((n,s)=>n+Math.round(Number(price(s) ?? 0)*100),0)/100
+      const valid=rows.length===members(g).length && rows.length>0 && rows.every(s=>price(s)!=null)
+      const text=valid ? money.format(sum) : 'Neúplné'
+      const shown=expanded.includes(g.id)
+      return {id:key(g),className:'sg-parent',raw:{group:g,basePrice:sum,name:g.name},data:{
+        name:<div className="sg-title">
+          <button type="button" aria-expanded={shown} aria-label={(shown?'Sbalit ':'Rozbalit ')+g.name}
+            onDoubleClick={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();setExpanded(prev=>prev.includes(g.id)?prev.filter(x=>x!==g.id):[...prev,g.id])}}>{shown?'▾':'▸'}</button>
+          <button type="button" onClick={()=>open(g)}>{g.name} ({members(g).length})
+            {g.needs_review && <small> · Zkontrolovat platnost</small>}
+            <small className="sg-mobile">{range(g)} · {text}</small>
+          </button></div>,
+        from:fmt(g.valid_from),to:fmt(g.valid_to),category:g.payee,basePrice:text,
+        active:g.archived?'Archiv':current(g)?'Ano':'Ne',
+        billingType:props.periodicities.find(p=>p.id===g.periodicity_id)?.name ?? '—'}}
+    })
+    const singles=standalone.filter(r=>!grouped.has(String(r.id))).map(r=>{
+      const s=byId.get(String(r.id))!
+      return {...r,data:{...r.data,from:fmt(s.valid_from),to:fmt(s.valid_to),
+        name:<>{r.data.name}<small className="sg-mobile">{range(s)} · {amount(s)}</small></>}}
+    })
+    const all:ListViewRow[]=[...parents,...singles]
+    if (sort?.key==='name' || sort?.key==='basePrice') all.sort((a,b)=>{
+      const result=sort.key==='name'?a.raw.name.localeCompare(b.raw.name,'cs'):Number(a.raw.basePrice)-Number(b.raw.basePrice)
+      return sort.dir==='desc'?-result:result
+    })
+    return all.flatMap((r):ListViewRow[]=>{
+      const g:Group|undefined=r.raw.group
+      if (!g || !expanded.includes(g.id)) return [r]
+      return [r,...lines(g).map(s=>({id:'child-'+s.id,className:'sg-child',raw:{group:g},data:{
+        name:<button type="button" onClick={()=>open(g)}>↳ {label(s)}<small className="sg-mobile">{range(s)} · {amount(s)}</small></button>,
+        from:fmt(s.valid_from),to:fmt(s.valid_to),basePrice:amount(s),category:s.category_name,billingType:s.billing_type_name,unit:s.unit_name
+      }}))]
+    })
+  }
+  async function finish(message?:string) {
+    if (message) {
+      setNotice(message)
+      setData(null)
+      props.back()
+      await props.refresh()
+      reload(n=>n+1)
+    }
+    setPage(null)
+  }
+  return {grouped,combine,open,count:visible.length,loading:!ready&&!failed,
+    toolbar:<>
+      {failed && <button type="button" className="common-actions__btn" onClick={()=>reload(n=>n+1)}>Skupiny nelze načíst · Opakovat</button>}
+      {ready && data.owner && !readOnly && <button type="button" className="common-actions__btn" onClick={()=>setPage({mode:'create'})}>Nová skupina</button>}
+      {notice && <span role="status">{notice}</span>}
+    </>,
+    assign:(s:Service)=>ready && data.owner && !readOnly && !s.is_archived &&
+      <button type="button" className="common-actions__btn" onClick={()=>setPage({mode:'assign',focus:s})}>Přidat do skupiny</button>,
+    screen:page && ready ? <GroupForm {...props} groups={groups} page={page} modern={data.modern}
+      key={page.mode+(page.group?.id ?? '')} change={setPage} finish={finish}/> : null}
 }
 
-export default function ServiceGroups({ scope, id, services, readOnly, serviceId }: Props) {
-  // Keep the existing services tab usable during a staged database rollout.
-  const [enabled, setEnabled] = useState(false)
-  useEffect(() => {
-    let current = true
-    async function checkOwner() {
-      try {
-        const { data, error } = await supabase.rpc('service_group_owner', {
-          p_property: scope === 'property' ? id : null,
-          p_unit: scope === 'unit' ? id : null,
-        })
-        if (current) setEnabled(!error && Boolean(data))
-      } catch {
-        if (current) setEnabled(false)
+type FormProps = Props & {groups:Group[];page:Page;modern:boolean;change:(p:Page)=>void;finish:(message?:string)=>Promise<void>}
+function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,change,finish,readOnly}:FormProps) {
+  const {group:source,mode,focus}=page
+  const copying=mode==='copy'
+  const editing=!readOnly && ['create','copy','update'].includes(mode)
+  const original=source ? members(source) : []
+  const included=services.filter(s=>original.includes(s.id))
+  const [g,set]=useState<Group>(()=>copying && source ? {...source,valid_from:nextDay(source.valid_to),valid_to:null}
+    :source ?? blank(focus))
+  const [items,setItems]=useState<Item[]>(()=>[...included,...(focus?[focus]:[])].map(asItem))
+  const [tab,setTab]=useState(focus && source ? 'Položky' : 'Základní údaje')
+  const [month,setMonth]=useState((current(g) ? today() : g.valid_from && g.valid_from>today() ? g.valid_from : g.valid_to || today()).slice(0,7))
+  const [error,setError]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [sync,setSync]=useState(false)
+  const [manual,setManual]=useState('')
+  const [confirm,setConfirm]=useState('')
+  const api=useRef<AttachmentsManagerApi | null>(null)
+  const [attachment,setAttachment]=useState<AttachmentsManagerUiState | null>(null)
+  const [selectedGroups,setSelectedGroups]=useState<string[]>([])
+  const context={property_id:scope==='property'?id:null,unit_id:scope==='unit'?id:null}
+  const taken=new Set(groups.filter(row=>row.id!==g.id || copying).flatMap(members))
+  const available=services.filter(s=>!s.is_archived && !taken.has(s.id) && !items.some(i=>i.id===s.id))
+  const unavailable=included.length!==original.length || included.some(s=>s.is_archived)
+  const locked=groups.some(row=>row.previous_id===g.id)
+  const mismatch=!copying && items.some(item=>{
+    const row=services.find(s=>s.id===item.id)
+    return row && (row.valid_from!==g.valid_from || row.valid_to!==g.valid_to ||
+      row.periodicity_id!==g.periodicity_id || row.billing_periodicity_id!==g.billing_periodicity_id)
+  })
+  const total=items.reduce((n,i)=>n+Math.round(Number(i.amount)*100),0)/100
+  const invalid=items.some(i=>!/^\d+([.,]\d{1,2})?$/.test(i.amount) || !i.name.trim())
+  const tabs=['Základní údaje','Položky','Platební údaje',...(!editing?['Přílohy']:[])]
+  const title=copying?'Pokračování skupiny':mode==='create'?'Nová skupina':mode==='assign'?'Přidat do skupiny':g.name
+  function patch(index:number,fields:Partial<Item>) {
+    setItems(rows=>rows.map((row,i)=>i===index?{...row,...fields}:row))
+  }
+  function add(name:string,entry?:ServiceCatalogRow) {
+    if (!name.trim()) return
+    setItems([...items,{id:null,name:name.trim(),service_id:entry?.id ?? null,amount:String(entry?.base_price ?? ''),
+      is_rebillable:true,split_to_units:false,split_basis:''}])
+    setManual('')
+  }
+  function update(fields:Partial<Group>) {
+    set({...g,...fields})
+    setSync(false)
+  }
+  async function submit(action:string) {
+    if (busy || readOnly) return
+    setError('')
+    if (editing) {
+      if (!g.name.trim() || !g.payee.trim() || !Number.isInteger(g.due_day) || g.due_day<1 || g.due_day>31) {
+        setTab('Základní údaje');setError('Vyplňte název, dodavatele a den splatnosti 1–31.');return
+      }
+      if (g.valid_from && g.valid_to && g.valid_to<g.valid_from) {
+        setTab('Základní údaje');setError('Konec platnosti předchází začátku.');return
+      }
+      if (!items.length || (modern && invalid)) {setTab('Položky');setError('Vyberte položky a vyplňte částky v Kč.');return}
+      if (modern && mismatch && !sync) {setTab('Základní údaje');setError('Potvrďte sjednocení platnosti a periodicity.');return}
+      if (!/^\d{0,10}$/.test(g.vs||'') || !/^\d{0,10}$/.test(g.ss||'') || !/^\d{0,4}$/.test(g.ks||'')) {
+        setTab('Platební údaje');setError('Platební symboly mohou obsahovat jen číslice.');return
       }
     }
-    if (id) void checkOwner()
-    return () => { current = false }
-  }, [scope, id])
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [groups, setGroups] = useState<Group[]>([])
-  const [selected, setSelected] = useState<string[]>([])
-  const [edit, setEdit] = useState<Group | null>(null)
-  const [copyOf, setCopyOf] = useState<Group | null>(null)
-  const [ids, setIds] = useState<string[]>([])
-  const [name, setName] = useState('')
-  const [payee, setPayee] = useState('')
-  const [day, setDay] = useState('15')
-  const [month, setMonth] = useState(() => {
-    const now = new Date()
-    return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
-  })
-  const [busy, setBusy] = useState(false)
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const context = { p_property: scope === 'property' ? id : null, p_unit: scope === 'unit' ? id : null }
-  if (!enabled) return null
-  const active = services.filter(s => !s.is_archived && (scope === 'unit'
-    ? !('property_id' in s) && s.unit_id === id : 'property_id' in s && s.property_id === id))
-  const focus = active.find(s => s.id === serviceId)
-  const assigned = groups.find(g => serviceId && members(g).includes(serviceId))
-  const adding = focus && !assigned && !readOnly
-  const chosen = groups.filter(g => selected.includes(g.id))
-  const planned = chosen.flatMap(members)
-  const lines = active.filter(s => planned.includes(s.id))
-  const total = sum(lines)
-  const incompatible = chosen.some(g => g.payee !== chosen[0].payee || g.due_day !== chosen[0].due_day)
-    || lines.some(s => s.periodicity_id !== lines[0].periodicity_id)
-  const incomplete = lines.length !== planned.length || lines.some(s => price(s) == null)
-    || chosen.some(g => !members(g).length)
-  const outside = lines.some(s => (s.valid_from && s.valid_from.slice(0,7) > month) || (s.valid_to && s.valid_to.slice(0,7) < month))
-  const problem = incompatible ? 'Pro společný návrh musí souhlasit příjemce, den splatnosti i periodicita.'
-    : incomplete ? 'Doplňte částky nebo upravte skupinu s nedostupnou službou.'
-    : !month || outside ? 'Vyberte měsíc v době platnosti všech služeb.'
-    : total <= 0 ? 'Celková částka musí být kladná.' : ''
-
-  function reset() {
-    setEdit(null)
-    setCopyOf(null)
-    setSelected([])
-    setError('')
-    setMessage('')
-  }
-  async function run(action: () => Promise<void>) {
     setBusy(true)
-    setError('')
-    setMessage('')
-    try { await action() }
-    catch (e) {
-      const code = (e as {code?: string})?.code
-      setError(code === '23505' ? 'Duplicitní název, členství nebo již připravený návrh pro tento měsíc.'
-        : code === '42501' ? 'Pro tuto akci nemáte oprávnění.'
-        : code === 'PGRST205' || code === '42P01' ? 'Skupiny zatím nejsou v této databázi dostupné.'
-        : 'Akce se nezdařila. Obnovte seznam a ověřte údaje i oprávnění.')
-    } finally { setBusy(false) }
+    try {
+      let result
+      let message='Skupina byla uložena. Pro starší a budoucí období zapněte Zobrazit neaktivní.'
+      if (action==='plan') {
+        result=await supabase.rpc('plan_service_payment',{p_property:context.property_id,p_unit:context.unit_id,
+          p_groups:proposed.map(x=>x.id),p_revisions:proposed.map(x=>x.revision),p_month:month+'-01',
+          p_total:proposedTotal})
+        message='Koncept je uložen v Platbách. Peníze nebyly odeslány.'
+      } else if (modern) {
+        result=await supabase.rpc('write_service_group',{p_group:{...g,...context,id:g.id||null,revision:g.revision||null,
+          service_group_members:undefined},p_items:items,p_action:action})
+        if (action==='archive') message='Skupina i její položky byly archivovány.'
+        if (action==='restore') message='Skupina byla obnovena.'
+        if (action==='dissolve') message='Skupina byla rozpuštěna. Služby zůstaly zachované.'
+      } else if (action==='dissolve') {
+        result=await supabase.from('service_groups').delete().eq('id',g.id).eq('revision',g.revision).select('id').single()
+        message='Skupina byla rozpuštěna.'
+      } else {
+        result=await supabase.rpc('save_service_group',{p_property:context.property_id,p_unit:context.unit_id,
+          p_id:g.id||null,p_revision:g.revision||null,p_name:g.name.trim(),p_payee:g.payee.trim(),p_day:g.due_day,
+          p_services:items.map(i=>i.id)})
+      }
+      if (result.error) throw result.error
+      await finish(message)
+    } catch (e) {
+      const problem=e as {code?:string;message?:string}
+      setError(problem.code==='23505'?'Duplicitní období, služba, pokračování nebo koncept platby.':
+        problem.code==='P0001'?problem.message||'Zkontrolujte položky.':'Změnu se nepodařilo uložit. Zkontrolujte údaje a oprávnění.')
+    } finally {setBusy(false)}
   }
-  async function load() {
-    setReady(false)
-    const result = await supabase.from('service_groups')
-      .select('id,revision,name,payee,due_day,service_group_members(property_service_id,unit_service_id)')
-      .eq(scope + '_id', id).order('name')
-    if (result.error) throw result.error
-    setGroups(result.data ?? [])
-    setReady(true)
-  }
-  function start(g: Group, extra: string[] = []) {
-    reset()
-    setEdit(g)
-    setIds([...members(g).filter(x => active.some(s => s.id === x)), ...extra])
-    setName(g.name)
-    setPayee(g.payee)
-    setDay(String(g.due_day))
-  }
-  function copyGroup(g: Group) {
-    let n = 1
-    let nextName: string
-    do {
-      const suffix = n === 1 ? ' (kopie)' : ' (kopie ' + n + ')'
-      nextName = g.name.slice(0, 120 - suffix.length) + suffix
-      n++
-    } while (groups.some(row => row.name.toLowerCase() === nextName.toLowerCase()))
-
-    const successors = members(g).flatMap(sourceId => {
-      const source = active.find(s => s.id === sourceId)
-      if (!source?.valid_to || !source.service_id) return []
-      const date = new Date(source.valid_to + 'T00:00:00Z')
-      if (!Number.isFinite(date.getTime())) return []
-      date.setUTCDate(date.getUTCDate() + 1)
-      const next = date.toISOString().slice(0, 10)
-      const matches = available.filter(s => s.service_id === source.service_id && s.valid_from === next)
-      return matches.length === 1 ? [matches[0].id] : []
-    })
-    start({ ...g, id: '', revision: '', name: nextName, service_group_members: [] },
-      successors.filter(x => successors.indexOf(x) === successors.lastIndexOf(x)))
-    setCopyOf(g)
-  }
-  async function save() {
-    if (!edit || readOnly) return
-    const result = await supabase.rpc('save_service_group', {
-      ...context, p_id: edit.id || null, p_revision: edit.revision || null, p_name: name.trim(),
-      p_payee: payee.trim(), p_day: Number(day), p_services: ids,
-    })
-    if (result.error) throw result.error
-    reset()
-    await load()
-    setMessage('Skupina byla uložena.')
-  }
-  async function remove(g: Group) {
-    if (readOnly || !window.confirm('Rozpustit skupinu „' + g.name + '“? Služby i dosavadní návrhy zůstanou zachované.')) return
-    const result = await supabase.from('service_groups').delete().eq('id', g.id).eq('revision', g.revision).select('id').single()
-    if (result.error) throw result.error
-    reset()
-    await load()
-  }
-  async function plan() {
-    if (readOnly || problem || !chosen.length) return
-    const result = await supabase.rpc('plan_service_payment', {
-      ...context, p_groups: chosen.map(g => g.id), p_revisions: chosen.map(g => g.revision), p_month: month + '-01', p_total: total,
-    })
-    if (result.error) throw result.error
-    reset()
-    setMessage('Koncept najdete v modulu Platby → Přehled plateb pronajímatele. Žádné peníze nebyly odeslány.')
-  }
-  const available = active.filter(s => !groups.some(g => g.id !== edit?.id && members(g).includes(s.id)))
-  const elsewhere = active.filter(s => !available.includes(s))
-  function serviceInfo(s: Service) {
-    const duplicate = active.some(other => other.id !== s.id && label(other).trim().toLowerCase() === label(s).trim().toLowerCase())
-    return <span className="service-groups__info">
-      <strong>{label(s)}</strong>
-      <span>{validity(s)}</span>
-      <small>{s.periodicity_name || 'Bez periodicity'}{duplicate && ' · ID ' + s.id.slice(0, 8)}</small>
-    </span>
-  }
-  const picked = available.filter(s => ids.includes(s.id))
-  return <>
-    <button type="button" className="common-actions__btn" onClick={() => {
-      reset()
-      dialog.current?.showModal()
-      void run(load)
-    }}>{focus ? (readOnly || assigned ? 'Skupina služby' : 'Přidat do skupiny') : 'Skupiny služeb'}</button>
-    <dialog className="service-groups" ref={dialog} aria-label="Skupiny služeb" onCancel={e => { if (busy) e.preventDefault() }}>
-      <div className="service-groups__bar">
-        <h3>{edit ? (edit.id ? 'Upravit skupinu' : copyOf ? 'Kopie skupiny' : 'Nová skupina') : 'Skupiny služeb'} · {scope === 'unit' ? 'jednotka' : 'nemovitost'}</h3>
-        <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Zavřít</button>
+  const compatible=groups.filter(x=>x.id!==g.id && !x.archived && !x.needs_review && x.payee===g.payee &&
+    x.due_day===g.due_day && x.periodicity_id===g.periodicity_id && x.account===g.account &&
+    x.vs===g.vs && x.ss===g.ss && x.ks===g.ks && x.payment_method===g.payment_method &&
+    members(x).length>0 && members(x).every(k=>services.some(s=>s.id===k && price(s)!=null &&
+      (!s.valid_from || s.valid_from.slice(0,7)<=month) && (!s.valid_to || s.valid_to.slice(0,7)>=month))))
+  const proposed = [g,...compatible.filter(x=>selectedGroups.includes(x.id))]
+  const proposedRows = services.filter(s=>proposed.some(group=>members(group).includes(s.id)))
+  const proposedTotal = proposedRows.reduce((n,s)=>n+Math.round(Number(price(s))*100),0)/100
+  const outOfPeriod = proposedRows.some(s=>(s.valid_from && s.valid_from.slice(0,7)>month)||(s.valid_to && s.valid_to.slice(0,7)<month))
+  const textField=(key:'name'|'payee'|'note'|'vs'|'ss'|'ks'|'account'|'payment_method',name:string,max=160)=>
+    <label>{name}<input value={g[key]||''} maxLength={max} onChange={e=>update({[key]:e.target.value||(['name','payee'].includes(key)?'':null)})}/></label>
+  const freq=(key:'periodicity_id'|'billing_periodicity_id',name:string)=>
+    <label>{name}<select value={g[key]||''} onChange={e=>update({[key]:e.target.value||null})}>
+      <option value="">Bez určení</option>{periodicities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+    </select></label>
+  const close=()=>{if(editing && source && !focus) change({group:source,mode:'read'});else void finish()}
+  return <div className="detail-form detail-form--fill">
+    <section className="detail-form__section detail-form__section--scroll sg-form">
+      <div className="sg-actions">
+        <h3 className="detail-form__section-title">{title}</h3>
+        <button type="button" disabled={busy || attachment?.isDirty} onClick={close}>{editing?'Zrušit':'Zpět'}</button>
+        {editing && <button type="button" disabled={busy || unavailable} className="sg-primary" onClick={()=>void submit(mode)}>Uložit skupinu</button>}
+        {mode==='read' && !readOnly && !attachment?.isDirty && !busy && <>
+          {!g.archived && !locked && <button type="button" onClick={()=>change({mode:'update',group:g})}>Upravit</button>}
+          {modern && !g.archived && !locked && <button type="button" onClick={()=>{
+            if (!g.valid_to || g.needs_review) {setError('Nejprve upravte skupinu, sjednoťte platnost a vyplňte „Platí do“.');return}
+            change({mode:'copy',group:g})
+          }}>Kopírovat</button>}
+          {modern && <button type="button" onClick={()=>setConfirm(g.archived?'restore':'archive')}>{g.archived?'Obnovit':'Archivovat'}</button>}
+          {!locked && !g.previous_id && !g.archived && <button type="button" onClick={()=>setConfirm('dissolve')}>Rozpustit</button>}
+        </>}
       </div>
-      {busy && <p role="status">Pracuji…</p>}
-      {error && <p role="alert">{error} <button type="button" onClick={() => {reset(); void run(load)}}>Obnovit</button></p>}
-      {message && <p role="status">{message}</p>}
-      {ready && <fieldset disabled={busy}>
-        {edit && !readOnly ? <>
-          {copyOf && <small>Kopírujete nastavení skupiny „{copyOf.name}“. Původní služby zůstanou ve své skupině. Zkontrolujte navazující služby nebo vyberte jiné.</small>}
-          <label>Název skupiny<input maxLength={120} placeholder="Např. Zálohy SVJ" value={name} onChange={e => setName(e.target.value)} /></label>
-          <div className="service-groups__bar">
-            <label>Příjemce<input maxLength={160} value={payee} onChange={e => setPayee(e.target.value)} /></label>
-            <label>Den splatnosti<input type="number" min={1} max={31} value={day} onChange={e => setDay(e.target.value)} /></label>
-          </div>
-          <small>V kratším měsíci použijeme poslední den. Každá služba může být v jedné výdajové skupině.</small>
-          {members(edit).some(x => !active.some(s => s.id === x)) && <p role="alert">Uložením odeberete nedostupné nebo archivované služby.</p>}
-          {!available.length && <p>Nejdříve přidejte službu nebo ji uvolněte z jiné skupiny.</p>}
-          {edit.id && <small>Pro přesun služby zrušte její výběr, uložte skupinu a zařaďte službu jinam. Pokud je ve skupině jediná, použijte v přehledu „Rozpustit“.</small>}
-          {available.map(s => <label className="service-groups__line service-groups__choice" key={s.id}>
-            <input type="checkbox" checked={ids.includes(s.id)} onChange={() => setIds(toggle(ids, s.id))} />
-            {serviceInfo(s)}
-            <strong>{price(s) == null ? 'Chybí částka' : money.format(Number(price(s)))}</strong>
-          </label>)}
-          {!!elsewhere.length && <details>
-            <summary>V jiných skupinách ({elsewhere.length})</summary>
-            {elsewhere.map(s => <div className="service-groups__item" key={s.id}>
-              {serviceInfo(s)}
-              <strong>{groups.find(g => members(g).includes(s.id))?.name}</strong>
-            </div>)}
-          </details>}
-          <div className="service-groups__bar">
-            <strong>{picked.length} položek · {picked.some(s => price(s) == null) ? 'neúplná cena' : money.format(sum(picked))}</strong>
-            <button type="button" onClick={reset}>Zpět</button>
-            <button type="button" className="service-groups__primary" disabled={!name.trim() || !payee.trim() || !picked.length || !Number.isInteger(+day) || +day < 1 || +day > 31} onClick={() => void run(save)}>Uložit skupinu</button>
-          </div>
-        </> : <>
-          {focus && <strong>{label(focus)} · {assigned ? 'Skupina „' + assigned.name + '“' : 'Bez skupiny'}</strong>}
-          {focus && <small>{validity(focus)} · ID {focus.id.slice(0, 8)}</small>}
-          {adding && <small>Vyberte skupinu pro uloženou službu nebo založte novou. Změnu potvrďte uložením skupiny.</small>}
-          <small>Výdaje pronajímatele. Úpravy skupin nemění evidenční listy ani uložené koncepty.</small>
-          {!groups.length && <p>Pro tento objekt zatím nejsou dostupné žádné skupiny.</p>}
-          {groups.filter(g => !assigned || g.id === assigned.id).map(g => {
-            const rows = active.filter(s => members(g).includes(s.id))
-            const missing = members(g).length - rows.length
-            return <div key={g.id} className="service-groups__card">
-              <label className="service-groups__line">
-                {!focus && !readOnly && <input type="checkbox" checked={selected.includes(g.id)} onChange={() => {setMessage(''); setSelected(toggle(selected,g.id))}} />}
-                <strong>{g.name}</strong>
-                <strong>{missing || !rows.length || rows.some(s => price(s) == null) ? 'Neúplné' : money.format(sum(rows))}</strong>
-              </label>
-              <small>{g.payee} · splatnost {g.due_day}. den</small>
-              {rows.map(s => <div className="service-groups__item" key={s.id}>
-                {serviceInfo(s)}
-                <strong>{price(s) == null ? 'Chybí částka' : money.format(Number(price(s)))}</strong>
-              </div>)}
-              {missing > 0 && <p>Nedostupné služby ({missing})</p>}
-              {!readOnly && <div className="service-groups__bar">
-                {adding ? <button type="button" className="service-groups__primary" onClick={() => start(g, [focus.id])}>Přidat do skupiny</button>
-                  : <button type="button" onClick={() => start(g)}>Upravit</button>}
-                <button type="button" onClick={() => copyGroup(g)}>Kopírovat skupinu</button>
-                {!focus && <button type="button" onClick={() => void run(() => remove(g))}>Rozpustit</button>}
-              </div>}
-            </div>
-          })}
-          {!readOnly && <>
-            {!assigned && <button type="button" onClick={() => start({ id: '', revision: '', name: '', payee: '', due_day: 15, service_group_members: [] }, adding ? [focus.id] : [])}>+ Nová skupina</button>}
-            {!focus && !!groups.length && !chosen.length && <small>Pro návrh platby zaškrtněte jednu skupinu. Více vybraných skupin vytvoří společný koncept.</small>}
-            {!!chosen.length && <>
-              <label>Období<input type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
-              {problem ? <p role="alert">{problem}</p> : <>
-                <small>Počítáme celé uvedené částky v Kč bez krácení. Před úhradou ověřte účet a platební údaje.</small>
-                <button type="button" className="service-groups__primary" onClick={() => void run(plan)}>
-                  {chosen.length > 1 ? 'Společný návrh' : 'Připravit návrh'} · {money.format(total)}
-                </button>
-              </>}
+      {confirm && <div className="sg-actions">
+        <strong>{confirm==='dissolve'?'Rozpustit skupinu? Služby zůstanou samostatné.':confirm==='archive'?'Archivovat skupinu včetně všech služeb?':'Obnovit skupinu včetně všech služeb?'}</strong>
+        <button type="button" disabled={busy} onClick={()=>void submit(confirm)}>Potvrdit</button>
+        <button type="button" disabled={busy} onClick={()=>setConfirm('')}>Zrušit</button>
+      </div>}
+      {readOnly && <small>Pro změny přepněte detail objektu do režimu úprav.</small>}
+      {error && <p role="alert">{error}</p>}
+      {!modern && <p>Společná platnost a kopírování všech položek budou dostupné po migraci 120.</p>}
+      {mode==='assign' && focus ? <>
+        <strong>{label(focus)} · {range(focus)} · {amount(focus)}</strong>
+        <div className="sg-actions">
+          <button type="button" onClick={()=>change({mode:'create',focus})}>Nová skupina</button>
+          {groups.filter(x=>!x.archived && !groups.some(y=>y.previous_id===x.id)).map(x=>
+            <button type="button" key={x.id} onClick={()=>change({mode:'update',group:x,focus})}>{x.name} · {range(x)}</button>)}
+        </div>
+      </> : <>
+        <div className="sg-actions sg-tabs">{tabs.map(t=><button type="button" key={t} aria-pressed={tab===t}
+          disabled={busy || attachment?.isDirty} onClick={()=>setTab(t)}>{t}{t==='Položky'?' ('+items.length+')':''}</button>)}</div>
+        {unavailable && !g.archived && <p role="alert">Některé služby nejsou dostupné. Zobrazte neaktivní služby a ověřte jejich stav.</p>}
+        {g.needs_review && <p role="alert">Původní položky mají různá období nebo periodicitu. Zkontrolujte je před sjednocením.</p>}
+        {tab==='Základní údaje' && <>
+          <fieldset disabled={!editing || busy} className="sg-grid">
+            {textField('name','Název skupiny',120)}{textField('payee','Dodavatel')}
+            <label>Den splatnosti<input type="number" min={1} max={31} value={g.due_day||''} onChange={e=>update({due_day:Number(e.target.value)})}/></label>
+            <label>Celkem za období<output>{invalid || unavailable?'Neúplné':money.format(total)}</output></label>
+            {modern && <>
+              <label>Platí od<input type="date" disabled={copying || !!g.previous_id} value={g.valid_from||''} onChange={e=>update({valid_from:e.target.value||null})}/></label>
+              <label>Platí do<input type="date" value={g.valid_to||''} onChange={e=>update({valid_to:e.target.value||null})}/></label>
+              {freq('periodicity_id','Periodicita plateb')}{freq('billing_periodicity_id','Periodicita vyúčtování')}
+              {textField('note','Poznámka',2000)}
             </>}
+          </fieldset>
+          {locked && <p>Tato verze má pokračování. Úpravy provádějte v poslední verzi.</p>}
+          {copying && <p>Začátek pokračování je pevný. Vzniknou nové služby bez úhrad a příloh.</p>}
+          {editing && modern && mismatch && <label className="sg-check"><input type="checkbox" checked={sync} onChange={e=>setSync(e.target.checked)}/>Sjednotit platnost a periodicitu všech vybraných položek podle skupiny</label>}
+        </>}
+        {tab==='Položky' && <>
+          <strong>{items.length} položek · {invalid?'Neúplné':money.format(total)}</strong>
+          {items.map((item,index)=>{
+            const old=services.find(s=>s.id===item.id)
+            return <fieldset key={item.id??index} className="sg-grid sg-line" disabled={!editing || busy}>
+              <div><strong>{item.name}</strong><small>{modern?range(g):old && range(old)}</small>
+                {old && <small>{copying?'Předloha': 'Původní období'} · {range(old)} · {old.id.slice(0,8)}</small>}</div>
+              <label>Částka v Kč<input disabled={!modern} inputMode="decimal" value={item.amount} onChange={e=>patch(index,{amount:e.target.value.replace(',','.')})}/></label>
+              <label className="sg-check"><input type="checkbox" disabled={!modern} checked={item.is_rebillable} onChange={e=>patch(index,{is_rebillable:e.target.checked})}/>Přefakturovat nájemci</label>
+              {scope==='property' && <label>Rozúčtovat na jednotky<select disabled={!modern} value={item.split_to_units?item.split_basis||'manual':''} onChange={e=>patch(index,{split_to_units:!!e.target.value,split_basis:e.target.value})}>
+                <option value="">Nerozúčtovat</option><option value="units">Podle jednotek</option><option value="persons">Podle osob</option>
+                <option value="area_m2">Podle plochy</option><option value="manual">Ručně</option>
+                {item.split_basis && !['units','persons','area_m2','manual'].includes(item.split_basis) && <option value={item.split_basis}>{item.split_basis}</option>}
+              </select></label>}
+              {editing && <button type="button" onClick={()=>{setItems(items.filter((_,i)=>i!==index));setSync(false)}}>Odebrat ze skupiny</button>}
+            </fieldset>
+          })}
+          {editing && <fieldset className="sg-grid" disabled={busy}>
+            {!copying && <label>Existující služba<select value="" onChange={e=>{
+              const row=available.find(s=>s.id===e.target.value)
+              if(row){setItems([...items,asItem(row)]);setSync(false)}
+            }}><option value="">Vybrat službu…</option>
+              {available.map(s=><option key={s.id} value={s.id}>{label(s)} · {range(s)} · {amount(s)} · {s.id.slice(0,8)}</option>)}
+            </select></label>}
+            {modern && <>
+              <label>Z katalogu<select value="" onChange={e=>{
+                const row=catalog.find(c=>c.id===e.target.value)
+                if(row) add(row.name,row)
+              }}><option value="">Vybrat z katalogu…</option>{catalog.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <label>Vlastní služba<input value={manual} onChange={e=>setManual(e.target.value)}/></label>
+              <button type="button" disabled={!manual.trim()} onClick={()=>add(manual)}>Přidat vlastní službu</button>
+            </>}
+          </fieldset>}
+          {editing && !copying && <details><summary>V jiných skupinách</summary>
+            {services.filter(s=>taken.has(s.id)).map(s=><p key={s.id}>{label(s)} · {range(s)} · {groups.find(x=>members(x).includes(s.id))?.name}</p>)}
+          </details>}
+        </>}
+        {tab==='Platební údaje' && <>
+          {modern && <fieldset className="sg-grid" disabled={!editing || busy}>
+            {textField('account','Účet dodavatele / IBAN')}{textField('payment_method','Způsob úhrady')}
+            {textField('vs','Variabilní symbol',10)}{textField('ss','Specifický symbol',10)}{textField('ks','Konstantní symbol',4)}
+          </fieldset>}
+          {!editing && !readOnly && !g.archived && !g.needs_review && <>
+            <label>Období návrhu<input type="month" value={month} onChange={e=>{setMonth(e.target.value);setSelectedGroups([])}}/></label>
+            {!!compatible.length && <details><summary>Připojit další skupiny se stejnými platebními údaji</summary>
+              {compatible.map(x=><label key={x.id} className="sg-check"><input type="checkbox" checked={selectedGroups.includes(x.id)}
+                onChange={e=>setSelectedGroups(e.target.checked?[...selectedGroups,x.id]:selectedGroups.filter(k=>k!==x.id))}/>{x.name} · {range(x)}</label>)}
+            </details>}
+            <p>Koncept počítá celé částky bez krácení. Před platbou ověřte bankovní údaje.</p>
+            {outOfPeriod && <p role="alert">Vyberte měsíc v době platnosti služeb.</p>}
+            <button type="button" disabled={busy || !month || unavailable || invalid || outOfPeriod || total<=0} onClick={()=>void submit('plan')}>Připravit návrh platby · {money.format(proposedTotal)}</button>
           </>}
         </>}
-      </fieldset>}
-    </dialog>
-  </>
+        {tab==='Přílohy' && source && <>
+          <div className="sg-actions">
+            {attachment?.mode==='list' ? <>
+              {attachment.hasSelection && <button type="button" onClick={()=>api.current?.view()}>Zobrazit</button>}
+              {!readOnly && <>
+                <button type="button" onClick={()=>api.current?.add()}>Přidat přílohu</button>
+                {attachment.hasSelection && <>
+                  <button type="button" onClick={()=>api.current?.edit()}>Upravit přílohu</button>
+                  <button type="button" onClick={()=>api.current?.newVersion()}>Nová verze souboru</button>
+                </>}
+              </>}
+            </> : <>
+              {!readOnly && <button type="button" disabled={!attachment?.isDirty} onClick={()=>void api.current?.save()}>Uložit přílohu</button>}
+              <button type="button" onClick={()=>api.current?.close()}>Zavřít přílohu</button>
+            </>}
+          </div>
+          <AttachmentsManagerFrame entityType="service_group" entityId={source.id} entityLabel={source.name}
+            canManage={!readOnly} onRegisterManagerApi={value=>{api.current=value}} onManagerStateChange={setAttachment}/>
+        </>}
+      </>}
+    </section>
+  </div>
 }
