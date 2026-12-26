@@ -4,6 +4,7 @@
 
 'use client'
 
+import ServiceGroups from './ServiceGroups'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { listUnitServices, saveUnitService, setUnitServiceArchived, type UnitServiceRow } from '@/app/lib/services/unitServices'
 import { listServiceCatalog, type ServiceCatalogRow } from '@/app/lib/services/serviceCatalog'
@@ -744,7 +745,8 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
           <section className="detail-form__section detail-form__section--scroll detail-form__section--fit">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 className="detail-form__section-title">Seznam služeb</h3>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <ServiceGroups key={unitId} scope="unit" id={unitId} services={services} readOnly={readOnly} />
                 {!readOnly && (
                   <button type="button" className="common-actions__btn" onClick={openCreate}>
                     <span className="common-actions__icon">{getIcon('add' as IconKey)}</span>

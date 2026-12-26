@@ -7,6 +7,10 @@ import { supabase } from '@/app/lib/supabaseClient'
 export type LandlordCostGroupRow = {
   id: string
   landlord_id: string
+  service_frequency?: string | null
+  payee_name?: string | null
+  property?: { display_name: string } | null
+  unit?: { display_name: string } | null
   property_id: string | null
   unit_id: string | null
   name: string
@@ -71,7 +75,7 @@ export async function listLandlordCostGroups(params: {
 }): Promise<LandlordCostGroupRow[]> {
   let q = supabase
     .from('landlord_cost_groups')
-    .select('*')
+    .select('*, property:properties(display_name), unit:units(display_name)')
 
   if (params.landlordId) q = q.eq('landlord_id', params.landlordId)
 
@@ -227,4 +231,18 @@ export async function getLandlordCostYearSummary(landlordId: string, year: numbe
     paidTotal,
     difference: plannedTotal - paidTotal,
   }
+}
+
+export function compatibleDrafts(a: LandlordCostGroupRow, b: LandlordCostGroupRow) {
+  return [a, b].every(g => g.status === 'draft' && !g.is_archived && g.payee_name &&
+    g.service_frequency && g.due_date && g.currency === 'CZK' && Number(g.paid_total) === 0)
+    && a.landlord_id === b.landlord_id && a.property_id === b.property_id && a.unit_id === b.unit_id
+    && a.payee_name === b.payee_name && a.due_date === b.due_date && a.service_frequency === b.service_frequency
+    && a.period_month === b.period_month && a.period_year === b.period_year
+}
+
+export async function mergeServiceDrafts(ids: string[], cents: number): Promise<string> {
+  const { data, error } = await supabase.rpc('merge_service_drafts', { p_ids: ids, p_total: cents / 100 })
+  if (error || !data) throw new Error('Zkontrolujte úhrady, období a částky návrhů.')
+  return data
 }

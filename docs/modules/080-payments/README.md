@@ -62,3 +62,22 @@ Navázat UI tile v modulu 080:
 
 ## Detailní návrh
 - Viz [PAYMENT-FLOW-MVP.md](PAYMENT-FLOW-MVP.md)
+
+## Skupiny služeb u objektu a společný koncept (119)
+
+V detailu nemovitosti nebo jednotky otevři **Služby → Skupiny služeb**. Pro zápis přepni detail do úprav. Změny v dialogu se ukládají samostatně. Skupina platí jen pro daný objekt. Jednotka může mít jiného pronajímatele než dům.
+
+1. Zvol **Nová skupina**, vyplň název, příjemce a den splatnosti. Vyber jednu nebo více aktivních služeb. Každá může být v jedné výdajové skupině. Rozpuštění skupiny služby uvolní.
+2. Vyber skupinu a období. **Připravit návrh** uloží jednorázový koncept v Kč. Více zaškrtnutých skupin vytvoří jeden koncept. Splatnost přesahující délku měsíce připadne na poslední den.
+3. Již připravené návrhy spojíš v **Platby → Přehled plateb pronajímatele**. Vyber řádek a rozbal **Sloučit s dalším konceptem**. Po potvrzení vznikne nový koncept a původní zůstanou v archivu. Návrh s evidovanou úhradou sloučit nelze.
+
+Při spojení musí souhlasit objekt, vlastník, příjemce, období, periodicita a splatnost. Příjemce je textový údaj. Shodu čísla účtu a symbolů ověř před skutečnou platbou zvlášť. Aplikace zde neposílá peníze ani nevytváří záznam úhrady.
+
+Částka se bere ze služby, případně z katalogu. Zahrne se celá cena i při platnosti jen po část měsíce. Návrhy vznikají ručně. Změna šablony nemění uložené částky ani evidenční listy. Kontrola duplicit se týká konceptů vytvořených z těchto služeb v daném měsíci. Staré ruční položky vyžadují kontrolu zvlášť.
+
+### Kontrola před nasazením
+
+- V oddělené DEV databázi ověřit skutečné schéma služeb, sloupce platnosti z 106, vlastníka jednotky z 070 a nákladové tabulky z 118. Po kontrole zálohy aplikovat [migraci 119](../../../supabase/migrations/119_service_groups.sql) před vydáním rozhraní.
+- Ověřit profil vlastníka a jiného přihlášeného uživatele přes skutečné API. Operace běží s právy volajícího. Nové skupiny se řídí vazbou vlastníka na účet. Samostatná oprávnění zástupců a správců pro tyto šablony zatím nejsou přidělena.
+- Na testovacích službách porovnat částku dodavatele a zálohu nájemce. Ověřit částky i u služeb placených nájemcem, jelikož dialog umožňuje ruční výběr všech aktivních služeb objektu.
+- Vytvořit dvě skupiny se shodným příjemcem a splatností. Vyzkoušet společný koncept i samostatné koncepty v jiném měsíci. Po sloučení ověřit archiv a součet. Zopakovat s cizím účtem, změněnou částkou a částečnou úhradou.

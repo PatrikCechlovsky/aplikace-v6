@@ -1,6 +1,6 @@
 // FILE: app/modules/080-platby/tiles/LandlordCostsTile.tsx
 // PURPOSE: Přehled nákladových skupin a plateb pronajímatele (MVP)
-// NOTES: Read-only první verze pro okamžitou viditelnost dat z tabulek landlord_cost_*
+// NOTES: Přehled a sloučení konceptů před úhradou
 
 'use client'
 
@@ -8,6 +8,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
 import type { CommonActionId, ViewMode } from '@/app/UI/CommonActions'
 import {
+  compatibleDrafts,
+  mergeServiceDrafts,
   listLandlordCostGroups,
   listLandlordCostGroupItems,
   listLandlordCostPayments,
@@ -38,7 +40,7 @@ type UiGroup = {
 
 const GROUP_COLUMNS = [
   { key: 'name', label: 'Skupina', width: 220, sortable: true },
-  { key: 'scope', label: 'Úroveň', width: 120, sortable: true },
+  { key: 'scope', label: 'Objekt', width: 220, sortable: true },
   { key: 'status', label: 'Stav', width: 140, sortable: true },
   { key: 'period', label: 'Období', width: 120, sortable: true },
   { key: 'dueDate', label: 'Splatnost', width: 120, sortable: true },
@@ -59,7 +61,9 @@ function normalizeText(value: string): string {
 }
 
 function mapGroupToUi(row: LandlordCostGroupRow): UiGroup {
-  const scope = row.property_id ? 'Nemovitost' : row.unit_id ? 'Jednotka' : '—'
+  const kind = row.property_id ? 'Nemovitost' : row.unit_id ? 'Jednotka' : '—'
+  const objectName = row.property?.display_name || row.unit?.display_name
+  const scope = objectName ? kind + ' · ' + objectName : kind
   const statusMap: Record<string, string> = {
     draft: 'Koncept',
     k_uhrade: 'K úhradě',
@@ -117,6 +121,9 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
   const [items, setItems] = useState<LandlordCostGroupItemRow[]>([])
   const [payments, setPayments] = useState<LandlordCostPaymentRow[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [mergeIds, setMergeIds] = useState<string[]>([])
+  const [merging, setMerging] = useState(false)
+  const [refresh, setRefresh] = useState(0)
   const [search, setSearch] = useState('')
   const [showArchived, setShowArchived] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -149,7 +156,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
     return () => {
       mounted = false
     }
-  }, [showArchived])
+  }, [showArchived, refresh])
 
   useEffect(() => {
     let mounted = true
@@ -184,7 +191,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
   const filtered = useMemo(() => {
     const q = normalizeText(search.trim())
     if (!q) return groups
-    return groups.filter((g) => normalizeText([g.name, g.scope, g.status, g.period].join(' ')).includes(q))
+    return groups.filter((g) => normalizeText([g.name, g.scope, g.raw.payee_name, g.status, g.period].join(' ')).includes(q))
   }, [groups, search])
 
   const sorted = useMemo(() => {
@@ -214,6 +221,27 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
     raw: g,
   })), [sorted])
 
+  const current = groups.find(g => g.id === selectedId)
+  const payee = current?.raw.payee_name
+  const candidates = current ? groups.filter(g => g.id !== current.id && compatibleDrafts(current.raw, g.raw)) : []
+  const bundle = current ? [current, ...candidates.filter(g => mergeIds.includes(g.id))] : []
+  const cents = bundle.reduce((n, g) => n + Math.round(g.plannedTotal * 100), 0)
+
+  async function merge() {
+    if (merging || bundle.length < 2 || !window.confirm('Sloučit vybrané koncepty? Původní návrhy zůstanou v archivu.')) return
+    setMerging(true)
+    setError(null)
+    try {
+      const id = await mergeServiceDrafts(bundle.map(g => g.id), cents)
+      setMergeIds([])
+      setItems([])
+      setPayments([])
+      setSelectedId(id)
+      setRefresh(n => n + 1)
+    } catch {
+      setError('Sloučení se nezdařilo. Ověřte úhrady, období a částky návrhů.')
+    } finally { setMerging(false) }
+  }
   const totals = useMemo(() => {
     return {
       planned: items.reduce((acc, i) => acc + Number(i.amount ?? 0), 0),
@@ -236,12 +264,12 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
           rows={rows}
           filterValue={search}
           onFilterChange={setSearch}
-          filterPlaceholder="Hledat skupinu (název, stav, období)..."
+          filterPlaceholder="Hledat skupinu (název, objekt, příjemce, stav, období)..."
           showArchived={showArchived}
           onShowArchivedChange={setShowArchived}
           emptyText={loading ? 'Načítání...' : 'Žádné nákladové skupiny.'}
           selectedId={selectedId}
-          onRowClick={(row) => setSelectedId(String(row.id))}
+          onRowClick={(row) => { if (!merging) { setMergeIds([]); setSelectedId(String(row.id)) } }}
           sort={sort}
           onSortChange={setSort}
         />
@@ -249,6 +277,18 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
         {selectedId ? (
           <div className="detail-form" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="detail-form__section" style={{ margin: 0 }}>
+              {candidates.length > 0 && !loading && <details key={selectedId} style={{ marginBottom: 12 }}>
+                <summary style={{ cursor: 'pointer' }}>Sloučit s dalším konceptem</summary>
+                <p>Stejný objekt, příjemce, období a splatnost. Před platbou ověřte shodu bankovních údajů.</p>
+                {candidates.map(g => <label key={g.id} style={{ display: 'block', marginBottom: 6 }}>
+                  <input type="checkbox" disabled={merging} checked={mergeIds.includes(g.id)}
+                    onChange={e => setMergeIds(e.target.checked ? [...mergeIds, g.id] : mergeIds.filter(x => x !== g.id))} />
+                  {' '}{g.name} · {formatMoney(g.plannedTotal)}
+                </label>)}
+                <button type="button" className="common-actions__btn" disabled={merging || bundle.length < 2}
+                  onClick={() => void merge()}>Sloučit · {formatMoney(cents / 100)}</button>
+              </details>}
+              {payee && <p>Příjemce · {payee}</p>}
               <h3 className="detail-form__section-title">Položky skupiny ({items.length})</h3>
               <div style={{ overflow: 'auto', maxHeight: 280 }}>
                 <table className="generic-type__table">
