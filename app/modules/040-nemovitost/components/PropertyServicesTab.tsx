@@ -163,11 +163,11 @@ function hasDuplicateServiceName(
 function isServiceActive(today: Date, validFrom: string | null, validTo: string | null): boolean {
   if (!validFrom && !validTo) return true // Bez omezení
   if (validFrom) {
-    const fromDate = new Date(validFrom)
+    const fromDate = new Date(validFrom + 'T00:00:00')
     if (today < fromDate) return false // Ještě nezačala
   }
   if (validTo) {
-    const toDate = new Date(validTo)
+    const toDate = new Date(validTo + 'T23:59:59.999')
     if (today > toDate) return false // Již skončila
   }
   return true
@@ -181,11 +181,11 @@ function getServiceStatus(
 ): string {
   if (isArchived) return 'Archivováno'
   if (validFrom) {
-    const fromDate = new Date(validFrom)
+    const fromDate = new Date(validFrom + 'T00:00:00')
     if (today < fromDate) return 'Čekající'
   }
   if (validTo) {
-    const toDate = new Date(validTo)
+    const toDate = new Date(validTo + 'T23:59:59.999')
     if (today > toDate) return 'Neaktivní'
   }
   return 'Aktivní'
@@ -214,7 +214,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
     colOrder: [],
     colHidden: [],
   })
-  const [showInactive, setShowInactive] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
   const [sort, setSort] = useState<ListViewSortState>(SERVICE_CATALOG_DEFAULT_SORT)
   const [colsOpen, setColsOpen] = useState(false)
 
@@ -240,7 +240,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
   const reloadServices = useCallback(async () => {
     try {
       setLoading(true)
-      const data = await listPropertyServices(propertyId, showInactive)
+      const data = await listPropertyServices(propertyId, showArchived)
       setServices(data)
     } catch (e: any) {
       logger.error('listPropertyServices failed', e)
@@ -248,7 +248,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
     } finally {
       setLoading(false)
     }
-  }, [propertyId, showInactive, toast])
+  }, [propertyId, showArchived, toast])
 
   useEffect(() => {
     void reloadServices()
@@ -487,8 +487,8 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
   }, [attachmentsReturnView, onAttachmentsChanged])
 
   const groupView = useServiceGroups({
-    scope: 'property', id: propertyId, services, readOnly, catalog, periodicities, search: searchText, showInactive, sort,
-    listing: viewMode === 'list', refresh: reloadServices, back: () => { setSelectedId(null); setViewMode('list') },
+    scope: 'property', id: propertyId, services, readOnly, catalog, periodicities, search: searchText, showArchived, sort,
+    onAttachmentsChanged, listing: viewMode === 'list', refresh: reloadServices, back: () => { setSelectedId(null); setViewMode('list') },
   })
   const { grouped } = groupView
   const orderedServices = useMemo(() => {
@@ -608,7 +608,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
       })
 
       // Načíst aktualizovaný seznam služeb
-      const updatedServices = await listPropertyServices(propertyId, showInactive)
+      const updatedServices = await listPropertyServices(propertyId, showArchived)
       setServices(updatedServices)
       
       toast.showSuccess('Služba uložena')
@@ -626,7 +626,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
     } finally {
       setSaving(false)
     }
-  }, [copySource?.name, copyValidFrom, formValue, isCopyMode, isCustomService, propertyId, selectedId, services, showInactive, toast])
+  }, [copySource?.name, copyValidFrom, formValue, isCopyMode, isCustomService, propertyId, selectedId, services, showArchived, toast])
 
   const handleSortChange = useCallback((nextSort: ListViewSortState) => {
     setSort(nextSort)
@@ -652,16 +652,16 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
   }, [sort])
 
   const handleArchiveToggle = useCallback(
-    async (serviceId: string, nextActive: boolean) => {
+    async (serviceId: string, nextArchived: boolean) => {
       if (readOnly) return
       try {
-        await setPropertyServiceArchived(serviceId, !nextActive)
+        await setPropertyServiceArchived(serviceId, nextArchived)
         
         // Aktualizovat seznam služeb
-        const updatedServices = await listPropertyServices(propertyId, showInactive)
+        const updatedServices = await listPropertyServices(propertyId, showArchived)
         setServices(updatedServices)
         
-        if (!nextActive && selectedId === serviceId) {
+        if (nextArchived && selectedId === serviceId) {
           setSelectedId(null)
         }
       } catch (e: any) {
@@ -669,7 +669,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
         toast.showError(e?.message ?? 'Chyba při archivaci služby')
       }
     },
-    [propertyId, readOnly, selectedId, toast]
+    [propertyId, readOnly, selectedId, showArchived, toast]
   )
 
   const listItems = useMemo<ServiceCatalogListItem[]>(() => {
@@ -692,7 +692,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
 
   const filteredItems = useMemo(() => {
     const q = searchText.trim().toLowerCase()
-    const base = showInactive ? listItems : listItems.filter((item) => item.active)
+    const base = showArchived ? listItems : listItems.filter((item) => !item.isArchived)
     if (!q) return base
     return base.filter((item) => (
       item.name.toLowerCase().includes(q) ||
@@ -701,7 +701,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
       item.unitName.toLowerCase().includes(q) ||
       item.vatRateName.toLowerCase().includes(q)
     ))
-  }, [listItems, searchText, showInactive])
+  }, [listItems, searchText, showArchived])
 
   useEffect(() => {
     onCountChange?.(filteredItems.length + groupView.count)
@@ -712,7 +712,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
   const sortedRows = useMemo(() => {
     const rows = filteredItems.map((item) => {
       const row = buildServiceCatalogListRow(item)
-      const isActive = !!item.active
+      const archived = !!item.isArchived
       return {
         ...row,
         data: {
@@ -720,12 +720,12 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
           active: (
             <input
               type="checkbox"
-              checked={isActive}
+              checked={archived}
               disabled={readOnly}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => handleArchiveToggle(String(row.id), e.target.checked)}
-              aria-label={isActive ? 'Označit jako archivované' : 'Označit jako aktivní'}
-              title={isActive ? 'Archivovat' : 'Obnovit'}
+              aria-label={archived ? 'Obnovit z archivu' : 'Archivovat službu'}
+              title={archived ? 'Obnovit' : 'Archivovat'}
             />
           ),
         },
@@ -822,9 +822,9 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
                 rows={groupView.combine(sortedRows)}
                 filterValue={searchText}
                 onFilterChange={setSearchText}
-                showArchived={showInactive}
-                onShowArchivedChange={setShowInactive}
-                showArchivedLabel="Zobrazit neaktivní"
+                showArchived={showArchived}
+                onShowArchivedChange={setShowArchived}
+                showArchivedLabel="Zobrazit archivní"
                 selectedId={selectedId}
                 onRowClick={(row: ListViewRow) => row.raw?.group ? groupView.open(row.raw.group,row.raw.memberId) : setSelectedId(String(row.id))}
                 onRowDoubleClick={(row: ListViewRow) => {

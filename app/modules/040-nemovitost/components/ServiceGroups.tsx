@@ -6,6 +6,7 @@ import type { PropertyServiceRow } from '@/app/lib/services/propertyServices'
 import type { UnitServiceRow } from '@/app/lib/services/unitServices'
 import type { ServiceCatalogRow } from '@/app/lib/services/serviceCatalog'
 import ListView, { type ListViewColumn, type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
+import DetailAttachmentsSection from '@/app/UI/detail-sections/DetailAttachmentsSection'
 import AttachmentsManagerFrame, { type AttachmentsManagerApi, type AttachmentsManagerUiState } from '@/app/UI/attachments/AttachmentsManagerFrame'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import { buildServiceCatalogListRow, SERVICE_CATALOG_BASE_COLUMNS, getServiceCatalogSortValue } from '@/app/modules/070-sluzby/serviceCatalogListConfig'
@@ -35,10 +36,11 @@ type Props = {
   periodicities: {id:string; name:string}[]
   refresh: () => Promise<void>
   back: () => void
-  showInactive: boolean
+  showArchived: boolean
   search: string
   sort: ListViewSortState
   listing: boolean
+  onAttachmentsChanged?: () => void
 }
 type Dates = {valid_from: string | null; valid_to: string | null}
 type Group = Dates & {
@@ -83,16 +85,25 @@ const today = () => new Date().toLocaleDateString('sv-SE')
 const current = (s:Dates) => (!s.valid_from || s.valid_from<=today()) && (!s.valid_to || s.valid_to>=today())
 const key = (g:Group) => 'group-'+g.id
 
+function status(dates: Dates, archived: boolean, review=false) {
+  if (archived) return 'Archivováno'
+  if (review || (!dates.valid_from && !dates.valid_to)) return 'Rozpracováno'
+  if (dates.valid_from && dates.valid_from>today()) return 'Budoucí'
+  if (dates.valid_to && dates.valid_to<today()) return 'Ukončeno'
+  return 'Aktivní'
+}
+
 export function groupColumns(columns:ListViewColumn[]) {
   const name = columns.find(c=>c.key==='name')
   return [{...name,key:'name',label:'Služba / skupina',width:name?.width ?? 260},
     {key:'from',label:'Platí od',width:110},{key:'to',label:'Platí do',width:110},
-    ...columns.filter(c=>c.key!=='name'),
+    {key:'status',label:'Stav',width:135},
+    ...columns.filter(c=>c.key!=='name').map(c=>c.key==='active'?{...c,label:'Archivní',sortable:false}:c),
     {key:'payee',label:'Dodavatel',width:180},{key:'frequency',label:'Periodicita',width:135}]
 }
 
 export function useServiceGroups(props: Props) {
-  const {scope,id,services,readOnly,search,showInactive,sort,listing} = props
+  const {scope,id,services,readOnly,search,showArchived,sort,listing} = props
   const [data,setData] = useState<{id:string; groups:Group[]; modern:boolean; owner:boolean} | null>(null)
   const [failed,setFailed] = useState(false)
   const [stamp,reload] = useState(0)
@@ -135,7 +146,7 @@ export function useServiceGroups(props: Props) {
   const lines=(g:Group)=>members(g).map(k=>byId.get(k)).filter((s):s is Service=>!!s)
   const visible=groups.filter(g=>{
     const rows=lines(g)
-    if (!showInactive && (g.archived || (!g.needs_review && !current(g)))) return false
+    if (!showArchived && g.archived) return false
     return [g.name,g.payee,range(g),...rows.map(label)].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))
   })
   function open(g:Group,memberId?:string) {setNotice('');setPage({mode:'read',group:g,memberId})}
@@ -155,12 +166,12 @@ export function useServiceGroups(props: Props) {
             {g.needs_review && <span title="Zkontrolovat platnost"> ⚠</span>}
           </button></div>,
         from:fmt(g.valid_from),to:fmt(g.valid_to),category:'—',basePrice:text,payee:g.payee,frequency:frequency || '—',
-        active:g.archived?'Archiv':current(g)?'Ano':'Ne',
+        status:status(g,g.archived,g.needs_review),active:g.archived?'Ano':'Ne',
         billingType:'—'}}
     })
     const singles=standalone.filter(r=>!grouped.has(String(r.id))).map(r=>{
       const s=byId.get(String(r.id))!
-      return {...r,data:{...r.data,from:fmt(s.valid_from),to:fmt(s.valid_to),
+      return {...r,data:{...r.data,status:status(s,!!s.is_archived),from:fmt(s.valid_from),to:fmt(s.valid_to),
         frequency:s.periodicity_name || '—'}}
     })
     const all:ListViewRow[]=[...parents,...singles]
@@ -179,7 +190,7 @@ export function useServiceGroups(props: Props) {
           vatRateName:s.vat_rate_name || '—',active:!s.is_archived && current(s)
         })
         return {id:'child-'+s.id,className:'sg-child',raw:{group:g,memberId:s.id},data:{
-          ...item.data,from:fmt(s.valid_from),to:fmt(s.valid_to),frequency:s.periodicity_name || '—',
+          ...item.data,status:status(s,!!s.is_archived),active:s.is_archived?'Ano':'Ne',from:fmt(s.valid_from),to:fmt(s.valid_to),frequency:s.periodicity_name || '—',
           name:<button type="button" title={label(s)} onClick={e=>{e.stopPropagation();open(g,s.id)}}>
             <span aria-hidden="true">↳ </span>{label(s)}
           </button>
@@ -210,7 +221,7 @@ export function useServiceGroups(props: Props) {
 }
 
 type FormProps = Props & {groups:Group[];page:Page;modern:boolean;change:(p:Page)=>void;finish:(message?:string)=>Promise<void>}
-function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,change,finish,readOnly}:FormProps) {
+function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,change,finish,readOnly,onAttachmentsChanged}:FormProps) {
   const {group:source,mode,focus}=page
   const copying=mode==='copy'
   const editing=!readOnly && ['create','copy','update'].includes(mode)
@@ -230,6 +241,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
   const [manual,setManual]=useState('')
   const [confirm,setConfirm]=useState('')
   const api=useRef<AttachmentsManagerApi | null>(null)
+  const [managing,setManaging]=useState(false)
   const [attachment,setAttachment]=useState<AttachmentsManagerUiState | null>(null)
   const [selectedGroups,setSelectedGroups]=useState<string[]>([])
   const context={property_id:scope==='property'?id:null,unit_id:scope==='unit'?id:null}
@@ -244,8 +256,12 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
   })
   const total=items.reduce((n,i)=>n+Math.round(Number(i.amount)*100),0)/100
   const invalid=items.some(i=>!/^\d+([.,]\d{1,2})?$/.test(i.amount) || !i.name.trim())
-  const tabs=['Základní údaje','Položky','Platební údaje',...(!editing?['Přílohy']:[])]
-  const selected=tab==='Položky' && detail!=null ? items[detail] : undefined
+  const selected=detail!=null ? items[detail] : undefined
+  // Only saved entities have a stable attachment target. A copy must never write to its source.
+  const attachmentId=copying || mode==='create' || mode==='assign' ? null : selected ? selected.id : source?.id
+  const attachmentType=selected ? (scope==='unit'?'unit_service_binding':'property_service_binding') : 'service_group'
+  const attachmentLabel=selected?.name || source?.name || ''
+  const tabs=['Základní údaje','Položky','Platební údaje',...(attachmentId?['Přílohy']:[])]
   const groupName=g.name.trim() || 'Nová skupina'
   const title=selected ? selected.name : copying?'Pokračování skupiny':mode==='create'?'Nová skupina':mode==='assign'?'Přidat do skupiny':g.name
   function patch(index:number,fields:Partial<Item>) {
@@ -281,7 +297,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
     setBusy(true)
     try {
       let result
-      let message='Skupina byla uložena. Pro starší a budoucí období zapněte Zobrazit neaktivní.'
+      let message='Skupina byla uložena. Pro starší a budoucí období zapněte Zobrazit archivní.'
       if (action==='plan') {
         result=await supabase.rpc('plan_service_payment',{p_property:context.property_id,p_unit:context.unit_id,
           p_groups:proposed.map(x=>x.id),p_revisions:proposed.map(x=>x.revision),p_month:month+'-01',
@@ -349,13 +365,41 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
     const y=getServiceCatalogSortValue(b.raw,itemSort.key)
     return (x<y?-1:x>y?1:0)*(itemSort.dir==='desc'?-1:1)
   })
-  const close=()=>{if(selected){setDetail(null);return}if(editing && source && !focus) change({group:source,mode:'read'});else void finish()}
+  const close=()=>{if(selected){setDetail(null);setTab('Položky');return}if(editing && source && !focus) change({group:source,mode:'read'});else void finish()}
+  if (managing && attachmentId) return <div className="detail-form detail-form--fill">
+    <section className="detail-form__section detail-form__section--scroll sg-form">
+      <div className="sg-actions">
+        <h3 className="detail-form__section-title">Správa příloh · {selected?'Služba':'Skupina'} · {attachmentLabel}</h3>
+        <Action icon="close" disabled={attachment?.isDirty} onClick={()=>{
+          setManaging(false);setAttachment(null);setTab('Přílohy');onAttachmentsChanged?.()
+        }}>Zavřít správu příloh</Action>
+      </div>
+          <div className="sg-actions">
+            {attachment?.mode==='list' ? <>
+              {attachment.hasSelection && <Action icon="eye" onClick={()=>api.current?.view()}>Zobrazit</Action>}
+              {!readOnly && <>
+                <Action icon="paperclip" onClick={()=>api.current?.add()}>Přidat přílohu</Action>
+                {attachment.hasSelection && <>
+                  <Action icon="edit" onClick={()=>api.current?.edit()}>Upravit přílohu</Action>
+                  <Action icon="duplicate" onClick={()=>api.current?.newVersion()}>Nová verze souboru</Action>
+                </>}
+              </>}
+            </> : <>
+              {!readOnly && <Action icon="save" disabled={!attachment?.isDirty} onClick={()=>void api.current?.save()}>Uložit přílohu</Action>}
+              <Action icon="close" onClick={()=>api.current?.close()}>Zavřít přílohu</Action>
+            </>}
+          </div>
+      <AttachmentsManagerFrame entityType={attachmentType} entityId={attachmentId} entityLabel={attachmentLabel}
+        canManage={!readOnly} onRegisterManagerApi={value=>{api.current=value}} onManagerStateChange={setAttachment}/>
+    </section>
+  </div>
   return <div className="detail-form detail-form--fill">
     <section className="detail-form__section detail-form__section--scroll sg-form">
       <div className="detail-subdetail">
       <div className="detail-subdetail__header sg-actions">
         <h3 className="detail-form__section-title">{title}</h3>
         <Action icon="close" disabled={busy || attachment?.isDirty} onClick={close}>{editing && !selected?'Zrušit':'Zpět'}</Action>
+        {attachmentId && !readOnly && <Action icon="paperclip" disabled={busy} onClick={()=>setManaging(true)}>Správa příloh</Action>}
         {editing && <Action icon="save" disabled={busy || unavailable} onClick={()=>void submit(mode)}>Uložit skupinu</Action>}
         {mode==='read' && !readOnly && !attachment?.isDirty && !busy && <>
           {!g.archived && !locked && <Action icon="edit" onClick={()=>change({mode:'update',group:g,memberId:selected?.id ?? undefined})}>Upravit</Action>}
@@ -369,7 +413,10 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
       </div>
       {mode!=='assign' && <div className="detail-subdetail__tabs sg-actions">{tabs.map(t=>
         <button type="button" className={'common-actions__btn'+(tab===t?' common-actions__btn--active':'')}
-          key={t} aria-pressed={tab===t} disabled={busy || attachment?.isDirty} onClick={()=>{setDetail(null);setTab(t)}}>
+          key={t} aria-pressed={tab===t} disabled={busy || attachment?.isDirty} onClick={()=>{
+            if(t!=='Přílohy' && !(t==='Položky' && tab==='Přílohy')) setDetail(null)
+            setTab(t)
+          }}>
           {t==='Přílohy' && <span aria-hidden="true">{getIcon('paperclip')} </span>}
           {t}{t==='Položky'?' ('+items.length+')':''}
         </button>)}</div>}
@@ -390,7 +437,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
             <button type="button" className="common-actions__btn" key={x.id} onClick={()=>change({mode:'update',group:x,focus})}>{x.name} · {range(x)}</button>)}
         </div>
       </> : <>
-        {unavailable && !g.archived && <p role="alert">Některé služby nejsou dostupné. Zobrazte neaktivní služby a ověřte jejich stav.</p>}
+        {unavailable && !g.archived && <p role="alert">Některé služby nejsou dostupné. Zobrazte archivní služby a ověřte jejich stav.</p>}
         {g.needs_review && <p role="alert">Původní položky mají různá období nebo periodicitu. Zkontrolujte je před sjednocením.</p>}
         {tab==='Základní údaje' && <>
           <fieldset disabled={!editing || busy} className="detail-form__grid detail-form__grid--narrow sg-grid">
@@ -480,24 +527,13 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
             <button type="button" className="common-actions__btn" disabled={busy || !month || unavailable || invalid || outOfPeriod || total<=0} onClick={()=>void submit('plan')}>Připravit návrh platby · {money.format(proposedTotal)}</button>
           </>}
         </>}
-        {tab==='Přílohy' && source && <>
+        {tab==='Přílohy' && attachmentId && <>
           <div className="sg-actions">
-            {attachment?.mode==='list' ? <>
-              {attachment.hasSelection && <Action icon="eye" onClick={()=>api.current?.view()}>Zobrazit</Action>}
-              {!readOnly && <>
-                <Action icon="paperclip" onClick={()=>api.current?.add()}>Přidat přílohu</Action>
-                {attachment.hasSelection && <>
-                  <Action icon="edit" onClick={()=>api.current?.edit()}>Upravit přílohu</Action>
-                  <Action icon="duplicate" onClick={()=>api.current?.newVersion()}>Nová verze souboru</Action>
-                </>}
-              </>}
-            </> : <>
-              {!readOnly && <Action icon="save" disabled={!attachment?.isDirty} onClick={()=>void api.current?.save()}>Uložit přílohu</Action>}
-              <Action icon="close" onClick={()=>api.current?.close()}>Zavřít přílohu</Action>
-            </>}
+            <strong>{selected ? 'Služba · '+attachmentLabel+' · Skupina '+groupName : 'Skupina · '+attachmentLabel}</strong>
+            {selected && <button type="button" className="common-actions__btn" onClick={()=>setDetail(null)}>Všechny přílohy skupiny</button>}
           </div>
-          <AttachmentsManagerFrame entityType="service_group" entityId={source.id} entityLabel={source.name}
-            canManage={!readOnly} onRegisterManagerApi={value=>{api.current=value}} onManagerStateChange={setAttachment}/>
+          <DetailAttachmentsSection key={attachmentType+attachmentId} entityType={attachmentType}
+            entityId={attachmentId} entityLabel={attachmentLabel} mode="view"/>
         </>}
       </>}
       </div>

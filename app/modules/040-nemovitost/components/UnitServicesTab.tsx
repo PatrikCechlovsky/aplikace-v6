@@ -163,11 +163,11 @@ function hasDuplicateServiceName(
 function isServiceActive(today: Date, validFrom: string | null, validTo: string | null): boolean {
   if (!validFrom && !validTo) return true // Bez omezení
   if (validFrom) {
-    const fromDate = new Date(validFrom)
+    const fromDate = new Date(validFrom + 'T00:00:00')
     if (today < fromDate) return false // Ještě nezačala
   }
   if (validTo) {
-    const toDate = new Date(validTo)
+    const toDate = new Date(validTo + 'T23:59:59.999')
     if (today > toDate) return false // Již skončila
   }
   return true
@@ -181,11 +181,11 @@ function getServiceStatus(
 ): string {
   if (isArchived) return 'Archivováno'
   if (validFrom) {
-    const fromDate = new Date(validFrom)
+    const fromDate = new Date(validFrom + 'T00:00:00')
     if (today < fromDate) return 'Čekající'
   }
   if (validTo) {
-    const toDate = new Date(validTo)
+    const toDate = new Date(validTo + 'T23:59:59.999')
     if (today > toDate) return 'Neaktivní'
   }
   return 'Aktivní'
@@ -215,7 +215,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
     colOrder: [],
     colHidden: [],
   })
-  const [showInactive, setShowInactive] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
   const [colsOpen, setColsOpen] = useState(false)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -240,7 +240,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
   const reloadServices = useCallback(async () => {
     try {
       setLoading(true)
-      const data = await listUnitServices(unitId, showInactive)
+      const data = await listUnitServices(unitId, showArchived)
       setServices(data)
     } catch (e: any) {
       logger.error('listUnitServices failed', e)
@@ -248,7 +248,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
     } finally {
       setLoading(false)
     }
-  }, [showInactive, toast, unitId])
+  }, [showArchived, toast, unitId])
 
   useEffect(() => {
     if (!unitId || unitId === 'new') {
@@ -480,8 +480,8 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
   }, [attachmentsReturnView, onAttachmentsChanged])
 
   const groupView = useServiceGroups({
-    scope: 'unit', id: unitId, services, readOnly, catalog, periodicities, search: searchText, showInactive, sort,
-    listing: viewMode === 'list', refresh: reloadServices, back: () => { setSelectedId(null); setViewMode('list') },
+    scope: 'unit', id: unitId, services, readOnly, catalog, periodicities, search: searchText, showArchived, sort,
+    onAttachmentsChanged, listing: viewMode === 'list', refresh: reloadServices, back: () => { setSelectedId(null); setViewMode('list') },
   })
   const { grouped } = groupView
   const orderedServices = useMemo(() => {
@@ -628,11 +628,11 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
   )
 
   const handleArchiveToggle = useCallback(
-    async (serviceId: string, nextActive: boolean) => {
+    async (serviceId: string, nextArchived: boolean) => {
       if (readOnly) return
       try {
-        await setUnitServiceArchived(serviceId, !nextActive)
-        if (!nextActive && selectedId === serviceId) {
+        await setUnitServiceArchived(serviceId, nextArchived)
+        if (nextArchived && selectedId === serviceId) {
           setSelectedId(null)
         }
         await reloadServices()
@@ -664,7 +664,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
 
   const filteredItems = useMemo(() => {
     const q = searchText.trim().toLowerCase()
-    const base = showInactive ? listItems : listItems.filter((item) => item.active)
+    const base = showArchived ? listItems : listItems.filter((item) => !item.isArchived)
     if (!q) return base
     return base.filter((item) => (
       item.name.toLowerCase().includes(q) ||
@@ -673,7 +673,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
       item.unitName.toLowerCase().includes(q) ||
       item.vatRateName.toLowerCase().includes(q)
     ))
-  }, [listItems, searchText, showInactive])
+  }, [listItems, searchText, showArchived])
 
   useEffect(() => {
     onCountChange?.(filteredItems.length + groupView.count)
@@ -684,7 +684,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
   const sortedRows = useMemo(() => {
     const rows = filteredItems.map((item) => {
       const row = buildServiceCatalogListRow(item)
-      const isActive = !!item.active
+      const archived = !!item.isArchived
       return {
         ...row,
         data: {
@@ -692,12 +692,12 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
           active: (
             <input
               type="checkbox"
-              checked={isActive}
+              checked={archived}
               disabled={readOnly}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => handleArchiveToggle(String(row.id), e.target.checked)}
-              aria-label={isActive ? 'Označit jako archivované' : 'Označit jako aktivní'}
-              title={isActive ? 'Archivovat' : 'Obnovit'}
+              aria-label={archived ? 'Obnovit z archivu' : 'Archivovat službu'}
+              title={archived ? 'Obnovit' : 'Archivovat'}
             />
           ),
         },
@@ -795,9 +795,9 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
                 rows={groupView.combine(sortedRows)}
                 filterValue={searchText}
                 onFilterChange={setSearchText}
-                showArchived={showInactive}
-                onShowArchivedChange={setShowInactive}
-                showArchivedLabel="Zobrazit neaktivní"
+                showArchived={showArchived}
+                onShowArchivedChange={setShowArchived}
+                showArchivedLabel="Zobrazit archivní"
                 selectedId={selectedId}
                 onRowClick={(row) => row.raw?.group ? groupView.open(row.raw.group,row.raw.memberId) : setSelectedId(String(row.id))}
                 onRowDoubleClick={(row) => {

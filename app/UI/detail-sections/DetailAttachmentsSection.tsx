@@ -364,7 +364,7 @@ export default function DetailAttachmentsSection({
   }, [])
 
   const loadAttachments = useCallback(async () => {
-    const key = `${entityType}:${entityId}:${includeArchived ? '1' : '0'}`
+    const key = `${isManager}:${entityType}:${entityId}:${includeArchived ? '1' : '0'}`
 
     if (loadInFlightRef.current && lastLoadKeyRef.current === key) return loadInFlightRef.current
     lastLoadKeyRef.current = key
@@ -373,7 +373,7 @@ export default function DetailAttachmentsSection({
       setLoading(true)
       setErrorText(null)
       try {
-        const data = await listAttachments({ entityType, entityId, includeArchived })
+        const data = await listAttachments({ entityType, entityId, includeArchived, includeGroupLinks: !isManager })
         setRows(data)
 
         // zachovat výběr, pokud existuje
@@ -395,7 +395,7 @@ export default function DetailAttachmentsSection({
     } finally {
       if (loadInFlightRef.current === p) loadInFlightRef.current = null
     }
-  }, [entityType, entityId, includeArchived, refreshNamesFromRows, selectedDocId])
+  }, [entityType, entityId, includeArchived, isManager, refreshNamesFromRows, selectedDocId])
 
   useEffect(() => {
     if (!canLoad) return
@@ -422,9 +422,9 @@ export default function DetailAttachmentsSection({
 
     const stats = Array.from(map.values())
     const entityOrder = normalizedEntityType === 'properties' || normalizedEntityType === 'property'
-      ? ['properties', 'property', 'property_equipment_binding', 'property_service_binding']
+      ? ['properties', 'property', 'property_equipment_binding', 'property_service_binding', 'service_group']
       : normalizedEntityType === 'units' || normalizedEntityType === 'unit'
-        ? ['units', 'unit', 'equipment_binding', 'unit_service_binding']
+        ? ['units', 'unit', 'equipment_binding', 'unit_service_binding', 'service_group']
         : []
 
     const orderIndex = (type: string) => {
@@ -475,7 +475,7 @@ export default function DetailAttachmentsSection({
       if (rowType === 'equipment_binding' || rowType === 'property_equipment_binding') {
         return row.equipment_name ?? '—'
       }
-      if (rowType === 'property_service_binding' || rowType === 'unit_service_binding') {
+      if (rowType === 'service_group' || rowType === 'property_service_binding' || rowType === 'unit_service_binding') {
         return row.service_name ?? '—'
       }
       return '—'

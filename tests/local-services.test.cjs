@@ -219,3 +219,32 @@ test('SEC-11.1 aplikační klient vybere nový klíč před dočasnou zálohou',
     assert.equal(client.supabase,current || 'synthetic-legacy')
   }
 })
+
+for (const scope of ['unit','property']) test('Přílohy skupiny a jejích služeb – '+scope, async () => {
+  const binding = scope+'_service_binding'
+  const db = {
+    service_groups: [{id:'g',name:'SVJ',[scope+'_id']:'home',
+      service_group_members:['a','b'].map(id=>({[scope+'_service_id']:id}))}],
+    ['v_'+scope+'_services_list']: ['a','b','c'].map(id=>({id,name:id,[scope+'_id']:id==='b'?'other':'home'})),
+    v_document_latest_version: ['g','a','b','c','a'].map((entity_id,id)=>({
+      id,entity_id,entity_type:id===0?'service_group':binding,is_archived:id===4
+    }))
+  }
+  const supabase = {from(table) {
+    let data=db[table]
+    return {
+      select(){return this}, order(){return this},
+      eq(k,v){data=data.filter(r=>r[k]===v);return this},
+      in(k,v){data=data.filter(r=>v.includes(r[k]));return this},
+      maybeSingle(){return {data:data[0]}}, then(resolve){resolve({data})}
+    }
+  }}
+  const {listAttachments}=load('app/lib/attachments.ts',{'@/app/lib/supabaseClient':{supabase}})
+  const args={entityType:'service_group',entityId:'g',includeArchived:false}
+  const rows=await listAttachments(args)
+  assert.equal(rows.length,2)
+  assert.equal(rows[1].service_name,'a')
+  assert.equal(rows[1].entity_type,binding)
+  assert.equal((await listAttachments({...args,includeArchived:true})).length,3)
+  assert.equal((await listAttachments({...args,includeGroupLinks:false})).length,1)
+})

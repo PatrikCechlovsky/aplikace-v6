@@ -24,7 +24,7 @@ for(const scope of ['property','unit']) {
         valid_to:'2028-02-29',account:'123/1234',vs:'001',periodicity_id:null,billing_periodicity_id:null,
         service_group_members:services.slice(0,2).map(s=>({[scope+'_service_id']:s.id}))}
       const client={
-        from:()=>({select:()=>({eq:()=>({order:()=>({data:[group]})})})}),
+        from:()=>({select:()=>({eq:()=>({order:()=>({data:[group,{...group,id:'arch',archived:true,name:'Archiv',service_group_members:[]}]})})})}),
         rpc:(name,args)=>{
           if(name==='service_group_owner') return {data:'owner'}
           window.call={name,args}
@@ -32,20 +32,23 @@ for(const scope of ['property','unit']) {
         }
       }
       window.modules={}
+      const target=mode=>props=>window.React.createElement('output',{},mode+':'+props.entityType+':'+props.entityId)
+      window.modules['@/app/UI/detail-sections/DetailAttachmentsSection']=target('list')
+      window.modules['@/app/UI/attachments/AttachmentsManagerFrame']=target('manager')
       window.require=name=>name==='react'?window.React:window.modules[name] || {supabase:client}
       window.exports={}
       window.mount=()=>{
         const el=window.React.createElement
         function App(){
-          const [all,setAll]=window.React.useState(true)
+          const [all,setAll]=window.React.useState(false)
           const [search,setSearch]=window.React.useState('')
-          const view=window.exports.useServiceGroups({scope,id:'object',services,showInactive:all,search,listing:true,
+          const view=window.exports.useServiceGroups({scope,id:'object',services,showArchived:all,search,listing:true,
             periodicities:[],catalog:[],readOnly:false,back:()=>{},refresh:async()=>{}})
           if(view.screen)return view.screen
           const rows=view.combine(services.filter(s=>!view.grouped.has(s.id)).map(s=>({id:s.id,data:{name:s.name},raw:s})))
           return el('div',{className:'sg-list'},view.toolbar,el(window.ListView,{
             columns:window.exports.groupColumns([{key:'category',label:'Kategorie'},{key:'billingType',label:'Typ účtování'},{key:'basePrice',label:'Kč'}]),rows,
-            filterValue:search,onFilterChange:setSearch,showArchived:all,onShowArchivedChange:setAll
+            filterValue:search,onFilterChange:setSearch,showArchived:all,showArchivedLabel:'Zobrazit archivní',onShowArchivedChange:setAll
           }))
         }
         window.ReactDOM.createRoot(document.querySelector('main')).render(el(App))
@@ -68,6 +71,11 @@ for(const scope of ['property','unit']) {
     const button=name=>page.getByRole('button',{name})
     await expect(button('Rozbalit SVJ')).toBeVisible()
     await expect(page.locator('tbody tr')).toHaveCount(2)
+    const archive=page.getByLabel('Zobrazit archivní')
+    await archive.check()
+    await expect(button('Rozbalit Archiv')).toBeVisible()
+    await archive.uncheck()
+    await expect(button('Rozbalit Archiv')).toHaveCount(0)
     await button('Rozbalit SVJ').click()
     await expect(page.locator('tbody tr')).toHaveCount(4)
     await expect(page.locator('.sg-child').first()).toContainText('Voda')
@@ -75,15 +83,27 @@ for(const scope of ['property','unit']) {
     await expect(child.locator('td').first()).toHaveText('↳ Voda')
     await expect(child.locator('.generic-type__name-badge')).toHaveCount(2)
     await expect(page.locator('.sg-parent td').first()).toHaveText('▾SVJ (2)')
-    await expect(page.locator('.sg-parent td').nth(6)).toHaveText('Správa')
+    await expect(page.locator('.sg-parent td').nth(7)).toHaveText('Správa')
     expect(await page.locator('.listview__table-wrapper').evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true)
     await page.setViewportSize({width:1150,height:800})
-    await expect(child.locator('td:nth-child(4) .generic-type__name-badge')).toHaveCSS('background-color','rgb(0, 170, 221)')
-    await expect(child.locator('td:nth-child(5) .generic-type__name-badge')).toHaveCSS('background-color','rgb(0, 136, 119)')
-    await expect(page.locator('.sg-parent td:nth-child(4)')).toHaveText('—')
+    await expect(child.locator('td:nth-child(5) .generic-type__name-badge')).toHaveCSS('background-color','rgb(0, 170, 221)')
+    await expect(child.locator('td:nth-child(6) .generic-type__name-badge')).toHaveCSS('background-color','rgb(0, 136, 119)')
+    await expect(page.locator('.sg-parent td:nth-child(5)')).toHaveText('—')
     expect(await child.locator('td').first().evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
     await button('Sbalit SVJ').click()
     await button(/SVJ \(2\)/).click()
+    await button('Přílohy').click()
+    await expect(page.locator('output')).toHaveText('list:service_group:g')
+    await button(/Položky/).click()
+    await button('Voda').click()
+    await button('Přílohy').click()
+    await expect(page.locator('output')).toHaveText('list:'+scope+'_service_binding:Voda')
+    await button('Správa příloh').click()
+    await expect(page.locator('output')).toHaveText('manager:'+scope+'_service_binding:Voda')
+    await button('Zavřít správu příloh').click()
+    await button('Všechny přílohy skupiny').click()
+    await expect(page.locator('output')).toHaveText('list:service_group:g')
+    await button('Základní údaje').click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(button('Kopírovat').locator('.common-actions__icon')).toBeVisible()
     await expect(page.locator('.detail-form__grid--narrow .detail-form__input').first()).toBeVisible()

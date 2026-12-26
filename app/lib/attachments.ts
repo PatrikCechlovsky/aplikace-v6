@@ -82,6 +82,7 @@ export type AttachmentVersionRow = {
 export type UserNameMap = Record<string, string>
 
 export type ListAttachmentsArgs = {
+  includeGroupLinks?: boolean
   entityType: string
   entityId: string
   includeArchived: boolean
@@ -317,52 +318,50 @@ export async function listAttachments(args: ListAttachmentsArgs): Promise<Attach
     }
   }
 
-  // ✅ Pro jednotku/nemovitost: také načti dokumenty k jejím službám
-  if (entityType === 'unit' || entityType === 'units' || entityType === 'property' || entityType === 'properties') {
-    try {
-      const isUnit = entityType === 'unit' || entityType === 'units'
-      const bindingEntityType = isUnit ? 'unit_service_binding' : 'property_service_binding'
-      const serviceTable = isUnit ? 'v_unit_services_list' : 'v_property_services_list'
-      const filterCol = isUnit ? 'unit_id' : 'property_id'
-
-      const { data: services, error: svcError } = await supabase
-        .from(serviceTable)
-        .select('id, service_name, name')
-        .eq(filterCol, args.entityId)
-
-      if (svcError || !services) throw svcError
-
-      if (services.length > 0) {
-        const serviceIds = services.map((s) => (s as any).id)
-
-        let attachQ = supabase
-          .from('v_document_latest_version')
-          .select('*')
-          .eq('entity_type', bindingEntityType)
-          .in('entity_id', serviceIds)
-          .order('version_created_at', { ascending: false })
-
-        if (!args.includeArchived) attachQ = attachQ.eq('is_archived', false)
-
-        const { data: attachData, error: attachError } = await attachQ
-        if (attachError) throw attachError
-
-        if (attachData) {
-          const attachWithService = (attachData as AttachmentRow[]).map((attach) => {
-            const svc = services.find((s) => (s as any).id === attach.entity_id)
-            const resolvedName = (svc as any)?.service_name ?? (svc as any)?.name ?? null
-            return {
-              ...attach,
-              service_name: resolvedName,
-            }
-          })
-
-          rows = rows.concat(attachWithService)
-        }
-      }
-    } catch (e) {
-      // pokud se načtení služeb nezdařilo, pokračuj bez nich
+  const group = entityType === 'service_group'
+  const parent = ['unit', 'units', 'property', 'properties'].includes(entityType)
+  if (parent || (group && args.includeGroupLinks !== false)) {
+    let unit = entityType === 'unit' || entityType === 'units'
+    let owner = args.entityId
+    let members: string[] = []
+    if (group) {
+      const result = await supabase.from('service_groups')
+        .select('property_id,unit_id,service_group_members(property_service_id,unit_service_id)')
+        .eq('id', args.entityId).maybeSingle()
+      if (result.error) throw new Error(normalizeAuthError(result.error.message))
+      if (!result.data) return rows
+      unit = !!result.data.unit_id
+      owner = result.data.unit_id ?? result.data.property_id
+      members = result.data.service_group_members.map((m: {unit_service_id:string|null,property_service_id:string|null}) =>
+        unit ? m.unit_service_id : m.property_service_id).filter((id): id is string => !!id)
+      if (!owner || !members.length) return rows
     }
+
+    const appendDocuments = async (type: string, sources: {id:string, name:string|null, service_name?:string|null}[]) => {
+      if (!sources.length) return
+      const names = new Map(sources.map(s => [s.id, s.name || s.service_name]))
+      let query = supabase.from('v_document_latest_version').select('*')
+        .eq('entity_type', type).in('entity_id', Array.from(names.keys()))
+      if (!args.includeArchived) query = query.eq('is_archived', false)
+      const result = await query
+      if (result.error) throw new Error(normalizeAuthError(result.error.message))
+      for (const doc of result.data ?? []) rows.push({...doc, service_name:names.get(doc.entity_id)})
+    }
+
+    const scope = unit ? 'unit' : 'property'
+    let services = supabase.from(unit ? 'v_unit_services_list' : 'v_property_services_list')
+      .select('id, service_name, name').eq(scope+'_id', owner)
+    if (group) services = services.in('id', members)
+    const result = await services
+    if (result.error) throw new Error(normalizeAuthError(result.error.message))
+    await appendDocuments(scope+'_service_binding', result.data ?? [])
+    if (parent && args.includeGroupLinks !== false) {
+      const groups = await supabase.from('service_groups').select('id,name').eq(scope+'_id', owner)
+      if (groups.error) throw new Error(normalizeAuthError(groups.error.message))
+      await appendDocuments('service_group', groups.data ?? [])
+    }
+    rows = Array.from(new Map(rows.map(row => [row.id, row])).values())
+      .sort((a,b) => (b.version_created_at ?? '').localeCompare(a.version_created_at ?? ''))
   }
 
   return rows
