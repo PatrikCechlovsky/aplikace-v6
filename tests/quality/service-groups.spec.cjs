@@ -19,12 +19,14 @@ for (const scope of ['property','unit']) {
     }
     await page.addStyleTag({path:component+'.css'})
     await page.evaluate(scope => {
-      const groups = []
+      const groups = window.groups = []
       const client = {
         from: () => ({select: () => ({eq: () => ({order: () => ({data:[...groups]})})})}),
         rpc: (name,p) => {
           if (name==='service_group_owner') return {data:'owner'}
-          if (name==='save_service_group') groups.push({id:p.p_name,name:p.p_name,payee:p.p_payee,due_day:p.p_day,
+          if (name==='save_service_group' && p.p_id) {
+            groups.find(g=>g.id===p.p_id).service_group_members=p.p_services.map(id=>({[scope+'_service_id']:id}))
+          } else if (name==='save_service_group') groups.push({id:p.p_name,name:p.p_name,payee:p.p_payee,due_day:p.p_day,
             service_group_members:p.p_services.map(id=>({[scope+'_service_id']:id}))})
           else window.plan = p
           return {}
@@ -32,10 +34,15 @@ for (const scope of ['property','unit']) {
       }
       window.require = name => name==='react' ? window.React : {supabase:client}
       window.exports = {}
-      window.renderGroups = readOnly => {
+      window.renderGroups = (readOnly,serviceId) => {
         window.root ??= window.ReactDOM.createRoot(document.querySelector('main'))
         const services = ['Voda','Teplo'].map((name,i)=>({name,id:name,amount:i+1,[scope+'_id']:'object'}))
-        window.root.render(window.React.createElement(window.exports.default,{scope,id:'object',services,readOnly}))
+        if (serviceId) {
+          Object.assign(services[0],{service_id:'catalog',valid_to:'2026-12-31'})
+          services.push({id:'next',name:'Nová voda',service_id:'catalog',valid_from:'2027-01-01',amount:3,[scope+'_id']:'object'},
+            {id:'extra',name:'Úklid',amount:4,[scope+'_id']:'object'})
+        }
+        window.root.render(window.React.createElement(window.exports.default,{key:serviceId,serviceId,scope,id:'object',services,readOnly}))
       }
     },scope)
     await page.addScriptTag({content:js})
@@ -61,6 +68,27 @@ for (const scope of ['property','unit']) {
     await expect(page.getByText('Teplo',{exact:true}).first()).toBeVisible()
     await expect(button('Upravit')).toHaveCount(0)
     await expect(page.getByRole('checkbox')).toHaveCount(0)
+    await expect(button('Kopírovat skupinu')).toHaveCount(0)
+    await button('Zavřít').click()
+    await page.evaluate(()=>window.renderGroups(false,'extra'))
+    await button('Přidat do skupiny').click()
+    const dialog = page.getByRole('dialog')
+    await button('Nová skupina').click()
+    await expect(dialog.getByRole('checkbox',{name:/Úklid/})).toBeChecked()
+    await button('Zpět').click()
+    await dialog.getByRole('button',{name:'Přidat do skupiny'}).first().click()
+    await expect(dialog.getByRole('checkbox',{name:/Úklid/})).toBeChecked()
+    await expect(dialog.getByRole('checkbox',{name:/^Voda/})).toBeChecked()
+    await button('Uložit skupinu').click()
+    await expect(dialog.getByText(/Úklid · Skupina/)).toBeVisible()
+    await button('Kopírovat skupinu').click()
+    await expect(page.getByLabel('Název skupiny')).toHaveValue('Voda (kopie)')
+    await expect(page.getByLabel('Příjemce')).toHaveValue('SVJ')
+    await expect(dialog.getByRole('checkbox',{name:/Nová voda/})).toBeChecked()
+    await button('Uložit skupinu').click()
+    await expect(dialog.getByRole('status')).toContainText('uložena')
+    expect(await page.evaluate(()=>window.groups.map(g=>g.service_group_members.map(m=>Object.values(m)[0]))))
+      .toEqual([['Voda','extra'],['Teplo'],['next']])
   })
 }
 

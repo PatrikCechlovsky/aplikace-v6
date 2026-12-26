@@ -559,7 +559,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
     try {
       setSaving(true)
 
-      await saveUnitService({
+      const saved = await saveUnitService({
         id: selectedId || undefined,
         unit_id: unitId,
         service_id: formValue.serviceId || null,
@@ -583,14 +583,8 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
       await reloadServices()
       toast.showSuccess('Služba uložena')
 
-      if (!selectedId && services.length >= 0) {
-        const next = await listUnitServices(unitId, showInactive)
-        const last = next[next.length - 1]
-        if (last) {
-          setSelectedId(last.id)
-          selectService(last.id)
-        }
-      }
+      setSelectedId(saved.id)
+      setFormValue(buildFormValueFromRow(saved))
 
       setDetailMode('read')
       setViewMode('detail')
@@ -602,7 +596,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
     } finally {
       setSaving(false)
     }
-  }, [copySource?.name, copyValidFrom, detailMode, formValue, isCopyMode, isCustomService, reloadServices, selectedId, selectService, services.length, toast, unitId])
+  }, [copySource?.name, copyValidFrom, detailMode, formValue, isCopyMode, isCustomService, reloadServices, selectedId, services, toast, unitId])
 
   const handleSortChange = useCallback(
     (nextSort: ListViewSortState) => {
@@ -869,6 +863,10 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
                 {detailMode === 'create' ? 'Nová služba' : 'Detail služby'}
               </h3>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {detailMode !== 'create' && selectedRow && !selectedRow.is_archived && (
+                <ServiceGroups key={selectedRow.id} scope="unit" id={unitId} services={services}
+                  serviceId={selectedRow.id} readOnly={readOnly} />
+              )}
               {detailMode !== 'create' && selectedId && positionLabel && (
                 <span className="common-actions__counter">{positionLabel}</span>
               )}

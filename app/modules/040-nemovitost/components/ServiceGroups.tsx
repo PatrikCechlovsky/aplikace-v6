@@ -10,6 +10,7 @@ type Service = PropertyServiceRow | UnitServiceRow
 type Props = {
   scope: 'unit' | 'property'
   id: string
+  serviceId?: string
   services: Service[]
   readOnly: boolean
 }
@@ -30,7 +31,7 @@ function sum(rows: Service[]) {
   return rows.reduce((n, s) => n + Math.round(Number(price(s)) * 100), 0) / 100
 }
 
-export default function ServiceGroups({ scope, id, services, readOnly }: Props) {
+export default function ServiceGroups({ scope, id, services, readOnly, serviceId }: Props) {
   // Keep the existing services tab usable during a staged database rollout.
   const [enabled, setEnabled] = useState(false)
   useEffect(() => {
@@ -53,6 +54,7 @@ export default function ServiceGroups({ scope, id, services, readOnly }: Props) 
   const [groups, setGroups] = useState<Group[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [edit, setEdit] = useState<Group | null>(null)
+  const [copyOf, setCopyOf] = useState<Group | null>(null)
   const [ids, setIds] = useState<string[]>([])
   const [name, setName] = useState('')
   const [payee, setPayee] = useState('')
@@ -69,6 +71,9 @@ export default function ServiceGroups({ scope, id, services, readOnly }: Props) 
   if (!enabled) return null
   const active = services.filter(s => !s.is_archived && (scope === 'unit'
     ? !('property_id' in s) && s.unit_id === id : 'property_id' in s && s.property_id === id))
+  const focus = active.find(s => s.id === serviceId)
+  const assigned = groups.find(g => serviceId && members(g).includes(serviceId))
+  const adding = focus && !assigned && !readOnly
   const chosen = groups.filter(g => selected.includes(g.id))
   const planned = chosen.flatMap(members)
   const lines = active.filter(s => planned.includes(s.id))
@@ -85,6 +90,7 @@ export default function ServiceGroups({ scope, id, services, readOnly }: Props) 
 
   function reset() {
     setEdit(null)
+    setCopyOf(null)
     setSelected([])
     setError('')
     setMessage('')
@@ -111,13 +117,36 @@ export default function ServiceGroups({ scope, id, services, readOnly }: Props) 
     setGroups(result.data ?? [])
     setReady(true)
   }
-  function start(g: Group) {
+  function start(g: Group, extra: string[] = []) {
     reset()
     setEdit(g)
-    setIds(members(g).filter(x => active.some(s => s.id === x)))
+    setIds([...members(g).filter(x => active.some(s => s.id === x)), ...extra])
     setName(g.name)
     setPayee(g.payee)
     setDay(String(g.due_day))
+  }
+  function copyGroup(g: Group) {
+    let n = 1
+    let nextName: string
+    do {
+      const suffix = n === 1 ? ' (kopie)' : ' (kopie ' + n + ')'
+      nextName = g.name.slice(0, 120 - suffix.length) + suffix
+      n++
+    } while (groups.some(row => row.name.toLowerCase() === nextName.toLowerCase()))
+
+    const successors = members(g).flatMap(sourceId => {
+      const source = active.find(s => s.id === sourceId)
+      if (!source?.valid_to || !source.service_id) return []
+      const date = new Date(source.valid_to + 'T00:00:00Z')
+      if (!Number.isFinite(date.getTime())) return []
+      date.setUTCDate(date.getUTCDate() + 1)
+      const next = date.toISOString().slice(0, 10)
+      const matches = available.filter(s => s.service_id === source.service_id && s.valid_from === next)
+      return matches.length === 1 ? [matches[0].id] : []
+    })
+    start({ ...g, id: '', revision: '', name: nextName, service_group_members: [] },
+      successors.filter(x => successors.indexOf(x) === successors.lastIndexOf(x)))
+    setCopyOf(g)
   }
   async function save() {
     if (!edit || readOnly) return
@@ -153,10 +182,10 @@ export default function ServiceGroups({ scope, id, services, readOnly }: Props) 
       reset()
       dialog.current?.showModal()
       void run(load)
-    }}>Skupiny služeb</button>
+    }}>{focus ? (readOnly || assigned ? 'Skupina služby' : 'Přidat do skupiny') : 'Skupiny služeb'}</button>
     <dialog className="service-groups" ref={dialog} aria-label="Skupiny služeb" onCancel={e => { if (busy) e.preventDefault() }}>
       <div className="service-groups__bar">
-        <h3>{edit ? (edit.id ? 'Upravit skupinu' : 'Nová skupina') : 'Skupiny služeb'} · {scope === 'unit' ? 'jednotka' : 'nemovitost'}</h3>
+        <h3>{edit ? (edit.id ? 'Upravit skupinu' : copyOf ? 'Kopie skupiny' : 'Nová skupina') : 'Skupiny služeb'} · {scope === 'unit' ? 'jednotka' : 'nemovitost'}</h3>
         <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Zavřít</button>
       </div>
       {busy && <p role="status">Pracuji…</p>}
@@ -164,6 +193,7 @@ export default function ServiceGroups({ scope, id, services, readOnly }: Props) 
       {message && <p role="status">{message}</p>}
       {ready && <fieldset disabled={busy}>
         {edit && !readOnly ? <>
+          {copyOf && <small>Kopírujete nastavení skupiny „{copyOf.name}“. Původní služby zůstanou ve své skupině. Zkontrolujte navazující služby nebo vyberte jiné.</small>}
           <label>Název skupiny<input maxLength={120} placeholder="Např. Zálohy SVJ" value={name} onChange={e => setName(e.target.value)} /></label>
           <div className="service-groups__bar">
             <label>Příjemce<input maxLength={160} value={payee} onChange={e => setPayee(e.target.value)} /></label>
@@ -183,28 +213,32 @@ export default function ServiceGroups({ scope, id, services, readOnly }: Props) 
             <button type="button" className="service-groups__primary" disabled={!name.trim() || !payee.trim() || !picked.length || !Number.isInteger(+day) || +day < 1 || +day > 31} onClick={() => void run(save)}>Uložit skupinu</button>
           </div>
         </> : <>
+          {focus && <strong>{label(focus)} · {assigned ? 'Skupina „' + assigned.name + '“' : 'Bez skupiny'}</strong>}
+          {adding && <small>Vyberte skupinu pro uloženou službu nebo založte novou. Změnu potvrďte uložením skupiny.</small>}
           <small>Výdaje pronajímatele. Úpravy skupin nemění evidenční listy ani uložené koncepty.</small>
           {!groups.length && <p>Pro tento objekt zatím nejsou dostupné žádné skupiny.</p>}
-          {groups.map(g => {
+          {groups.filter(g => !assigned || g.id === assigned.id).map(g => {
             const rows = active.filter(s => members(g).includes(s.id))
             const missing = members(g).length - rows.length
             return <div key={g.id} className="service-groups__card">
               <label className="service-groups__line">
-                {!readOnly && <input type="checkbox" checked={selected.includes(g.id)} onChange={() => {setMessage(''); setSelected(toggle(selected,g.id))}} />}
+                {!focus && !readOnly && <input type="checkbox" checked={selected.includes(g.id)} onChange={() => {setMessage(''); setSelected(toggle(selected,g.id))}} />}
                 <strong>{g.name}</strong>
                 <strong>{missing || !rows.length || rows.some(s => price(s) == null) ? 'Neúplné' : money.format(sum(rows))}</strong>
               </label>
               <small>{g.payee} · splatnost {g.due_day}. den</small>
               <p>{rows.map(label).join(' · ')}{missing > 0 && ' · Nedostupné služby (' + missing + ')'}</p>
               {!readOnly && <div className="service-groups__bar">
-                <button type="button" onClick={() => start(g)}>Upravit</button>
-                <button type="button" onClick={() => void run(() => remove(g))}>Rozpustit</button>
+                {adding ? <button type="button" className="service-groups__primary" onClick={() => start(g, [focus.id])}>Přidat do skupiny</button>
+                  : <button type="button" onClick={() => start(g)}>Upravit</button>}
+                <button type="button" onClick={() => copyGroup(g)}>Kopírovat skupinu</button>
+                {!focus && <button type="button" onClick={() => void run(() => remove(g))}>Rozpustit</button>}
               </div>}
             </div>
           })}
           {!readOnly && <>
-            <button type="button" onClick={() => start({ id: '', revision: '', name: '', payee: '', due_day: 15, service_group_members: [] })}>+ Nová skupina</button>
-            {!!groups.length && !chosen.length && <small>Pro návrh platby zaškrtněte jednu skupinu. Více vybraných skupin vytvoří společný koncept.</small>}
+            {!assigned && <button type="button" onClick={() => start({ id: '', revision: '', name: '', payee: '', due_day: 15, service_group_members: [] }, adding ? [focus.id] : [])}>+ Nová skupina</button>}
+            {!focus && !!groups.length && !chosen.length && <small>Pro návrh platby zaškrtněte jednu skupinu. Více vybraných skupin vytvoří společný koncept.</small>}
             {!!chosen.length && <>
               <label>Období<input type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
               {problem ? <p role="alert">{problem}</p> : <>

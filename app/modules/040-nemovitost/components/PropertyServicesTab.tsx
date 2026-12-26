@@ -581,7 +581,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
     try {
       setSaving(true)
 
-      await savePropertyService({
+      const saved = await savePropertyService({
         id: selectedId || undefined,
         property_id: propertyId,
         service_id: formValue.serviceId || null,
@@ -608,14 +608,8 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
       
       toast.showSuccess('Služba uložena')
 
-      // Po vytvoření nové služby přepnout na poslední záznam
-      if (!selectedId) {
-        const last = updatedServices[updatedServices.length - 1]
-        if (last) {
-          setSelectedId(last.id)
-          selectService(last.id)
-        }
-      }
+      setSelectedId(saved.id)
+      setFormValue(buildFormValueFromRow(saved))
 
       setDetailMode('read')
       setViewMode('detail')
@@ -627,7 +621,7 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
     } finally {
       setSaving(false)
     }
-  }, [copySource?.name, copyValidFrom, formValue, isCopyMode, isCustomService, propertyId, selectedId, selectService, toast])
+  }, [copySource?.name, copyValidFrom, formValue, isCopyMode, isCustomService, propertyId, selectedId, services, showInactive, toast])
 
   const handleSortChange = useCallback((nextSort: ListViewSortState) => {
     setSort(nextSort)
@@ -895,6 +889,10 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
                 {detailMode === 'create' ? 'Nová služba' : 'Detail služby'}
               </h3>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {detailMode !== 'create' && selectedRow && !selectedRow.is_archived && (
+                <ServiceGroups key={selectedRow.id} scope="property" id={propertyId} services={services}
+                  serviceId={selectedRow.id} readOnly={readOnly} />
+              )}
               {detailMode !== 'create' && selectedId && positionLabel && (
                 <span className="common-actions__counter">{positionLabel}</span>
               )}
