@@ -30,48 +30,20 @@ Zajišťuje konzistentní workflow, jasnou komunikaci a správné nasazení změ
 
 # 2. WORKFLOW ZMĚN
 
-## 2.1 Větev (Branch)
-- Všechny změny se dělají v **samostatné větvi** (ne v `main`)
-- Název větve: `feature/nazev-zmeny` nebo `feature/ai-spoluprace`
-- Větev se vytvoří před začátkem práce
+## 2.1 Výchozí postup
 
-## 2.2 Proces změn
-```
-1. Vytvoření větve
-   ↓
-2. Úpravy kódu (AI dělá změny)
-   ↓
-3. Commit změn (AI navrhne commit message)
-   ↓
-4. Push na GitHub (do větve)
-   ↓
-5. Vercel vytvoří preview automaticky
-   ↓
-6. Testování na preview URL
-   ↓
-7. Pokud OK → merge do main
-   Pokud ne → úpravy ve větvi
-```
+Uživatel dal trvalý souhlas s commitem a nasazením dokončených změn tohoto projektu do produkce. Pokud pro konkrétní úkol neurčí jinak, AI postupuje bez dalšího potvrzení.
 
-## 2.3 Commit a Push
-- AI může udělat commit a push **s uživatelovým souhlasem**
-- Commit message musí být jasný a popisný
-- Push se dělá do větve, ne do `main`
-- `main` zůstává vždy stabilní
+1. Zkontroluje rozsah změn a oddělí rozpracované soubory, tajné údaje a soukromá data.
+2. Spustí odpovídající testy a pro změny aplikace ověří sestavení.
+3. Po úspěšné kontrole vytvoří popisný commit a odešle ověřené změny na GitHub do `main`.
+4. Pokud uživatel požádá o preview, použije samostatnou větev a respektuje dohodnutý postup.
 
 ---
 
 # 3. TESTOVÁNÍ A NASAZENÍ
 
-## 3.1 Vercel Preview
-- Každá větev automaticky vytvoří preview na Vercelu
-- URL: `https://aplikace-v6-git-feature-xyz.vercel.app`
-- Uživatel testuje změny na preview, ne na produkci
-
-## 3.2 Merge do main
-- Merge se dělá až po otestování na preview
-- Uživatel rozhoduje, kdy je to připravené
-- Po merge do `main` se automaticky nasadí na produkci
+Vercel nasazuje změny z `main` automaticky. AI po odeslání ověří dostupnost produkce i přítomnost nové verze. Uživateli oznámí commit, výsledek kontrol a případné překážky. Stav databázových migrací ověřuje samostatně. Při neúspěšných testech nebo konfliktu nejprve vyřeší příčinu.
 
 ---
 
@@ -80,16 +52,14 @@ Zajišťuje konzistentní workflow, jasnou komunikaci a správné nasazení změ
 ## 4.1 Co AI dělá
 - ✅ Upravuje soubory v projektu
 - ✅ Vytváří nové soubory podle potřeby
-- ✅ Navrhuje commit messages
-- ✅ Může commitnout a pushnout (s souhlasem)
+- ✅ Po ověření vytvoří commit, nasadí změny a ověří produkci
 - ✅ Aktualizuje dokumentaci
 
 ## 4.2 Co AI nedělá
 - ❌ Nemění strukturu bez svolení
 - ❌ Nevytváří duplicity
 - ❌ Neobchází existující pravidla
-- ❌ Necommitne bez souhlasu (pokud není výslovně řečeno)
-- ❌ Nezmění `main` přímo
+- ❌ Nepřepisuje historii sdílené větve bez výslovného souhlasu
 
 ## 4.3 Povinnosti AI
 - Vždy dodat kompletní soubor (ne jen část)
@@ -149,22 +119,17 @@ Zajišťuje konzistentní workflow, jasnou komunikaci a správné nasazení změ
 
 # 8. CHECKLIST PRO KAŽDOU ZMĚNU
 
-- [ ] Vytvořena větev (nebo už existuje)
-- [ ] Změny v kódu provedeny
-- [ ] Dokumentace aktualizována (pokud je potřeba)
-- [ ] Commit vytvořen (s jasným message)
-- [ ] Push na GitHub (do větve)
-- [ ] Vercel preview vytvořen
-- [ ] Uživatel otestoval
-- [ ] Pokud OK → merge do main
-- [ ] Pokud ne → úpravy ve větvi
+- [ ] Zkontrolován rozsah změn a aktualizována potřebná dokumentace
+- [ ] Úspěšně dokončeny testy a kontrola sestavení
+- [ ] Vytvořen popisný commit a odeslán do `main`
+- [ ] Ověřena nová verze na produkci a oznámen výsledek
 
 ---
 
 # 9. ZÁVĚR
 
 Tato pravidla zajišťují:
-- Bezpečný workflow (větev → test → main)
+- Bezpečný workflow (test → commit → main → ověření produkce)
 - Jasnou komunikaci
 - Respektování existujících pravidel projektu
 - Možnost testování před nasazením
