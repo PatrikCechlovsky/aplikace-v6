@@ -12,7 +12,7 @@ const js = ts.transpileModule(fs.readFileSync(component+'.tsx','utf8'), {
 
 for (const scope of ['property','unit']) {
   test('Skupiny služeb – '+scope, async ({page}) => {
-    await page.setViewportSize({width:375,height:720})
+    await page.setViewportSize({width:scope==='unit'?320:375,height:640})
     await page.setContent('<main></main>')
     for (const pkg of ['react','react-dom']) {
       await page.addScriptTag({path:path.join(root,'node_modules',pkg,'umd',pkg+'.production.min.js')})
@@ -39,7 +39,7 @@ for (const scope of ['property','unit']) {
         const services = ['Voda','Teplo'].map((name,i)=>({name,id:name,amount:i+1,[scope+'_id']:'object'}))
         if (serviceId) {
           Object.assign(services[0],{service_id:'catalog',valid_to:'2026-12-31'})
-          services.push({id:'next',name:'Nová voda',service_id:'catalog',valid_from:'2027-01-01',amount:3,[scope+'_id']:'object'},
+          services.push({id:'next',name:'Voda',service_id:'catalog',valid_from:'2027-01-01',amount:3,[scope+'_id']:'object'},
             {id:'extra',name:'Úklid',amount:4,[scope+'_id']:'object'})
         }
         window.root.render(window.React.createElement(window.exports.default,{key:serviceId,serviceId,scope,id:'object',services,readOnly}))
@@ -78,13 +78,17 @@ for (const scope of ['property','unit']) {
     await button('Zpět').click()
     await dialog.getByRole('button',{name:'Přidat do skupiny'}).first().click()
     await expect(dialog.getByRole('checkbox',{name:/Úklid/})).toBeChecked()
-    await expect(dialog.getByRole('checkbox',{name:/^Voda/})).toBeChecked()
+    await expect(dialog.getByRole('checkbox',{name:/^Voda.*31\.12\.2026/})).toBeChecked()
+    await expect(dialog.getByRole('checkbox',{name:/Voda.*01\.01\.2027/})).not.toBeChecked()
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+    await dialog.getByText(/V jiných skupinách/).click()
+    await expect(dialog.locator('details')).toContainText('Teplo')
     await button('Uložit skupinu').click()
     await expect(dialog.getByText(/Úklid · Skupina/)).toBeVisible()
     await button('Kopírovat skupinu').click()
     await expect(page.getByLabel('Název skupiny')).toHaveValue('Voda (kopie)')
     await expect(page.getByLabel('Příjemce')).toHaveValue('SVJ')
-    await expect(dialog.getByRole('checkbox',{name:/Nová voda/})).toBeChecked()
+    await expect(dialog.getByRole('checkbox',{name:/Voda.*01\.01\.2027/})).toBeChecked()
     await button('Uložit skupinu').click()
     await expect(dialog.getByRole('status')).toContainText('uložena')
     expect(await page.evaluate(()=>window.groups.map(g=>g.service_group_members.map(m=>Object.values(m)[0]))))

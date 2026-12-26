@@ -737,7 +737,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
       {viewMode === 'list' && (
         <>
           <section className="detail-form__section detail-form__section--scroll detail-form__section--fit">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ flexWrap: 'wrap', gap: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 className="detail-form__section-title">Seznam služeb</h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <ServiceGroups key={unitId} scope="unit" id={unitId} services={services} readOnly={readOnly} />
@@ -858,11 +858,11 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
         <section className="detail-form__section detail-form__section--scroll">
           <div className="detail-subdetail">
             {/* Toolbar fixní nahoře */}
-            <div className="detail-subdetail__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div className="detail-subdetail__header" style={{ flexWrap: 'wrap', gap: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 className="detail-form__section-title" style={{ marginBottom: 0 }}>
                 {detailMode === 'create' ? 'Nová služba' : 'Detail služby'}
               </h3>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               {detailMode !== 'create' && selectedRow && !selectedRow.is_archived && (
                 <ServiceGroups key={selectedRow.id} scope="unit" id={unitId} services={services}
                   serviceId={selectedRow.id} readOnly={readOnly} />
@@ -1237,7 +1237,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
               )}
 
               <div className="detail-form__field detail-form__field--span-2">
-                <label className="detail-form__label">Planost služby: od — do</label>
+                <label className="detail-form__label">Platnost služby: od — do</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: 12, marginBottom: 4, color: 'var(--color-text-subtle)' }}>Platí od</label>

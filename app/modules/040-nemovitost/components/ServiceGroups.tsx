@@ -27,6 +27,13 @@ const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(x =>
 const members = (g: Group) => g.service_group_members.map(m => m.property_service_id ?? m.unit_service_id ?? '')
 const label = (s: Service) => s.service_name || s.name || s.catalog_service_name || 'Bez názvu'
 const price = (s: Service) => s.amount ?? s.catalog_base_price
+function validity(s: Service) {
+  const format = (date: string) => date.slice(0, 10).split('-').reverse().join('.')
+  const from = s.valid_from ? 'Od ' + format(s.valid_from) : 'Bez data od'
+  const to = s.valid_to ? 'do ' + format(s.valid_to) : 'bez data do'
+  return from + ' · ' + to
+}
+
 function sum(rows: Service[]) {
   return rows.reduce((n, s) => n + Math.round(Number(price(s)) * 100), 0) / 100
 }
@@ -176,6 +183,15 @@ export default function ServiceGroups({ scope, id, services, readOnly, serviceId
     setMessage('Koncept najdete v modulu Platby → Přehled plateb pronajímatele. Žádné peníze nebyly odeslány.')
   }
   const available = active.filter(s => !groups.some(g => g.id !== edit?.id && members(g).includes(s.id)))
+  const elsewhere = active.filter(s => !available.includes(s))
+  function serviceInfo(s: Service) {
+    const duplicate = active.some(other => other.id !== s.id && label(other).trim().toLowerCase() === label(s).trim().toLowerCase())
+    return <span className="service-groups__info">
+      <strong>{label(s)}</strong>
+      <span>{validity(s)}</span>
+      <small>{s.periodicity_name || 'Bez periodicity'}{duplicate && ' · ID ' + s.id.slice(0, 8)}</small>
+    </span>
+  }
   const picked = available.filter(s => ids.includes(s.id))
   return <>
     <button type="button" className="common-actions__btn" onClick={() => {
@@ -202,11 +218,19 @@ export default function ServiceGroups({ scope, id, services, readOnly, serviceId
           <small>V kratším měsíci použijeme poslední den. Každá služba může být v jedné výdajové skupině.</small>
           {members(edit).some(x => !active.some(s => s.id === x)) && <p role="alert">Uložením odeberete nedostupné nebo archivované služby.</p>}
           {!available.length && <p>Nejdříve přidejte službu nebo ji uvolněte z jiné skupiny.</p>}
-          {available.map(s => <label className="service-groups__line" key={s.id}>
+          {edit.id && <small>Pro přesun služby zrušte její výběr, uložte skupinu a zařaďte službu jinam. Pokud je ve skupině jediná, použijte v přehledu „Rozpustit“.</small>}
+          {available.map(s => <label className="service-groups__line service-groups__choice" key={s.id}>
             <input type="checkbox" checked={ids.includes(s.id)} onChange={() => setIds(toggle(ids, s.id))} />
-            <span>{label(s)} · {s.periodicity_name || 'bez periodicity'}</span>
+            {serviceInfo(s)}
             <strong>{price(s) == null ? 'Chybí částka' : money.format(Number(price(s)))}</strong>
           </label>)}
+          {!!elsewhere.length && <details>
+            <summary>V jiných skupinách ({elsewhere.length})</summary>
+            {elsewhere.map(s => <div className="service-groups__item" key={s.id}>
+              {serviceInfo(s)}
+              <strong>{groups.find(g => members(g).includes(s.id))?.name}</strong>
+            </div>)}
+          </details>}
           <div className="service-groups__bar">
             <strong>{picked.length} položek · {picked.some(s => price(s) == null) ? 'neúplná cena' : money.format(sum(picked))}</strong>
             <button type="button" onClick={reset}>Zpět</button>
@@ -214,6 +238,7 @@ export default function ServiceGroups({ scope, id, services, readOnly, serviceId
           </div>
         </> : <>
           {focus && <strong>{label(focus)} · {assigned ? 'Skupina „' + assigned.name + '“' : 'Bez skupiny'}</strong>}
+          {focus && <small>{validity(focus)} · ID {focus.id.slice(0, 8)}</small>}
           {adding && <small>Vyberte skupinu pro uloženou službu nebo založte novou. Změnu potvrďte uložením skupiny.</small>}
           <small>Výdaje pronajímatele. Úpravy skupin nemění evidenční listy ani uložené koncepty.</small>
           {!groups.length && <p>Pro tento objekt zatím nejsou dostupné žádné skupiny.</p>}
@@ -227,7 +252,11 @@ export default function ServiceGroups({ scope, id, services, readOnly, serviceId
                 <strong>{missing || !rows.length || rows.some(s => price(s) == null) ? 'Neúplné' : money.format(sum(rows))}</strong>
               </label>
               <small>{g.payee} · splatnost {g.due_day}. den</small>
-              <p>{rows.map(label).join(' · ')}{missing > 0 && ' · Nedostupné služby (' + missing + ')'}</p>
+              {rows.map(s => <div className="service-groups__item" key={s.id}>
+                {serviceInfo(s)}
+                <strong>{price(s) == null ? 'Chybí částka' : money.format(Number(price(s)))}</strong>
+              </div>)}
+              {missing > 0 && <p>Nedostupné služby ({missing})</p>}
               {!readOnly && <div className="service-groups__bar">
                 {adding ? <button type="button" className="service-groups__primary" onClick={() => start(g, [focus.id])}>Přidat do skupiny</button>
                   : <button type="button" onClick={() => start(g)}>Upravit</button>}
