@@ -799,9 +799,9 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
                 onShowArchivedChange={setShowInactive}
                 showArchivedLabel="Zobrazit neaktivní"
                 selectedId={selectedId}
-                onRowClick={(row) => row.raw?.group ? groupView.open(row.raw.group) : setSelectedId(String(row.id))}
+                onRowClick={(row) => row.raw?.group ? groupView.open(row.raw.group,row.raw.memberId) : setSelectedId(String(row.id))}
                 onRowDoubleClick={(row) => {
-                  if (row.raw?.group) return groupView.open(row.raw.group)
+                  if (row.raw?.group) return groupView.open(row.raw.group,row.raw.memberId)
                   selectService(String(row.id))
                   setDetailMode('read')
                   setActiveTab('form')

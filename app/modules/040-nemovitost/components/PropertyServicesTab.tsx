@@ -826,9 +826,9 @@ export default function PropertyServicesTab({ propertyId, readOnly = false, onCo
                 onShowArchivedChange={setShowInactive}
                 showArchivedLabel="Zobrazit neaktivní"
                 selectedId={selectedId}
-                onRowClick={(row: ListViewRow) => row.raw?.group ? groupView.open(row.raw.group) : setSelectedId(String(row.id))}
+                onRowClick={(row: ListViewRow) => row.raw?.group ? groupView.open(row.raw.group,row.raw.memberId) : setSelectedId(String(row.id))}
                 onRowDoubleClick={(row: ListViewRow) => {
-                  if (row.raw?.group) return groupView.open(row.raw.group)
+                  if (row.raw?.group) return groupView.open(row.raw.group,row.raw.memberId)
                   selectService(String(row.id))
                   setDetailMode('read')
                   setActiveTab('form')

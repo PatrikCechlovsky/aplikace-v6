@@ -5,10 +5,10 @@ import { supabase } from '@/app/lib/supabaseClient'
 import type { PropertyServiceRow } from '@/app/lib/services/propertyServices'
 import type { UnitServiceRow } from '@/app/lib/services/unitServices'
 import type { ServiceCatalogRow } from '@/app/lib/services/serviceCatalog'
-import type { ListViewColumn, ListViewRow, ListViewSortState } from '@/app/UI/ListView'
+import ListView, { type ListViewColumn, type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
 import AttachmentsManagerFrame, { type AttachmentsManagerApi, type AttachmentsManagerUiState } from '@/app/UI/attachments/AttachmentsManagerFrame'
 import { getIcon, type IconKey } from '@/app/UI/icons'
-import { buildServiceCatalogListRow } from '@/app/modules/070-sluzby/serviceCatalogListConfig'
+import { buildServiceCatalogListRow, SERVICE_CATALOG_BASE_COLUMNS, getServiceCatalogSortValue } from '@/app/modules/070-sluzby/serviceCatalogListConfig'
 import './ServiceGroups.css'
 
 function Action({icon, children, ...props}: React.ButtonHTMLAttributes<HTMLButtonElement> & {icon: IconKey; children: string}) {
@@ -55,7 +55,7 @@ type Item = {
   is_rebillable: boolean; split_to_units: boolean; split_basis: string
 }
 type Mode = 'read' | 'update' | 'create' | 'copy' | 'assign'
-type Page = {mode:Mode; group?:Group; focus?:Service}
+type Page = {mode:Mode; group?:Group; focus?:Service; memberId?:string}
 const money = new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'})
 const label = (s: Service) => s.service_name || s.name || s.catalog_service_name || 'Bez názvu'
 const price = (s: Service) => s.amount ?? s.catalog_base_price
@@ -87,7 +87,8 @@ export function groupColumns(columns:ListViewColumn[]) {
   const name = columns.find(c=>c.key==='name')
   return [{...name,key:'name',label:'Služba / skupina',width:name?.width ?? 260},
     {key:'from',label:'Platí od',width:110},{key:'to',label:'Platí do',width:110},
-    ...columns.filter(c=>c.key!=='name')]
+    ...columns.filter(c=>c.key!=='name'),
+    {key:'payee',label:'Dodavatel',width:180},{key:'frequency',label:'Periodicita',width:135}]
 }
 
 export function useServiceGroups(props: Props) {
@@ -137,7 +138,7 @@ export function useServiceGroups(props: Props) {
     if (!showInactive && (g.archived || (!g.needs_review && !current(g)))) return false
     return [g.name,g.payee,range(g),...rows.map(label)].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))
   })
-  function open(g:Group) {setNotice('');setPage({mode:'read',group:g})}
+  function open(g:Group,memberId?:string) {setNotice('');setPage({mode:'read',group:g,memberId})}
   function combine(standalone:ListViewRow[]) {
     const parents: ListViewRow[] = visible.map(g=>{
       const rows=lines(g)
@@ -146,24 +147,21 @@ export function useServiceGroups(props: Props) {
       const text=valid ? money.format(sum) : 'Neúplné'
       const shown=expanded.includes(g.id)
       const frequency=props.periodicities.find(p=>p.id===g.periodicity_id)?.name
-      const subtitle=[g.payee,frequency].filter(Boolean).join(' · ')
       return {id:key(g),className:'sg-parent',raw:{group:g,basePrice:sum,name:g.name},data:{
         name:<div className="sg-title">
           <button type="button" aria-expanded={shown} aria-label={(shown?'Sbalit ':'Rozbalit ')+g.name}
             onDoubleClick={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();setExpanded(prev=>prev.includes(g.id)?prev.filter(x=>x!==g.id):[...prev,g.id])}}>{shown?'▾':'▸'}</button>
           <button type="button" onClick={()=>open(g)}>{g.name} ({members(g).length})
-            <small className="sg-meta">{subtitle}</small>
-            {g.needs_review && <small> · Zkontrolovat platnost</small>}
-            <small className="sg-mobile">{range(g)} · {text}</small>
+            {g.needs_review && <span title="Zkontrolovat platnost"> ⚠</span>}
           </button></div>,
-        from:fmt(g.valid_from),to:fmt(g.valid_to),category:'—',basePrice:text,
+        from:fmt(g.valid_from),to:fmt(g.valid_to),category:'—',basePrice:text,payee:g.payee,frequency:frequency || '—',
         active:g.archived?'Archiv':current(g)?'Ano':'Ne',
         billingType:'—'}}
     })
     const singles=standalone.filter(r=>!grouped.has(String(r.id))).map(r=>{
       const s=byId.get(String(r.id))!
       return {...r,data:{...r.data,from:fmt(s.valid_from),to:fmt(s.valid_to),
-        name:<>{r.data.name}<small className="sg-mobile">{range(s)} · {amount(s)}</small></>}}
+        frequency:s.periodicity_name || '—'}}
     })
     const all:ListViewRow[]=[...parents,...singles]
     if (sort?.key==='name' || sort?.key==='basePrice') all.sort((a,b)=>{
@@ -180,12 +178,10 @@ export function useServiceGroups(props: Props) {
           basePrice:price(s)==null ? null : Number(price(s)),unitName:s.unit_name || '—',
           vatRateName:s.vat_rate_name || '—',active:!s.is_archived && current(s)
         })
-        return {id:'child-'+s.id,className:'sg-child',raw:{group:g},data:{
-          ...item.data,from:fmt(s.valid_from),to:fmt(s.valid_to),
-          name:<button type="button" onClick={()=>open(g)}>
+        return {id:'child-'+s.id,className:'sg-child',raw:{group:g,memberId:s.id},data:{
+          ...item.data,from:fmt(s.valid_from),to:fmt(s.valid_to),frequency:s.periodicity_name || '—',
+          name:<button type="button" title={label(s)} onClick={e=>{e.stopPropagation();open(g,s.id)}}>
             <span aria-hidden="true">↳ </span>{label(s)}
-            <small className="sg-mobile">{range(s)} · {amount(s)}</small>
-            <span className="sg-mobile sg-badges">{item.data.category} {item.data.billingType}</span>
           </button>
         }}
       })]
@@ -223,7 +219,10 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
   const [g,set]=useState<Group>(()=>copying && source ? {...source,valid_from:nextDay(source.valid_to),valid_to:null}
     :source ?? blank(focus))
   const [items,setItems]=useState<Item[]>(()=>[...included,...(focus?[focus]:[])].map(asItem))
-  const [tab,setTab]=useState(focus && source ? 'Položky' : 'Základní údaje')
+  const [tab,setTab]=useState(page.memberId || (focus && source) ? 'Položky' : 'Základní údaje')
+  const [detail,setDetail]=useState<number | null>(()=>page.memberId ? included.findIndex(s=>s.id===page.memberId) : null)
+  const [filter,setFilter]=useState('')
+  const [itemSort,setItemSort]=useState<ListViewSortState>(null)
   const [month,setMonth]=useState((current(g) ? today() : g.valid_from && g.valid_from>today() ? g.valid_from : g.valid_to || today()).slice(0,7))
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -246,7 +245,9 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
   const total=items.reduce((n,i)=>n+Math.round(Number(i.amount)*100),0)/100
   const invalid=items.some(i=>!/^\d+([.,]\d{1,2})?$/.test(i.amount) || !i.name.trim())
   const tabs=['Základní údaje','Položky','Platební údaje',...(!editing?['Přílohy']:[])]
-  const title=copying?'Pokračování skupiny':mode==='create'?'Nová skupina':mode==='assign'?'Přidat do skupiny':g.name
+  const selected=tab==='Položky' && detail!=null ? items[detail] : undefined
+  const groupName=g.name.trim() || 'Nová skupina'
+  const title=selected ? selected.name : copying?'Pokračování skupiny':mode==='create'?'Nová skupina':mode==='assign'?'Přidat do skupiny':g.name
   function patch(index:number,fields:Partial<Item>) {
     setItems(rows=>rows.map((row,i)=>i===index?{...row,...fields}:row))
   }
@@ -255,6 +256,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
     setItems([...items,{id:null,name:name.trim(),service_id:entry?.id ?? null,amount:String(entry?.base_price ?? ''),
       is_rebillable:true,split_to_units:false,split_basis:''}])
     setManual('')
+    setFilter('')
   }
   function update(fields:Partial<Group>) {
     set({...g,...fields})
@@ -270,7 +272,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
       if (g.valid_from && g.valid_to && g.valid_to<g.valid_from) {
         setTab('Základní údaje');setError('Konec platnosti předchází začátku.');return
       }
-      if (!items.length || (modern && invalid)) {setTab('Položky');setError('Vyberte položky a vyplňte částky v Kč.');return}
+      if (!items.length || (modern && invalid)) {setDetail(null);setTab('Položky');setError('Vyberte položky a vyplňte částky v Kč.');return}
       if (modern && mismatch && !sync) {setTab('Základní údaje');setError('Potvrďte sjednocení platnosti a periodicity.');return}
       if (!/^\d{0,10}$/.test(g.vs||'') || !/^\d{0,10}$/.test(g.ss||'') || !/^\d{0,4}$/.test(g.ks||'')) {
         setTab('Platební údaje');setError('Platební symboly mohou obsahovat jen číslice.');return
@@ -322,27 +324,52 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
     <Field label={name}><select className="detail-form__input" value={g[key]||''} onChange={e=>update({[key]:e.target.value||null})}>
       <option value="">Bez určení</option>{periodicities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     </select></Field>
-  const close=()=>{if(editing && source && !focus) change({group:source,mode:'read'});else void finish()}
+  const itemRows = items.map((item,index)=>{
+    const originalRow=services.find(s=>s.id===item.id)
+    const meta=originalRow ?? catalog.find(c=>c.id===item.service_id)
+    const dates=(!modern || (g.needs_review && !editing)) && originalRow ? originalRow : g
+    const row=buildServiceCatalogListRow({
+      id:item.id ?? 'new-'+index,name:item.name,categoryName:meta?.category_name || '—',
+      categoryColor:meta?.category_color ?? null,billingTypeName:meta?.billing_type_name || '—',
+      billingTypeColor:meta?.billing_type_color ?? null,unitName:meta?.unit_name || '—',
+      vatRateName:meta?.vat_rate_name || '—',active:!g.archived && current(dates),
+      basePrice:item.amount && Number.isFinite(Number(item.amount)) ? Number(item.amount) : null
+    })
+    return {...row,raw:{...row.raw!,index},data:{...row.data,
+      name:<button type="button" className="sg-item-name" title={item.name} onClick={()=>setDetail(index)}>{item.name}</button>,
+      from:fmt(dates.valid_from),to:fmt(dates.valid_to),
+      frequency:periodicities.find(p=>p.id===g.periodicity_id)?.name ?? originalRow?.periodicity_name ?? '—',
+      payee:g.payee || '—',
+      basePrice:editing && modern ? <input className="detail-form__input" inputMode="decimal" aria-label={'Částka v Kč · '+item.name}
+        value={item.amount} disabled={busy} onClick={e=>e.stopPropagation()} onChange={e=>patch(index,{amount:e.target.value.replace(',','.')})}/> : row.data.basePrice
+    }}
+  }).filter(row=>[row.raw.name,row.raw.categoryName,row.raw.billingTypeName].some(v=>v.toLowerCase().includes(filter.trim().toLowerCase())))
+  if(itemSort) itemRows.sort((a,b)=>{
+    const x=getServiceCatalogSortValue(a.raw,itemSort.key)
+    const y=getServiceCatalogSortValue(b.raw,itemSort.key)
+    return (x<y?-1:x>y?1:0)*(itemSort.dir==='desc'?-1:1)
+  })
+  const close=()=>{if(selected){setDetail(null);return}if(editing && source && !focus) change({group:source,mode:'read'});else void finish()}
   return <div className="detail-form detail-form--fill">
     <section className="detail-form__section detail-form__section--scroll sg-form">
       <div className="detail-subdetail">
       <div className="detail-subdetail__header sg-actions">
         <h3 className="detail-form__section-title">{title}</h3>
-        <Action icon="close" disabled={busy || attachment?.isDirty} onClick={close}>{editing?'Zrušit':'Zpět'}</Action>
+        <Action icon="close" disabled={busy || attachment?.isDirty} onClick={close}>{editing && !selected?'Zrušit':'Zpět'}</Action>
         {editing && <Action icon="save" disabled={busy || unavailable} onClick={()=>void submit(mode)}>Uložit skupinu</Action>}
         {mode==='read' && !readOnly && !attachment?.isDirty && !busy && <>
-          {!g.archived && !locked && <Action icon="edit" onClick={()=>change({mode:'update',group:g})}>Upravit</Action>}
-          {modern && !g.archived && !locked && <Action icon="duplicate" onClick={()=>{
+          {!g.archived && !locked && <Action icon="edit" onClick={()=>change({mode:'update',group:g,memberId:selected?.id ?? undefined})}>Upravit</Action>}
+          {!selected && modern && !g.archived && !locked && <Action icon="duplicate" onClick={()=>{
             if (!g.valid_to || g.needs_review) {setError('Nejprve upravte skupinu, sjednoťte platnost a vyplňte „Platí do“.');return}
             change({mode:'copy',group:g})
           }}>Kopírovat</Action>}
-          {modern && <Action icon={g.archived?'undo':'archive'} onClick={()=>setConfirm(g.archived?'restore':'archive')}>{g.archived?'Obnovit':'Archivovat'}</Action>}
-          {!locked && !g.previous_id && !g.archived && <Action icon="minus" onClick={()=>setConfirm('dissolve')}>Rozpustit</Action>}
+          {!selected && modern && <Action icon={g.archived?'undo':'archive'} onClick={()=>setConfirm(g.archived?'restore':'archive')}>{g.archived?'Obnovit':'Archivovat'}</Action>}
+          {!selected && !locked && !g.previous_id && !g.archived && <Action icon="minus" onClick={()=>setConfirm('dissolve')}>Rozpustit</Action>}
         </>}
       </div>
       {mode!=='assign' && <div className="detail-subdetail__tabs sg-actions">{tabs.map(t=>
         <button type="button" className={'common-actions__btn'+(tab===t?' common-actions__btn--active':'')}
-          key={t} aria-pressed={tab===t} disabled={busy || attachment?.isDirty} onClick={()=>setTab(t)}>
+          key={t} aria-pressed={tab===t} disabled={busy || attachment?.isDirty} onClick={()=>{setDetail(null);setTab(t)}}>
           {t==='Přílohy' && <span aria-hidden="true">{getIcon('paperclip')} </span>}
           {t}{t==='Položky'?' ('+items.length+')':''}
         </button>)}</div>}
@@ -382,12 +409,31 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
           {editing && modern && mismatch && <label className="detail-form__label sg-check"><input type="checkbox" checked={sync} onChange={e=>setSync(e.target.checked)}/>Sjednotit platnost a periodicitu všech vybraných položek podle skupiny</label>}
         </>}
         {tab==='Položky' && <>
-          <strong>{items.length} položek · {invalid?'Neúplné':money.format(total)}</strong>
-          {items.map((item,index)=>{
+          {!selected && <div className="sg-membership">Položky skupiny <strong>{groupName}</strong> · {items.length} · {invalid?'Neúplné':money.format(total)}</div>}
+          {!selected && <div className="sg-items">
+            <ListView columns={groupColumns(SERVICE_CATALOG_BASE_COLUMNS)} rows={itemRows}
+              filterValue={filter} onFilterChange={setFilter} filterPlaceholder="Hledat položku skupiny"
+              sort={itemSort} onSortChange={setItemSort} tableWrapperMaxHeight="45vh"
+              onRowClick={row=>setDetail(row.raw!.index)} emptyText="Žádné položky."/>
+          </div>}
+          {selected && <Action icon="undo" onClick={()=>setDetail(null)}>Zpět na položky</Action>}
+          {selected && items.map((item,index)=>{
+            if (index!==detail) return null
             const old=services.find(s=>s.id===item.id)
+            const meta=old ?? catalog.find(c=>c.id===item.service_id)
+            const dates=old && (!modern || (g.needs_review && !editing)) ? old : g
             return <fieldset key={item.id??index} className="detail-form__grid detail-form__grid--narrow sg-grid sg-line" disabled={!editing || busy}>
-              <div><strong>{item.name}</strong><small>{modern?range(g):old && range(old)}</small>
-                {old && <small>{copying?'Předloha': 'Původní období'} · {range(old)} · {old.id.slice(0,8)}</small>}</div>
+              <Field label="Název služby"><input className="detail-form__input" value={item.name} readOnly/></Field>
+              <Field label="Skupina"><input className="detail-form__input" value={groupName} readOnly/></Field>
+              <Field label="Kategorie"><input className="detail-form__input" readOnly value={meta?.category_name || '—'}/></Field>
+              <Field label="Typ účtování"><input className="detail-form__input" readOnly value={meta?.billing_type_name || '—'}/></Field>
+              <Field label="Jednotka"><input className="detail-form__input" readOnly value={meta?.unit_name || '—'}/></Field>
+              <Field label="DPH"><input className="detail-form__input" readOnly value={meta?.vat_rate_name || '—'}/></Field>
+              <Field label="Periodicita plateb"><input className="detail-form__input" readOnly value={periodicities.find(p=>p.id===g.periodicity_id)?.name || '—'}/></Field>
+              <Field label="Periodicita vyúčtování"><input className="detail-form__input" readOnly value={periodicities.find(p=>p.id===g.billing_periodicity_id)?.name || '—'}/></Field>
+              <Field label="Platí od"><input className="detail-form__input" type="date" value={dates.valid_from||''} readOnly/></Field>
+              <Field label="Platí do"><input className="detail-form__input" type="date" value={dates.valid_to||''} readOnly/></Field>
+              {old && range(old)!==range(dates) && <Field label="Původní období"><output className="detail-form__input">{range(old)}</output></Field>}
               <Field label="Částka v Kč"><input className="detail-form__input" disabled={!modern} inputMode="decimal" value={item.amount} onChange={e=>patch(index,{amount:e.target.value.replace(',','.')})}/></Field>
               <label className="detail-form__label sg-check"><input type="checkbox" disabled={!modern} checked={item.is_rebillable} onChange={e=>patch(index,{is_rebillable:e.target.checked})}/>Přefakturovat nájemci</label>
               {scope==='property' && <Field label="Rozúčtovat na jednotky"><select className="detail-form__input" disabled={!modern} value={item.split_to_units?item.split_basis||'manual':''} onChange={e=>patch(index,{split_to_units:!!e.target.value,split_basis:e.target.value})}>
@@ -395,13 +441,13 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
                 <option value="area_m2">Podle plochy</option><option value="manual">Ručně</option>
                 {item.split_basis && !['units','persons','area_m2','manual'].includes(item.split_basis) && <option value={item.split_basis}>{item.split_basis}</option>}
               </select></Field>}
-              {editing && <Action icon="minus" onClick={()=>{setItems(items.filter((_,i)=>i!==index));setSync(false)}}>Odebrat ze skupiny</Action>}
+              {editing && <Action icon="minus" onClick={()=>{setItems(items.filter((_,i)=>i!==index));setDetail(null);setSync(false)}}>Odebrat ze skupiny</Action>}
             </fieldset>
           })}
-          {editing && <fieldset className="detail-form__grid detail-form__grid--narrow sg-grid" disabled={busy}>
+          {!selected && editing && <fieldset className="detail-form__grid detail-form__grid--narrow sg-grid" disabled={busy}>
             {!copying && <Field label="Existující služba"><select className="detail-form__input" value="" onChange={e=>{
               const row=available.find(s=>s.id===e.target.value)
-              if(row){setItems([...items,asItem(row)]);setSync(false)}
+              if(row){setItems([...items,asItem(row)]);setSync(false);setFilter('')}
             }}><option value="">Vybrat službu…</option>
               {available.map(s=><option key={s.id} value={s.id}>{label(s)} · {range(s)} · {amount(s)} · {s.id.slice(0,8)}</option>)}
             </select></Field>}
@@ -414,7 +460,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
               <Action icon="add" disabled={!manual.trim()} onClick={()=>add(manual)}>Přidat vlastní službu</Action>
             </>}
           </fieldset>}
-          {editing && !copying && <details><summary>V jiných skupinách</summary>
+          {!selected && editing && !copying && <details><summary>V jiných skupinách</summary>
             {services.filter(s=>taken.has(s.id)).map(s=><p key={s.id}>{label(s)} · {range(s)} · {groups.find(x=>members(x).includes(s.id))?.name}</p>)}
           </details>}
         </>}
