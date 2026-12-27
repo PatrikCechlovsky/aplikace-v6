@@ -43,6 +43,7 @@ const names: Record<string, string> = {
   generate: 'Vytvořit plán',
   replace: 'Nahrazení z nového EL',
   activate: 'Aktivovat EL',
+  history: 'Historie plánu',
   detail: 'Detail předpisu',
 }
 function Icon({
@@ -178,7 +179,9 @@ export default function SheetPlan({
       info(
         changed
           ? 'EL aktivován. Zkontrolujte plán před schválením.'
-          : names[action] + ' · počet změn ' + count,
+          : action === 'approve'
+            ? 'Schváleno předpisů: ' + count
+            : names[action] + ' · počet změn ' + count,
       )
       if (changed) onActivated()
       load((v) => v + 1)
@@ -188,12 +191,36 @@ export default function SheetPlan({
       lock(false)
     }
   }
-  let gap = low
+  let gap = anchor
   for (const r of p.rows) {
+    if (r.period.slice(0, 7) < gap) continue
     if (r.period.slice(0, 7) !== gap || !r.confirmed || !r.valid) break
     gap = shift(gap, 1)
   }
   const days = Math.ceil((Date.parse(gap + '-01T00:00:00') - Date.now()) / 86400000)
+  const history = (id?: string) => {
+    const events = p.events.filter((ev) => !id || (ev.after || ev.before)?.id === id)
+    return (
+      <section aria-label="Historie změn">
+        {id && <h3>Historie předpisu</h3>}
+        {!events.length && <p>Bez zaznamenaných změn.</p>}
+        {events.map((ev, i) => {
+          const item = ev.after || ev.before
+          if (!item) return null
+          const diff = ev.before && ev.after && total([ev.before]) !== total([ev.after])
+          return (
+            <p key={i}>
+              <b>{ev.op === 'approve' ? 'Schváleno' : names[ev.op]}</b> ·{' '}
+              {new Date(ev.date).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })} ·{' '}
+              {!id && month(item.period) + ' · '}
+              {diff && ev.before && total([ev.before]) + ' → '}
+              {total([item])}
+            </p>
+          )
+        })}
+      </section>
+    )
+  }
   const back = <Icon title="Zpět" icon="chevron-left" click={() => enter('')} disabled={busy} />
   const tools = (
     <div className="common-actions">
@@ -230,6 +257,7 @@ export default function SheetPlan({
       {!readOnly && draft && (
         <Icon icon="check" title="Zkontrolovat aktivaci" click={() => enter('activate')} />
       )}
+      {!!p.events.length && <Icon icon="history" title="Historie plánu" click={() => enter('history')} />}
       <Icon icon="refresh" title="Obnovit" click={() => load((v) => v + 1)} />
     </div>
   )
@@ -251,7 +279,9 @@ export default function SheetPlan({
       {readOnly && <p>Plán je otevřený jen pro čtení. Pokud máte oprávnění, zvolte tužku v záhlaví EL.</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {action ? (
+      {action === 'history' ? (
+        history()
+      ) : action ? (
         <form
           className="detail-form"
           onSubmit={(e) => {
@@ -422,7 +452,9 @@ export default function SheetPlan({
                   </label>
                 </div>
               )}
-              {review.length > 0 && <b>Celkem {total(review)}</b>}
+              {action === 'detail' && row
+                ? history(row.id)
+                : review.length > 0 && <b>Celkem {total(review)}</b>}
             </>
           )}
           {action !== 'detail' && (
@@ -445,13 +477,55 @@ export default function SheetPlan({
           {draft && (
             <p>Koncept EL. Níže jsou předpisy, které by změna ovlivnila. Před aktivací uložte úpravy EL.</p>
           )}
+          <div className="plan-summary">
+            <select
+              aria-label="Stav plánu"
+              value={status}
+              onChange={(e) => {
+                filter(e.target.value)
+                show('')
+                pick([])
+              }}
+            >
+              <option value="">Všechny</option>
+              <option value="draft">Návrhy</option>
+              <option value="approved">Schválené</option>
+            </select>
+            <span>
+              Vybráno {selected.length} · {total(selected)}
+            </span>
+            <b>
+              Celý plán {p.rows.length} · {total(p.rows)}
+            </b>
+          </div>
           <ListView
             columns={[
-              ...(!draft && !readOnly ? [{ key: 'select', width: 54, label: 'Výběr' }] : []),
-              ...['Období', 'Splatnost', 'Nájemné', 'Služby', 'Celkem', 'Uhrazeno', 'Stav'].map((key) => ({
+              ...(!draft && !readOnly && candidates.length
+                ? [
+                    {
+                      key: 'select',
+                      width: 46,
+                      label: 'Výběr',
+                      headerContent: (
+                        <input
+                          type="checkbox"
+                          title="Vybrat všechny viditelné návrhy"
+                          aria-label="Všechny viditelné návrhy"
+                          ref={(node) => {
+                            if (node)
+                              node.indeterminate = selected.length > 0 && selected.length < candidates.length
+                          }}
+                          checked={selected.length === candidates.length}
+                          onChange={(e) => pick(e.target.checked ? candidates.map((r) => r.id) : [])}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+              ...['Období', 'Splatnost', 'Celkem', 'Uhrazeno', 'Stav'].map((key) => ({
                 key,
                 label: key,
-                width: key === 'Stav' ? 185 : 125,
+                width: key === 'Stav' ? 180 : key === 'Období' ? 100 : 140,
               })),
             ]}
             rows={available.map((r) => ({
@@ -468,10 +542,20 @@ export default function SheetPlan({
                       }
                     />
                   ) : null,
-                Období: month(r.period),
+                Období: (
+                  <button
+                    type="button"
+                    className="plan-period"
+                    title="Detail a historie předpisu"
+                    onClick={() => {
+                      show(r.id)
+                      enter('detail')
+                    }}
+                  >
+                    {month(r.period)}
+                  </button>
+                ),
                 Splatnost: fmt(r.due),
-                Nájemné: money(r.rent),
-                Služby: money(r.services),
                 Celkem: money(r.rent + r.services),
                 Uhrazeno: money(r.paid),
                 Stav: (
@@ -504,50 +588,6 @@ export default function SheetPlan({
             tableWrapperMaxHeight="43vh"
             emptyText="Žádné předpisy ve výběru."
           />
-          <footer>
-            {!readOnly && !draft && (
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={!candidates.length}
-                  checked={!!candidates.length && selected.length === candidates.length}
-                  onChange={(e) => pick(e.target.checked ? candidates.map((r) => r.id) : [])}
-                />{' '}
-                Všechny viditelné návrhy
-              </label>
-            )}
-            <select
-              aria-label="Stav plánu"
-              value={status}
-              onChange={(e) => {
-                filter(e.target.value)
-                show('')
-                pick([])
-              }}
-            >
-              <option value="">Všechny</option>
-              <option value="draft">Návrhy</option>
-              <option value="approved">Schválené</option>
-            </select>
-            <span>
-              Vybráno {selected.length} · {total(selected)}
-            </span>
-            <b>
-              Celý plán {p.rows.length} · {total(p.rows)}
-            </b>
-          </footer>
-          {!!p.events.length && (
-            <details>
-              <summary>Historie plánu</summary>
-              {p.events.map((ev, i) => (
-                <p key={i}>
-                  {new Date(ev.date).toLocaleString('cs-CZ')} · {names[ev.op]} ·{' '}
-                  {month((ev.after || ev.before)!.period)} · {ev.before && total([ev.before])}{' '}
-                  {ev.after && '→ ' + total([ev.after])}
-                </p>
-              ))}
-            </details>
-          )}
         </>
       )}
     </section>

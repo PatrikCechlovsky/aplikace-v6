@@ -225,7 +225,7 @@ function SavedContractEvidenceSheets({
       const created = await createEvidenceSheetDraft({
         contractId,
         rentAmount,
-        copyFromLatest: true,
+        validTo: contractValidTo ?? null,
         contractValidTo: contractValidTo ?? null,
       })
       await load()
@@ -280,8 +280,8 @@ function SavedContractEvidenceSheets({
     try {
       const created = await createEvidenceSheetDraft({
         contractId,
-        rentAmount,
-        copyFromLatest: true,
+        rentAmount: selectedSheet.rent_amount,
+        copyFromId: selectedSheet.id,
         validFrom: selectedSheet.valid_from,
         validTo: selectedSheet.valid_to,
         contractValidTo: contractValidTo ?? null,
@@ -473,6 +473,12 @@ function SavedContractEvidenceSheets({
                     <button type="button" className="common-actions__btn" onClick={openDetailEdit}>
                       <span className="common-actions__icon">{getIcon('edit' as IconKey)}</span>
                       <span className="common-actions__label">Editovat</span>
+                    </button>
+                  )}
+                  {selectedSheet?.status === 'active' && !readOnly && (
+                    <button type="button" className="common-actions__btn" title="Kopírovat EL" aria-label="Kopírovat EL" disabled={hasDraft || isProcessing} onClick={handleCopySheet}>
+                      <span className="common-actions__icon">{getIcon('duplicate')}</span>
+                      <span className="common-actions__label">Kopírovat EL</span>
                     </button>
                   )}
                   {selectedSheet?.status === 'draft' && !readOnly && (

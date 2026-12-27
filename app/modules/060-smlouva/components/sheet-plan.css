@@ -42,5 +42,42 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.sheet-plan .plan-urgent {color: #b91c1c; font-weight: bold}
-.sheet-plan .plan-soon {color: #92400e}
+.sheet-plan .plan-urgent {
+  color: #b91c1c;
+  font-weight: bold;
+}
+.sheet-plan .plan-soon {
+  color: #92400e;
+}
+
+.sheet-plan .plan-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.sheet-plan .plan-summary select {
+  padding: 6px;
+  border: 1px solid #9299bf;
+  border-radius: 6px;
+  background: inherit;
+  color: inherit;
+}
+.sheet-plan .plan-period {
+  color: inherit;
+  font: inherit;
+  background: none;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sheet-plan input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+  cursor: pointer;
+}

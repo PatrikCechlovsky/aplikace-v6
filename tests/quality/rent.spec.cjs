@@ -198,7 +198,10 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
               end: '2026-12-31',
               day: 25,
               rows,
-              events: [],
+              events: [
+                { op: 'approve', date: '2026-03-01T10:00:00Z', before: rows[2], after: rows[2] },
+                { op: 'generate', date: '2026-01-01T10:00:00Z', after: rows[0] },
+              ],
               rent: 900,
               services: 100,
             },
@@ -242,7 +245,14 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
     ),
   )
   await expect(page.locator('tbody tr')).toHaveCount(3)
-  await page.getByLabel('Všechny viditelné návrhy').check()
+  await expect(page.getByText('Historie předpisu')).toHaveCount(0)
+  await page.getByText('03/2026', { exact: true }).click()
+  const history = page.getByLabel('Historie změn')
+  await expect(history).toContainText('Schváleno')
+  await expect(history.locator('p')).toHaveCount(1)
+  await expect(history).not.toContainText('→')
+  await page.getByTitle('Zpět').click()
+  await page.locator('thead').getByLabel('Všechny viditelné návrhy').check()
   await expect(page.locator('tbody :checked')).toHaveCount(2)
   await page.getByLabel('Vybrat 02/2026').uncheck()
   await page.getByTitle('Schválit vybrané').click()
@@ -282,7 +292,8 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
       listEvidenceSheets: async () => window.drafts,
       listEvidenceSheetUsers: async () => [],
       listEvidenceSheetServices: async () => [],
-      createEvidenceSheetDraft: async () => {
+      createEvidenceSheetDraft: async (params) => {
+        window.copied = params.copyFromId || null
         window.created++
         return { id: 'new' }
       },
@@ -341,17 +352,20 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
     window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(Test))
   })
   await expect(page.getByTitle('Upravit')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.actions)).toEqual(['add', 'edit', 'close'])
+  await expect.poll(() => page.evaluate(() => window.actions)).toEqual(['add', 'duplicate', 'edit', 'close'])
   await page.evaluate(() => window.invoke('edit'))
   await expect(page.locator('output')).toHaveText('edit')
+  await page.getByTitle('Kopírovat EL').click()
+  await expect.poll(() => page.evaluate(() => window.copied)).toBe('a')
   await page.getByTitle('Přidat nový EL').click()
+  await expect.poll(() => page.evaluate(() => window.copied)).toBeNull()
   await expect.poll(() => page.evaluate(() => window.opened)).toBe('new')
   await page.evaluate(() => {
     window.drafts = [{ id: 'existing', status: 'draft' }]
     window.invoke('add')
   })
   await expect.poll(() => page.evaluate(() => window.opened)).toBe('existing')
-  expect(await page.evaluate(() => window.created)).toBe(1)
+  expect(await page.evaluate(() => window.created)).toBe(2)
   await page.getByTitle('Zavřít').click()
   await page.evaluate(() => window.invoke('close'))
   expect(await page.evaluate(() => window.closedCount)).toBe(2)

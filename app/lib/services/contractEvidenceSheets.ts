@@ -221,7 +221,7 @@ export async function getEvidenceSheet(sheetId: string): Promise<EvidenceSheetRo
 export async function createEvidenceSheetDraft(params: {
   contractId: string
   rentAmount: number | null
-  copyFromLatest?: boolean
+  copyFromId?: string
   validFrom?: string | null
   validTo?: string | null
   contractValidTo?: string | null
@@ -257,13 +257,17 @@ export async function createEvidenceSheetDraft(params: {
   }
 
   const latest = latestRows?.[0] ?? null
+  const source = params.copyFromId ? await getEvidenceSheet(params.copyFromId) : null
+  if (params.copyFromId && (!source || source.contract_id !== params.contractId || source.is_archived || source.status !== 'active')) {
+    throw new Error('Zkontrolujte platnost zdrojového evidenčního listu a smlouvu.')
+  }
   const nextNumber = latest ? latest.sheet_number + 1 : 1
   const replaceNote = latest
     ? `Nahrazuje list č. ${latest.sheet_number}${latest.valid_from ? ` ze dne ${latest.valid_from}` : ''}`
     : null
 
-  const validFrom = params.copyFromLatest ? params.validFrom ?? latest?.valid_from ?? null : params.validFrom ?? null
-  const validTo = params.copyFromLatest ? params.validTo ?? latest?.valid_to ?? null : params.validTo ?? null
+  const validFrom = params.validFrom ?? source?.valid_from ?? null
+  const validTo = params.validTo ?? source?.valid_to ?? null
 
   // Server-side validation: validTo must not be later than contract end date
   if (params.contractValidTo && validTo && validTo > params.contractValidTo) {
@@ -293,11 +297,13 @@ export async function createEvidenceSheetDraft(params: {
     throw new Error(`Nepodařilo se vytvořit evidenční list: ${insertErr.message}`)
   }
 
-  // Kopírování proběhne asynchronně na pozadí (bez await)
-  if (params.copyFromLatest && latest?.id) {
-    copyEvidenceSheetData(latest.id, inserted.id)
-      .then(() => logger.debug('Background copy completed'))
-      .catch((err) => logger.error('Background copy failed', err))
+  if (source) {
+    try {
+      await copyEvidenceSheetData(source.id, inserted.id)
+    } catch (err) {
+      logger.error('Incomplete EL draft', err)
+      throw new Error('Koncept byl založen, ale kopírování se nedokončilo. Zkontrolujte uživatele a služby před aktivací.')
+    }
   }
 
   return inserted

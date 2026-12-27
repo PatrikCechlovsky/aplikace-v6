@@ -159,10 +159,10 @@ export default function EvidenceSheetModal({
     }
   }, [sheetId, tenantId])
 
-  const handleCopySheet = async () => {
+  const createDraft = async (copy: boolean) => {
     if (!sheet || sheet.is_archived || isProcessing || archived || sheet.status !== 'active') return
 
-    if (contractValidTo && sheet.valid_to && sheet.valid_to > contractValidTo) {
+    if (copy && contractValidTo && sheet.valid_to && sheet.valid_to > contractValidTo) {
       toast.showWarning(`Platný do nesmí být později než konec smlouvy ${contractValidTo}.`)
       return
     }
@@ -178,12 +178,12 @@ export default function EvidenceSheetModal({
       const newSheet = await createEvidenceSheetDraft({
         contractId,
         rentAmount: sheet.rent_amount,
-        copyFromLatest: true,
-        validFrom: sheet.valid_from,
-        validTo: sheet.valid_to,
+        copyFromId: copy ? sheet.id : undefined,
+        validFrom: copy ? sheet.valid_from : null,
+        validTo: copy ? sheet.valid_to : contractValidTo ?? null,
         contractValidTo: contractValidTo ?? null,
       })
-      toast.showSuccess('Evidenční list kopírován. Otevírám novou verzi…')
+      toast.showSuccess(copy ? 'Evidenční list zkopírován.' : 'Nový koncept vytvořen.')
       if (onSheetCreated) {
         onSheetCreated(newSheet.id)
       }
@@ -206,7 +206,7 @@ export default function EvidenceSheetModal({
     const actions: CommonActionId[] = ['close']
     if (sheet && !archived && !sheet.is_archived && sheet.status !== 'archived') {
       if (readOnly || (sheet.status === 'active' && section !== 'paymentPlan')) actions.unshift('edit')
-      if (sheet.status === 'active' && !isProcessing) actions.unshift('add')
+      if (sheet.status === 'active' && !isProcessing) actions.unshift('add', 'duplicate')
     }
     if (!isLocked && (pendingValue || section !== 'paymentPlan')) actions.unshift('save')
     if (sheet?.status === 'draft' && !isLocked) actions.unshift('release')
@@ -227,8 +227,8 @@ export default function EvidenceSheetModal({
             if (sheet.status === 'active') setSection('paymentPlan')
             return
           }
-          if (id === 'add') {
-            await handleCopySheet()
+          if (id === 'add' || id === 'duplicate') {
+            await createDraft(id === 'duplicate')
             return
           }
           if (id === 'save' && !isLocked) {
@@ -333,10 +333,13 @@ export default function EvidenceSheetModal({
             </button>
           )}
           {!archived && !sheet.is_archived && sheet.status === 'active' && (
-            <button type="button" className="common-actions__btn" title="Přidat nový EL" aria-label="Přidat nový EL"
-              disabled={isProcessing} onClick={handleCopySheet}>
+            <><button type="button" className="common-actions__btn" title="Přidat nový EL"  aria-label="Přidat nový EL"
+              disabled={isProcessing} onClick={() => createDraft(false)}>
               {getIcon('add')}<span className="common-actions__label">Přidat nový EL</span>
             </button>
+            <button type="button" className="common-actions__btn" title="Kopírovat EL" aria-label="Kopírovat EL" disabled={isProcessing} onClick={()=>createDraft(true)}>
+              {getIcon('duplicate')}<span className="common-actions__label">Kopírovat EL</span>
+            </button></>
           )}
           <button
             type="button"
@@ -353,7 +356,7 @@ export default function EvidenceSheetModal({
       </div>
 
       {!readOnly && sheet.status === 'active' && section === 'detail' && (
-        <p>Platný EL změníte přes + v novém konceptu. Předpisy upravíte v záložce Platební plán.</p>
+        <p>Pro změnu platného EL použijte Kopírovat EL. Předpisy upravíte v záložce Platební plán.</p>
       )}
       {/* Modal Content */}
       <div style={{ flex: 1, overflow: 'auto' }}>

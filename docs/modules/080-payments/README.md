@@ -148,3 +148,9 @@ Po migraci 124 spusťte v Supabase SQL Editoru celý soubor `supabase/migrations
 6. V záložce plánu se do 60 dnů před prvním nepokrytým měsícem objeví upozornění se zvýrazněním od 30 a 7 dnů. Upozornění se nikam neodesílá. Nastavení QR a rozesílky je u účtů smlouvy.
 
 Všechny platby spojují přístupné předpisy a náklady bez archivu. Filtry umožňují vybrat více stavů, částky od a do, směr a období. Ve Vazbách se zobrazují údaje příslušného záznamu. Finance čtou stejná data po měsících předpisu a měnách. Vynechávají návrhy, neplatné předpisy, zrušené náklady a záznamy bez měsíce. Skutečné datum platby zjistíte v detailu úhrady.
+
+### Ovládání EL a plánu
+
+V záhlaví aktivního EL založí plus koncept bez převzetí služeb a uživatelů. Kopírovat EL přenese do konceptu nájemné, období, uživatele a služby z vybraného listu. Před aktivací kopie změňte začátek platnosti a ověřte částky. Pokud koncept již existuje, v detailu se otevře tento koncept.
+
+V Platebním plánu vyberete všechny viditelné návrhy zaškrtávacím políčkem v záhlaví prvního sloupce. Kliknutím na měsíc otevřete rozpis a historii konkrétního předpisu. Ikona historie zobrazí všechny změny včetně zrušených návrhů. Upozornění na chybějící schválení kontroluje aktuální a následující měsíce.

@@ -23,6 +23,7 @@ export type ListViewSortState = { key: string; dir: ListViewSortDir } | null
 export type ListViewColumn = {
   key: string
   label: string
+  headerContent?: React.ReactNode
   align?: 'left' | 'center' | 'right'
   width?: number | string
   sortable?: boolean
@@ -241,7 +242,7 @@ export default function ListView<TData = any>({
                     title={canSort ? 'Klik: A–Z → Z–A → bez řazení' : undefined}
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <span>{col.label}</span>
+                      <span>{col.headerContent ?? col.label}</span>
                       {indicator ? <span aria-hidden="true">{indicator}</span> : null}
                     </span>
 
