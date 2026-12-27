@@ -20,6 +20,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     const year = new Date().getFullYear()
     const contracts = ['Eva', 'Jan'].map((tenant, i) => ({
       tenantKey: tenant,
+      status: i ? 'vyporadani' : 'aktivni',
       tenant,
       unit: 'Byt',
       number: 'S-' + i,
@@ -33,6 +34,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       contract_id: c.id,
       id: i,
       confirmed: !i,
+      history: i ? [] : [{ id: 'test', date: '2020-01-02', amount: 15000, method: 'cash', note: 'test' }],
       valid: true,
       unit_name: c.unit,
       tenant_name: c.tenant,
@@ -44,7 +46,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       due: '2020-01-01',
     }))
     const supabase = {
-      rpc: async () => ({ data: { contracts, bills } }),
+      rpc: async () => ({ data: { contracts, bills, version: 124 } }),
       auth: {
         onAuthStateChange: () => ({
           data: { subscription: { unsubscribe() {} } },
@@ -59,7 +61,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
           ? window.ListView
           : n.includes('PaymentQR')
             ? (p) => el('output', {}, p.amount + ' ' + p.vs)
-            : { supabase }
+            : { supabase, getIcon: () => '' }
     const app = window.ReactDOM.createRoot(document.querySelector('main'))
     window.mount = (key) =>
       app.render(
@@ -120,8 +122,25 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.evaluate(() => window.mount('main'))
   await expect(page.locator('tbody tr')).toHaveCount(2)
   const search = page.getByPlaceholder('Jednotka, nájemník, smlouva')
+  await page.getByLabel('Stav smlouvy').selectOption('Ve vypořádání')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await page.getByLabel('Stav smlouvy').selectOption('')
+  await page.getByLabel('Stav', { exact: true }).selectOption('Částečně')
+  await page.locator('tbody tr').getByText('Eva').click()
+  await page.getByRole('button', { name: 'Zapsat úhradu' }).click()
+  await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
+  await page.getByText('Zrušit změny').click()
+  await page.getByText('Opravit úhradu').click()
+  await expect(page.getByLabel('Způsob úhrady')).toHaveValue('cash')
+  await page.getByText('← Zpět').click()
+  await page.getByLabel('Stav', { exact: true }).selectOption('')
+  await page.getByText('Přidat předpis').click()
+  await expect(page.getByText('Vytvořit návrh')).toBeVisible()
+  await page.getByText('← Zpět').click()
   await search.fill('Jan')
   await page.locator('tbody tr').getByText('Jan').dblclick()
+  await expect(page.getByText('Potvrdit předpis')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Upravit' }).click()
   await expect(page.getByRole('button', { name: 'Potvrdit předpis' })).toBeVisible()
   await expect(page.locator('table')).toHaveCount(0)
   await page.getByText('← Zpět').click()

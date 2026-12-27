@@ -99,3 +99,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.hb-rent .hb-tools small,
+.hb-rent details p,
+.hb-rent .hb-tools span {
+  overflow-wrap: anywhere;
+}
+.hb-rent .detail-form__field {
+  min-width: 0;
+}
+.hb-rent form.detail-form__grid button {
+  min-height: 36px;
+}

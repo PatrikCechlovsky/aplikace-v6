@@ -1,4 +1,5 @@
 'use client'
+import { getIcon } from '@/app/UI/icons'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import PaymentQR from '@/app/UI/PaymentQR'
@@ -8,6 +9,7 @@ import './rent.css'
 
 type Contract = {
   id: string
+  archived?: boolean
   tenantKey: string
   unit: string
   tenant: string
@@ -37,9 +39,21 @@ type Bill = {
   due: string
   reason?: string
   delivery: string
-  history: { date: string; amount: number }[] | null
+
+  history: Receipt[] | null
+  changes?: { date: string; actor: string; reason: string; before: Snapshot; after: Snapshot }[] | null
 }
-type Board = { contracts: Contract[]; bills: Bill[] }
+type Receipt = { id: string; date: string; amount: number; method?: string; note?: string; actor: string }
+type Snapshot = Partial<Receipt> & {
+  paid?: string
+  rent?: number
+  services?: number
+  due?: string
+  reason?: string
+}
+type Mode = 'view' | 'edit' | 'pay' | 'correct' | 'create'
+const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', card: 'Karta', other: 'Jiné' }
+type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 type Props = { unitId?: string; view?: 'contracts' | 'payments' | 'tenant' }
 const money = (n: number) => n.toLocaleString('cs-CZ', { style: 'currency', currency: 'CZK' })
 const fmt = (s: string | null) => (s ? s.split('-').reverse().join('.') : '—')
@@ -54,11 +68,36 @@ function state(b: Bill) {
     'K úhradě'
   )
 }
+
+function describe(x: Snapshot) {
+  return x.amount != null
+    ? [fmt(x.paid || null), money(x.amount), methods[x.method || ''] || 'Neuvedeno', x.note]
+        .filter(Boolean)
+        .join(' · ')
+    : [fmt(x.due || null), 'nájem ' + money(x.rent || 0), 'služby ' + money(x.services || 0), x.reason]
+        .filter(Boolean)
+        .join(' · ')
+}
+function phase(c: Contract) {
+  if (c.archived) return 'Archiv'
+  if (c.status === 'vyporadani') return 'Ve vypořádání'
+  if (c.status === 'ukoncena' || c.status === 'ukonceno' || (c.end && c.end < today())) return 'Ukončené'
+  if (c.start > today()) return 'Budoucí'
+  return c.status === 'aktivni' ? 'Aktivní' : 'Neaktivní'
+}
 export default function RentTile({ unitId, view = 'payments' }: Props) {
   const [opened, open] = useState<string | null>(null)
   const [selected, select] = useState<string | null>(null)
   const [sort, sortBy] = useState<ListViewSortState>(null)
-  function inspect(id: string) {
+
+  const [mode, setMode] = useState<Mode>('view')
+  const [receipt, setReceipt] = useState<string>()
+  const [archive, setArchive] = useState(false)
+  const [phaseFilter, setPhase] = useState('')
+  const [time, setTime] = useState('')
+  function inspect(id: string, next: Mode = 'view') {
+    setMode(next)
+    setReceipt(undefined)
     select(id)
     open(id)
     warn('')
@@ -107,37 +146,63 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
     lock(true)
     warn('')
     try {
-      const { error } = await supabase.rpc('rent_action', {
+      const write = ['create', 'edit', 'pay', 'correct', 'confirm', 'draft'].includes(op)
+      const { data: result, error } = await supabase.rpc(write ? 'rent_write' : 'rent_action', {
         p_id: id,
         p_op: op,
         p,
       })
       if (error)
         warn(error.code === 'P0001' ? error.message : 'Zápis se nezdařil. Před opakováním obnovte seznam.')
-      else reload((v) => v + 1)
+      else {
+        if (write) {
+          inspect(result as string, op === 'create' ? 'edit' : 'view')
+        }
+        reload((v) => v + 1)
+      }
+    } catch {
+      warn('Spojení se přerušilo. Před opakováním obnovte seznam.')
     } finally {
       lock(false)
     }
   }
   const contracts = (board?.contracts || []).filter(
     (c) =>
-      (history || current(c)) &&
+      (!c.archived || archive) &&
+      (!phaseFilter || phase(c) === phaseFilter) &&
+      (history || current(c) || (view === 'payments' && phaseFilter !== '')) &&
       [c.unit, c.number, c.tenant].join(' ').toLowerCase().includes(query.toLowerCase()),
   )
   const list = contracts.filter(
     (c, i) => view !== 'tenant' || contracts.findIndex((t) => t.tenantKey === c.tenantKey) === i,
   )
+  const thisMonth = today().slice(0, 7)
   const bills = (board?.bills || []).filter(
     (b) =>
       contracts.some((c) => c.id === b.contract_id) &&
       (annual ? b.period.startsWith(year + '-') : b.period.startsWith(month)) &&
-      state(b).includes(filter),
+      (!time ||
+        (time === 'past'
+          ? b.period.slice(0, 7) < thisMonth
+          : time === 'future'
+            ? b.period.slice(0, 7) > thisMonth
+            : b.period.slice(0, 7) === thisMonth)) &&
+      (filter === 'Neuhrazené'
+        ? b.valid && b.confirmed && b.paid === 0 && b.balance > 0
+        : state(b).includes(filter)),
   )
   const sum = (field: 'paid' | 'balance') =>
     money(bills.filter((b) => b.confirmed && b.valid).reduce((a, b) => a + b[field], 0))
 
   const b = board?.bills.find((x) => x.id === opened)
-  const c = contracts.find((x) => x.id === b?.contract_id)
+
+  const c = board?.contracts.find((x) => x.id === b?.contract_id)
+  const chosen = bills.find((x) => x.id === selected)
+  const correction = b?.history?.find((h) => h.id === receipt)
+  const writable = !unitId && board?.version === 124
+  const editable = (item?: Bill) =>
+    writable && item?.valid && !board?.contracts.find((x) => x.id === item.contract_id)?.archived
+  const paying = mode === 'pay' || mode === 'correct'
   const columns: ListViewColumn[] = [
     { key: 'unit_name', width: 160, label: 'Jednotka' },
     { key: 'tenant_name', width: 180, label: 'Nájemník' },
@@ -148,12 +213,16 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
     { key: 'balance', width: 126, label: 'Zbývá', align: 'right' },
     { key: 'status', width: 195, label: 'Stav' },
     { key: 'number', width: 230, label: 'Smlouva' },
+
+    { key: 'phase', width: 165, label: 'Stav smlouvy' },
   ]
   const rows = bills.map((x) => ({
     ...x,
     total: x.rent + x.services,
     status: state(x),
     number: contracts.find((y) => y.id === x.contract_id)?.number || '',
+
+    phase: phase(contracts.find((y) => y.id === x.contract_id)!),
   }))
   if (sort)
     rows.sort((a, b) => {
@@ -169,8 +238,68 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
             }))
       )
     })
+
   const content =
-    b && c && view === 'payments' ? (
+    mode === 'create' && writable && board ? (
+      <section className="hb-rent detail-form">
+        <div className="hb-tools">
+          <button
+            disabled={busy}
+            onClick={() => {
+              setMode('view')
+              warn('')
+            }}
+          >
+            ← Zpět
+          </button>
+          <b>Nový předpis podle EL</b>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <form
+          className="detail-form__grid detail-form__grid--narrow"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const p = Object.fromEntries(new FormData(e.currentTarget))
+            void act(String(p.contract), 'create', p)
+          }}
+        >
+          <label className="detail-form__field">
+            Smlouva
+            <select
+              className="detail-form__input"
+              name="contract"
+              defaultValue={editable(chosen) ? chosen?.contract_id : ''}
+              required
+            >
+              <option value="">Vyberte smlouvu</option>
+              {board.contracts
+                .filter((x) => !x.archived)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.unit} · {x.tenant} · {x.number} · {phase(x)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="detail-form__field">
+            Období
+            <input
+              className="detail-form__input"
+              name="month"
+              type="month"
+              required
+              defaultValue={month || today().slice(0, 7)}
+            />
+          </label>
+          <label className="detail-form__field">
+            Splatnost podle smlouvy nebo vlastní
+            <input className="detail-form__input" name="due" type="date" />
+          </label>
+          <button disabled={busy}>Vytvořit návrh</button>
+        </form>
+        <p>Částky z platného evidenčního listu můžete před potvrzením upravit.</p>
+      </section>
+    ) : b && c && view === 'payments' ? (
       <section className="hb-rent detail-form" key={b.id}>
         <div className="hb-tools">
           <button
@@ -178,6 +307,9 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
             disabled={busy}
             onClick={() => {
               open(null)
+
+              setMode('view')
+              setReceipt(undefined)
               warn('')
             }}
           >
@@ -187,13 +319,33 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
             {b.unit_name} · {b.tenant_name} · {b.period.slice(5, 7)}/{b.period.slice(0, 4)}
           </b>
           <strong className={b.balance ? 'pending' : ''}>{state(b)}</strong>
+
+          {editable(b) && mode === 'view' && (
+            <>
+              <button type="button" onClick={() => inspect(b.id, 'edit')}>
+                {getIcon('edit')} Upravit
+              </button>
+              {b.confirmed && b.balance > 0 && (
+                <button type="button" onClick={() => inspect(b.id, 'pay')}>
+                  {getIcon('payments')} Zapsat úhradu
+                </button>
+              )}
+            </>
+          )}
+          {mode !== 'view' && (
+            <button type="button" disabled={busy} onClick={() => inspect(b.id)}>
+              Zrušit změny
+            </button>
+          )}
         </div>
         <div className="detail-form__section">
           <h2 className="detail-form__section-title">Rozpis a úhrady</h2>
           <div className="detail-form__grid detail-form__grid--narrow">
             {[
               ['Smlouva', c.number],
-              ...(unitId || b.confirmed || !b.valid
+
+              ['Stav smlouvy', phase(c)],
+              ...(mode !== 'edit'
                 ? [
                     ['Splatnost', fmt(b.due)],
                     ['Nájemné', money(b.rent)],
@@ -213,11 +365,44 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
         </div>
         {error && <p role="alert">{error}</p>}
         {!b.valid && <p>Zkontrolujte evidenční list smlouvy.</p>}
-        {b.history?.map((h, i) => (
-          <p key={i}>
-            {fmt(h.date)} · {money(h.amount)}
-          </p>
+
+        {b.reason && <p>{b.reason}</p>}
+        {b.history?.map((h) => (
+          <div className="hb-tools" key={h.id}>
+            <span>
+              {fmt(h.date)} · {money(h.amount)} · {methods[h.method || ''] || 'Způsob neuveden'}{' '}
+              {h.note && ' · ' + h.note}
+            </span>
+            {editable(b) && mode === 'view' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReceipt(h.id)
+                  setMode('correct')
+                }}
+              >
+                Opravit úhradu
+              </button>
+            )}
+            {h.actor && <small>Zapsal účet {h.actor}</small>}
+          </div>
         ))}
+        {!!b.changes?.length && (
+          <details>
+            <summary>Historie oprav ({b.changes.length})</summary>
+            {b.changes.map((x, i) => (
+              <div key={i}>
+                <p>
+                  {new Date(x.date).toLocaleString('cs-CZ')} · {x.reason}
+                </p>
+                <p>
+                  {describe(x.before)} → {describe(x.after)}
+                </p>
+                <small>Účet {x.actor}</small>
+              </div>
+            ))}
+          </details>
+        )}
         {b.delivery && (
           <p>
             Rozesílka ·{' '}
@@ -233,103 +418,163 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
             }
           </p>
         )}
-        {b.valid && b.confirmed && b.balance > 0 && c.iban && c.vs && (
+        {mode === 'view' && !c.archived && b.valid && b.confirmed && b.balance > 0 && c.iban && c.vs && (
           <PaymentQR account={c.iban} vs={c.vs} amount={b.balance} />
         )}
-        {!unitId && b.valid && (!b.confirmed || b.balance > 0) && (
-          <form
-            className="detail-form__grid detail-form__grid--narrow"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const form = e.currentTarget
-              const p = Object.fromEntries(new FormData(form))
-              if (
-                b.confirmed &&
-                !window.confirm('Zapsat skutečně přijatou úhradu ' + p.amount + ' Kč pro ' + c.number + '?')
-              )
-                return
-              if (!form.dataset.key) form.dataset.key = crypto.randomUUID()
-              void act(b.id, b.confirmed ? 'pay' : 'confirm', {
-                ...p,
-                key: form.dataset.key,
-              })
-            }}
-          >
-            {b.confirmed ? (
-              <>
-                <label className="detail-form__field">
-                  Datum úhrady
-                  <input
-                    className="detail-form__input"
-                    name="date"
-                    type="date"
-                    defaultValue={today()}
-                    max={today()}
-                    required
-                  />
-                </label>
-                <label className="detail-form__field">
-                  Částka v Kč
-                  <input
-                    className="detail-form__input"
-                    name="amount"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    max={b.balance}
-                    required
-                  />
-                </label>
-              </>
-            ) : (
-              <>
-                <label className="detail-form__field">
-                  Splatnost
-                  <input
-                    className="detail-form__input"
-                    type="date"
-                    name="due"
-                    required
-                    defaultValue={b.due || ''}
-                  />
-                </label>
-                <label className="detail-form__field">
-                  Nájemné
-                  <input
-                    className="detail-form__input"
-                    name="rent"
-                    type="number"
-                    defaultValue={b.rent}
-                    min="0"
-                    step="0.01"
-                    required
-                  />
-                </label>
-                <label className="detail-form__field">
-                  Služby
-                  <input
-                    className="detail-form__input"
-                    name="services"
-                    type="number"
-                    defaultValue={b.services}
-                    min="0"
-                    step="0.01"
-                    required
-                  />
-                </label>
-                <label className="detail-form__field">
-                  {b.full_month ? 'Důvod změny' : 'Neúplný měsíc · ověřte částku a uveďte důvod'}
-                  <input
-                    className="detail-form__input"
-                    name="reason"
-                    defaultValue={b.reason || ''}
-                    required={!b.full_month}
-                  />
-                </label>
-              </>
-            )}
-            <button disabled={busy}>{b.confirmed ? 'Přidat úhradu' : 'Potvrdit předpis'}</button>
-          </form>
+
+        {editable(b) && mode !== 'view' && (
+          <>
+            <h2 className="detail-form__section-title">
+              {mode === 'correct' ? 'Oprava úhrady' : paying ? 'Nová úhrada' : 'Úprava předpisu'}
+            </h2>
+            <form
+              className="detail-form__grid detail-form__grid--narrow"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const form = e.currentTarget
+                const p = Object.fromEntries(new FormData(form))
+                if (
+                  mode === 'pay' &&
+                  !window.confirm('Zapsat skutečně přijatou úhradu ' + p.amount + ' Kč pro ' + c.number + '?')
+                )
+                  return
+                if (!form.dataset.key) form.dataset.key = crypto.randomUUID()
+
+                const saveDraft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
+                void act(b.id, mode === 'edit' && !b.confirmed ? (saveDraft ? 'draft' : 'confirm') : mode, {
+                  revision: b.changes?.length || 0,
+                  expectedPaid: b.paid,
+                  receipt,
+                  ...p,
+                  key: form.dataset.key,
+                })
+              }}
+            >
+              {paying ? (
+                <>
+                  <label className="detail-form__field">
+                    Datum úhrady
+                    <input
+                      className="detail-form__input"
+                      name="date"
+                      type="date"
+                      defaultValue={correction?.date || today()}
+                      max={today()}
+                      required
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    Částka v Kč
+                    <input
+                      className="detail-form__input"
+                      name="amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      max={Number((b.balance + (correction?.amount || 0)).toFixed(2))}
+                      defaultValue={correction?.amount}
+                      required
+                    />
+                  </label>
+
+                  <label className="detail-form__field">
+                    Způsob úhrady
+                    <select
+                      className="detail-form__input"
+                      required
+                      name="method"
+                      defaultValue={correction?.method || ''}
+                    >
+                      <option value="">Vyberte způsob</option>
+                      {Object.entries(methods).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="detail-form__field">
+                    Poznámka
+                    <input
+                      className="detail-form__input"
+                      name="note"
+                      maxLength={500}
+                      defaultValue={correction?.note || ''}
+                    />
+                  </label>
+                  {mode === 'correct' && (
+                    <label className="detail-form__field">
+                      Důvod opravy
+                      <input className="detail-form__input" name="reason" maxLength={500} required />
+                    </label>
+                  )}
+                </>
+              ) : (
+                <>
+                  <label className="detail-form__field">
+                    Splatnost
+                    <input
+                      className="detail-form__input"
+                      type="date"
+                      name="due"
+                      required
+                      defaultValue={b.due || ''}
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    Nájemné
+                    <input
+                      className="detail-form__input"
+                      name="rent"
+                      type="number"
+                      defaultValue={b.rent}
+                      min="0"
+                      step="0.01"
+                      required
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    Služby
+                    <input
+                      className="detail-form__input"
+                      name="services"
+                      type="number"
+                      defaultValue={b.services}
+                      min="0"
+                      step="0.01"
+                      required
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    {b.full_month
+                      ? 'Důvod změny (při úpravě povinný)'
+                      : 'Neúplný měsíc · ověřte částku a uveďte důvod'}
+                    <input
+                      className="detail-form__input"
+                      name="reason"
+                      maxLength={500}
+                      required={b.confirmed || !b.full_month}
+                    />
+                  </label>
+                </>
+              )}
+
+              {mode === 'edit' && !b.confirmed && (
+                <button type="submit" value="draft" disabled={busy}>
+                  Uložit návrh
+                </button>
+              )}
+              <button disabled={busy}>
+                {mode === 'pay'
+                  ? 'Přidat úhradu'
+                  : mode === 'correct'
+                    ? 'Uložit opravu'
+                    : b.confirmed
+                      ? 'Uložit změny'
+                      : 'Potvrdit předpis'}
+              </button>
+            </form>
+          </>
         )}
       </section>
     ) : (
@@ -351,9 +596,45 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
           )}
           {view === 'payments' && (
             <>
+              <select
+                aria-label="Období předpisu"
+                value={time}
+                onChange={(e) => {
+                  setTime(e.target.value)
+                  period('')
+                }}
+              >
+                <option value="">Všechna období</option>
+                <option value="past">Historické</option>
+                <option value="now">Tento měsíc</option>
+                <option value="future">Budoucí</option>
+              </select>
+              <select
+                aria-label="Stav smlouvy"
+                value={phaseFilter}
+                onChange={(e) => setPhase(e.target.value)}
+              >
+                <option value="">Všechny smlouvy</option>
+                {['Aktivní', 'Ve vypořádání', 'Ukončené', 'Neaktivní', 'Budoucí'].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+              {!unitId && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={archive}
+                    onChange={(e) => {
+                      setArchive(e.target.checked)
+                      if (e.target.checked) setPhase('')
+                    }}
+                  />{' '}
+                  Zobrazit archivní
+                </label>
+              )}
               <select aria-label="Stav" value={filter} onChange={(e) => choose(e.target.value)}>
                 <option value="">Všechny stavy</option>
-                {['Návrh', 'K úhradě', 'Uhrazeno', 'Částečně', 'Po splatnosti', 'Zkontrolovat EL'].map(
+                {['Návrh', 'Neuhrazené', 'Uhrazeno', 'Částečně', 'Po splatnosti', 'Zkontrolovat EL'].map(
                   (v) => (
                     <option key={v}>{v}</option>
                   ),
@@ -366,23 +647,60 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
                   aria-label="Měsíc"
                   type="month"
                   value={month}
-                  onChange={(e) => period(e.target.value)}
+                  onChange={(e) => {
+                    period(e.target.value)
+                    setTime('')
+                  }}
                 />
               )}
-              <button type="button" onClick={() => toggle(!annual)}>
+              <button
+                type="button"
+                onClick={() => {
+                  toggle(!annual)
+                  setTime('')
+                }}
+              >
                 {annual ? 'Seznam' : 'Roční přehled'}
               </button>
             </>
           )}
 
           {view === 'payments' && !annual && (
-            <button
-              type="button"
-              disabled={!bills.some((x) => x.id === selected)}
-              onClick={() => selected !== null && inspect(selected)}
-            >
-              {unitId ? 'Detail' : 'Otevřít předpis'}
-            </button>
+            <>
+              {writable && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    open(null)
+                    setMode('create')
+                    warn('')
+                  }}
+                >
+                  {getIcon('add')} Přidat předpis
+                </button>
+              )}
+              <button type="button" disabled={!chosen} onClick={() => chosen && inspect(chosen.id)}>
+                {getIcon('eye')} Zobrazit
+              </button>
+              {writable && (
+                <>
+                  <button
+                    type="button"
+                    disabled={!editable(chosen)}
+                    onClick={() => chosen && inspect(chosen.id, 'edit')}
+                  >
+                    {getIcon('edit')} Upravit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!editable(chosen) || !chosen?.confirmed || chosen.balance <= 0}
+                    onClick={() => chosen && inspect(chosen.id, 'pay')}
+                  >
+                    {getIcon('payments')} Zapsat úhradu
+                  </button>
+                </>
+              )}
+            </>
           )}
           <button type="button" disabled={busy} onClick={() => reload((v) => v + 1)}>
             Obnovit
@@ -394,7 +712,8 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
           <>
             {view === 'payments' && (
               <p>
-                Potvrzené předpisy ve výběru · přijato <b>{sum('paid')}</b> · zbývá <b>{sum('balance')}</b>
+                {!unitId && !writable && 'Úpravy vyžadují migraci 124. '}Potvrzené předpisy ve výběru ·
+                přijato <b>{sum('paid')}</b> · zbývá <b>{sum('balance')}</b>
               </p>
             )}
             {view !== 'payments' || !unitId ? (
@@ -420,7 +739,7 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
                           ))}
                         </div>
                       ))}
-                    {!unitId && (
+                    {!unitId && !c.archived && (
                       <>
                         {c.channel && c.channel !== 'off' && (
                           <button type="button" disabled={busy} onClick={() => act(c.id, 'disable')}>
@@ -521,6 +840,8 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
                     balance: money(x.balance),
                     status: <strong className={x.balance ? 'pending' : ''}>{x.status}</strong>,
                     number: x.number,
+
+                    phase: x.phase,
                   },
                 }))}
               />

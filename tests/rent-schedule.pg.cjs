@@ -44,11 +44,10 @@ test('121 • splatnosti, historie, izolace vlastníků, dvě pozdní úhrady, d
  insert into contracts values('${uid(5)}','${uid(3)}','${uid(4)}','${uid(1)}','${uid(2)}','TEST','2025-01-01','2025-05-31','31','mesic','aktivni',false);
  `)
     await db.exec(
-      (readFileSync('supabase/migrations/121_rent_schedule.sql', 'utf8') +
-        readFileSync('supabase/migrations/122_monthly_codes.sql', 'utf8')).replaceAll(
-        "(now() at time zone 'Europe/Prague')::date",
-        "date '2025-04-01'",
-      ),
+      (
+        readFileSync('supabase/migrations/121_rent_schedule.sql', 'utf8') +
+        readFileSync('supabase/migrations/122_monthly_codes.sql', 'utf8')
+      ).replaceAll("(now() at time zone 'Europe/Prague')::date", "date '2025-04-01'"),
     )
     await db.exec(`update contracts set periodicita_najmu='mesicne' where id='${uid(5)}';
  insert into contract_evidence_sheets values('${uid(6)}','${uid(5)}',1,'2025-01-01','2025-05-31','active',900,100,1000,false);
@@ -92,7 +91,54 @@ test('121 • splatnosti, historie, izolace vlastníků, dvě pozdní úhrady, d
       `insert into contract_evidence_sheets values('${uid(7)}','${uid(5)}',2,'2025-05-01','2025-05-31','draft',800,100,900,false)`,
     )
     await assert.rejects(db.query(`select activate_rent_sheet('${uid(7)}')`), /potvrzený předpis/)
-    assert.equal((await one(`select status from contract_evidence_sheets where id='${uid(6)}'`)).status, 'active')
+    assert.equal(
+      (await one(`select status from contract_evidence_sheets where id='${uid(6)}'`)).status,
+      'active',
+    )
+
+    const migration = readFileSync('supabase/migrations/124_payment_review.sql', 'utf8')
+    await db.exec(migration)
+    await db.exec(migration)
+    const write = (id, op, data) => db.query('select rent_write($1,$2,$3)', [id, op, JSON.stringify(data)])
+    await db.exec(`delete from hb_rent.bills where id='${bills[0].id}';set role authenticated`)
+    const create = () => write(uid(5), 'create', { month: '2025-01' })
+    await create()
+    await assert.rejects(create(), /existuje/)
+    const bill = (await board()).bills.at(-1)
+    const post = (op, data) => write(bill.id, op, { revision: 0, expectedPaid: 0, ...data })
+    const terms = { rent: 900, services: 100, due: '2024-12-31' }
+    await assert.rejects(post('draft', terms), /důvod/)
+    await post('draft', { ...terms, reason: 'splatnost' })
+    assert.equal((await board()).bills.at(-1).confirmed, false)
+    await post('confirm', { ...terms, revision: 1 })
+    const payment = {
+      revision: 1,
+      key: uid(9),
+      amount: 300,
+      date: '2025-01-02',
+      method: 'cash',
+      note: 'test',
+    }
+    await post('pay', payment)
+    await assert.rejects(post('pay', { ...payment, key: uid(8) }), /změnil/)
+    const change = { ...payment, receipt: uid(9), amount: 400, method: 'bank', expectedPaid: 300 }
+    await assert.rejects(post('correct', change), /důvod/)
+    await post('correct', { ...change, reason: 'ověřeno' })
+    const edit = { ...terms, revision: 2, expectedPaid: 400, reason: 'sleva' }
+    await assert.rejects(post('edit', { ...edit, rent: 10 }), /částky/)
+    await post('edit', { ...edit, rent: 800 })
+    const after = (await board()).bills.at(-1)
+    assert.equal(after.balance, 500)
+    assert.equal(after.history[0].method, 'bank')
+    assert.equal(after.changes[1].before.method, 'cash')
+    await db.exec(`set test.uid='${uid(2)}'`)
+    await assert.rejects(create(), /Nedostupná/)
+    assert.equal((await board()).bills.length, 0)
+    await db.exec(
+      `reset role;update contracts set is_archived=true;set test.uid='${uid(1)}';set role authenticated`,
+    )
+    assert.equal((await board()).bills.at(-1).archived, true)
+    await assert.rejects(post('edit', { ...edit, revision: 3 }), /platnost/)
   } finally {
     await db.close()
   }

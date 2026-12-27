@@ -123,3 +123,15 @@ Po ověření souhlasu nastavte na smlouvě jeden kanál a odpovídající konta
 - Až po kontrole údajů zapněte `RENT_SEND_ENABLED=true`. Jinak zůstane odesílání vypnuté.
 
 Stav sent znamená přijetí poskytovatelem, doručení ověřte u něj. U failed nebo nedokončeného claimed ověřte výsledek ručně, systém pokus automaticky neopakuje. Skipped označuje přeskočený předpis. Po 40 sekundách se přestanou vybírat další zprávy. U velké dávky zkontrolujte zbývající předpisy a případně opakujte autorizované volání stejný den.
+
+## Úpravy předpisů a úhrad od migrace 124
+
+V Supabase SQL Editoru spusťte po migracích 121 a 122 celý soubor `supabase/migrations/124_payment_review.sql`. Zachová stávající předpisy i úhrady. U dřívějších plateb bez známého způsobu úhrady uvidíte „Způsob neuveden“. Bez migrace 124 jsou nové ovládací prvky pro zápis nedostupné.
+
+V Platbách otevřete Předpisy nájemníků. Kliknutí na řádek jej vybere, dvojklik nebo klepnutí na název jednotky otevře detail. Ve Vazbách jednotky je detail jen ke čtení.
+
+- Období odpovídá měsíci předpisu. Splatnost může být v předchozím měsíci. Stav smlouvy se posuzuje k dnešnímu dni. Výchozí seznam zahrnuje i ukončené smlouvy a smlouvy ve vypořádání. Archivované smlouvy lze přidat ke čtení přes Zobrazit archivní.
+- Návrhy mají vlastní filtr. Mezi neuhrazené patří potvrzené platné předpisy bez přijaté částky. Částečně uhrazený předpis se může současně zobrazit mezi předpisy po splatnosti.
+- Přidat předpis vytvoří návrh pro jednu smlouvu a měsíc podle EL. Po vytvoření lze upravit splatnost a částky. Uložit návrh ho ponechá rozpracovaný. Potvrdit předpis umožní zapisovat úhrady. U neúplného období ověřte částku a zadejte důvod.
+- Zapsat úhradu přidá datum, částku, způsob a volitelnou poznámku. Každou část platby zadejte zvlášť. Při opravě vyberte v detailu konkrétní úhradu. Historie uchovává hodnoty před a po opravě, čas, účet a důvod. Dříve sdílený QR obrázek se po změně zůstatku sám neaktualizuje.
+- Zápis zůstává omezený na oprávněného vlastníka. Přehledy archivovaných smluv vyžadují nearchivovanou jednotku a nájemníka.
