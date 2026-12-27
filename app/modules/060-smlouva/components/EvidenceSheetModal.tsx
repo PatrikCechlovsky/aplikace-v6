@@ -5,6 +5,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import SheetPlan from './SheetPlan'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import EvidenceSheetDetailForm, { type EvidenceSheetFormValue } from './EvidenceSheetDetailForm'
 import EvidenceSheetUsersTab from './EvidenceSheetUsersTab'
@@ -20,7 +21,6 @@ import {
   listEvidenceSheetServices,
   listEvidenceSheetUsers,
   createEvidenceSheetDraft,
-  activateEvidenceSheet,
   updateEvidenceSheet,
   type EvidenceSheetRow,
 } from '@/app/lib/services/contractEvidenceSheets'
@@ -185,30 +185,15 @@ export default function EvidenceSheetModal({
     }
   }
 
-  const handleActivateSheet = async () => {
-    if (!sheet || sheet.status !== 'draft') return
-    try {
-      setIsProcessing(true)
-      const activated = await activateEvidenceSheet(sheet.id)
-      setSheet(activated)
-      toast.showSuccess('Evidenční list aktivován. Staří verze byla archivována.')
-      if (onSheetCreated) {
-        onSheetCreated(activated.id)
-      }
-    } catch (err: any) {
-      logger.error('handleActivateSheet failed', err)
-      toast.showError(err?.message ?? 'Nepodařilo se aktivovat evidenční list')
-    } finally {
-      setIsProcessing(false)
-    }
-  }
+  const [section, setSection] = useState<DetailSectionId>('detail')
+  const handleRelease = () => setSection('paymentPlan')
 
   useEffect(() => {
     if (!onRegisterCommonActions || !onRegisterCommonActionsState) return
 
-    const isLocked = readOnly
+    const isLocked = readOnly || sheet?.status !== 'draft'
     const actions: CommonActionId[] = ['close']
-    if (!isLocked) actions.unshift('save')
+    if (!isLocked && (pendingValue || section !== 'paymentPlan')) actions.unshift('save')
     if (sheet?.status === 'draft' && !isLocked) actions.unshift('release')
 
     onRegisterCommonActions(actions)
@@ -222,7 +207,7 @@ export default function EvidenceSheetModal({
     if (onRegisterCommonActionHandler) {
       onRegisterCommonActionHandler(async (id: string) => {
         try {
-          if (id === 'save') {
+          if (id === 'save' && !isLocked) {
             if (!pendingValue || !sheet) return
             // prepare patch
             const patch: any = {
@@ -238,13 +223,14 @@ export default function EvidenceSheetModal({
             void (async () => {
               const refreshed = await getEvidenceSheet(sheet.id)
               setSheet(refreshed)
+              setPendingValue(null)
             })()
             return
           }
 
           if (id === 'release') {
             if (!sheet || sheet.status !== 'draft') return
-            await handleActivateSheet()
+            await handleRelease()
             return
           }
 
@@ -258,7 +244,7 @@ export default function EvidenceSheetModal({
         }
       })
     }
-  }, [sheet, pendingValue, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
+  }, [sheet, section, pendingValue, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
 
   useEffect(() => {
     return () => {
@@ -295,7 +281,7 @@ export default function EvidenceSheetModal({
     },
   ]
 
-  const isLocked = readOnly
+  const isLocked = readOnly || sheet?.status !== 'draft'
   const detailViewMode: DetailViewMode = isLocked ? 'view' : 'edit'
 
   return (
@@ -315,7 +301,7 @@ export default function EvidenceSheetModal({
           </div>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          {sheet.status === 'active' && (
+          {!readOnly && sheet.status === 'active' && (
             <button
               onClick={handleCopySheet}
               disabled={isProcessing}
@@ -333,9 +319,9 @@ export default function EvidenceSheetModal({
               {isProcessing ? 'Zpracovávám…' : '📋 Kopírovat'}
             </button>
           )}
-          {sheet.status === 'draft' && (
+          {!readOnly && sheet.status === 'draft' && (
             <button
-              onClick={handleActivateSheet}
+              onClick={handleRelease}
               disabled={isProcessing}
               style={{
                 padding: '0.5rem 1rem',
@@ -365,9 +351,9 @@ export default function EvidenceSheetModal({
 
       {/* Modal Content */}
       <div style={{ flex: 1, overflow: 'auto' }}>
-        <DetailView
+        <DetailView initialActiveId={section} onActiveSectionChange={setSection}
           mode={detailViewMode}
-          sectionIds={['detail', 'users', 'services', 'attachments', 'system'] as DetailSectionId[]}
+          sectionIds={['detail', 'users', 'services', 'paymentPlan', 'attachments', 'system'] as DetailSectionId[]}
           ctx={{
             entityType: 'contract_evidence_sheets',
             entityId: sheet.id,
@@ -405,6 +391,11 @@ export default function EvidenceSheetModal({
                 onCountChange={setUsersCount}
               />
             ),
+            paymentPlanContent: pendingValue ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan key={sheet.id} id={sheet.id} readOnly={readOnly} onActivated={()=>{
+                setSheet({...sheet,status:'active'})
+                setPendingValue(null)
+                onSheetCreated?.(sheet.id)
+              }} />,
             servicesContent: (
               <EvidenceSheetServicesTab
                 sheetId={sheet.id}

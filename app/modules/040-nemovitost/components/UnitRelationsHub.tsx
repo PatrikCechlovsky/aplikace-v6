@@ -4,6 +4,7 @@
 
 'use client'
 
+import PaymentOverview from '@/app/modules/080-platby/tiles/PaymentOverview'
 import RentTile from '@/app/modules/080-platby/tiles/RentTile'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailTabs, { type DetailTabItem } from '@/app/UI/DetailTabs'
@@ -1172,7 +1173,8 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
         )}
 
         {activeTab === 'payments' && (
-          <RentTile key={unitId+'payments'} unitId={unitId} view="payments"/>
+          <><PaymentOverview key={unitId} unitId={unitId} />
+          <details><summary>Předpisy nájemníků a historie</summary><RentTile key={unitId+'payments'} unitId={unitId} view="payments"/></details></>
         )}
       </div>
     </div>

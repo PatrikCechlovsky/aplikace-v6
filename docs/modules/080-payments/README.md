@@ -135,3 +135,16 @@ V Platbách otevřete Předpisy nájemníků. Kliknutí na řádek jej vybere, d
 - Přidat předpis vytvoří návrh pro jednu smlouvu a měsíc podle EL. Po vytvoření lze upravit splatnost a částky. Uložit návrh ho ponechá rozpracovaný. Potvrdit předpis umožní zapisovat úhrady. U neúplného období ověřte částku a zadejte důvod.
 - Zapsat úhradu přidá datum, částku, způsob a volitelnou poznámku. Každou část platby zadejte zvlášť. Při opravě vyberte v detailu konkrétní úhradu. Historie uchovává hodnoty před a po opravě, čas, účet a důvod. Dříve sdílený QR obrázek se po změně zůstatku sám neaktualizuje.
 - Zápis zůstává omezený na oprávněného vlastníka. Přehledy archivovaných smluv vyžadují nearchivovanou jednotku a nájemníka.
+
+## Platební plán od migrace 125
+
+Po migraci 124 spusťte v Supabase SQL Editoru celý soubor `supabase/migrations/125_sheet_plan.sql`. Migrace sama nevytvoří ani neschválí žádné předpisy.
+
+1. Ve Smlouvách otevřete smlouvu v režimu úprav, potom Evidenční listy a příslušný EL. Změny konceptu nejdřív uložte.
+2. V Platebním plánu zkontrolujte předpisy. Při aktivaci konceptu lze doplnit chybějící návrhy do konce platnosti, u neomezené platnosti na prvních 12 měsíců. Nové návrhy mají splatnost v předchozím měsíci, nejpozději poslední den tohoto měsíce.
+3. Ikona plus u platného EL připraví celou platnost, až 12 měsíců od aktuálního nebo prvního budoucího měsíce, období do konce roku nebo vlastní rozsah. Existující předpisy zůstanou zachované.
+4. Vyberte jednotlivé návrhy nebo všechny viditelné. Fajfka otevře kontrolu výběru, druhé potvrzení jej schválí. Neúplný měsíc upravte samostatně včetně důvodu a potvrďte zvlášť. Zrušit lze pouze platné návrhy bez úhrad a rozesílky. Zrušení zůstane v historii.
+5. Při změně přes nový EL zkontrolujte nahrazované částky a zůstatky. Potvrzení ponechá existující úhrady, splatnost a stav schválení. Ručně změněné částky, neúplné měsíce a konflikty platnosti mohou aktivaci zastavit. Pokud někdo mezitím plán změnil, obnovte jej.
+6. V záložce plánu se do 60 dnů před prvním nepokrytým měsícem objeví upozornění se zvýrazněním od 30 a 7 dnů. Upozornění se nikam neodesílá. Nastavení QR a rozesílky je u účtů smlouvy.
+
+Všechny platby spojují přístupné předpisy a náklady bez archivu. Filtry umožňují vybrat více stavů, částky od a do, směr a období. Ve Vazbách se zobrazují údaje příslušného záznamu. Finance čtou stejná data po měsících předpisu a měnách. Vynechávají návrhy, neplatné předpisy, zrušené náklady a záznamy bez měsíce. Skutečné datum platby zjistíte v detailu úhrady.

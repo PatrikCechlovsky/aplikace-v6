@@ -15,7 +15,6 @@ import {
   listEvidenceSheets,
   createEvidenceSheetDraft,
   deleteEvidenceSheetDraft,
-  activateEvidenceSheet,
   type EvidenceSheetRow,
 } from '@/app/lib/services/contractEvidenceSheets'
 import {
@@ -310,18 +309,10 @@ function SavedContractEvidenceSheets({
       return
     }
 
-    setIsProcessing(true)
-    try {
-      await activateEvidenceSheet(selectedId)
-      await load()
-      toast.showSuccess('Evidenční list byl aktivován')
-    } catch (err: any) {
-      logger.error('activate evidence sheet failed', err)
-      toast.showError(err?.message ?? 'Nepodařilo se aktivovat evidenční list')
-    } finally {
-      setIsProcessing(false)
-    }
-  }, [selectedId, rows, load, toast])
+    toast.showWarning('V záložce Platební plán zkontrolujte dopady a potvrďte aktivaci.')
+    if (onNavigateToSheet) onNavigateToSheet(selectedId)
+    else setViewMode('detail')
+  }, [selectedId, rows, onNavigateToSheet, toast])
 
   const openDetailRead = useCallback((forcedId?: string) => {
     const resolvedId = forcedId ?? selectedId

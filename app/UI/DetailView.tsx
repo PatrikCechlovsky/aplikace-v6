@@ -24,6 +24,7 @@ export type DetailSectionId =
   | 'evidence'
   | 'units'
   | 'services'
+  | 'paymentPlan'
   | 'attachments'
   | 'system'
 
@@ -93,6 +94,7 @@ export type DetailViewCtx = {
   unitsContent?: React.ReactNode
   equipmentContent?: React.ReactNode
   servicesContent?: React.ReactNode
+  paymentPlanContent?: React.ReactNode
 
   systemBlocks?: { title: string; content: React.ReactNode; visible?: boolean }[]
   systemContent?: React.ReactNode
@@ -469,6 +471,12 @@ const DETAIL_SECTIONS: Record<DetailSectionId, DetailViewSection<any>> = {
     order: 65,
     visibleWhen: (ctx) => !!ctx.entityType && !!ctx.entityId && ctx.entityId !== 'new',
     render: (ctx: any) => ctx?.equipmentContent ?? <div style={{ padding: '2rem' }}>Seznam vybavení (placeholder)</div>,
+  },
+
+  paymentPlan: {
+    id: 'paymentPlan', label: 'Platební plán', order: 78,
+    visibleWhen: (ctx) => !!ctx.paymentPlanContent,
+    render: (ctx) => ctx.paymentPlanContent,
   },
 
   services: {

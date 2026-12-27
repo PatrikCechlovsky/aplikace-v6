@@ -116,6 +116,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByLabel('Zobrazit historii').check()
   await expect(page.getByText(/Jan/).first()).toBeVisible()
   await page.evaluate(() => window.mount('payments'))
+  await page.getByTitle('Filtry').click()
   await expect(page.getByLabel('Zobrazit historii')).not.toBeChecked()
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await page.getByRole('button', { name: 'Byt' }).click()
@@ -129,17 +130,18 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.evaluate(() => window.mount('main'))
   await expect(page.locator('tbody tr')).toHaveCount(2)
   const search = page.getByPlaceholder('Jednotka, nájemník, smlouva')
+  await page.getByTitle('Filtry').click()
   await page.getByLabel('Stav smlouvy').selectOption('Ve vypořádání')
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await page.getByLabel('Stav smlouvy').selectOption('')
   await page.getByLabel('Stav', { exact: true }).selectOption('Částečně')
   await page.locator('tbody tr').getByText('Eva').click()
-  await expect.poll(() => page.evaluate(() => window.actions)).toContain('rentPay')
+  await expect.poll(() => page.evaluate(() => window.actions)).toEqual([])
   const pay = page.locator('.listview__toolbar-right').getByTitle('Zapsat úhradu')
   await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '0')
   await pay.hover()
   await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '1')
-  await page.evaluate(() => window.invoke('rentPay'))
+  await pay.click()
   await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
   await page.getByRole('button', { name: 'Zrušit změny' }).click()
   await page.getByRole('button', { name: 'Opravit úhradu' }).click()
@@ -158,4 +160,98 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByRole('button', { name: 'Zpět' }).click()
   await expect(search).toHaveValue('Jan')
   await expect(page.locator('tbody tr')).toHaveCount(1)
+})
+
+test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.setContent('<main></main>')
+  for (const name of ['react', 'react-dom'])
+    await page.addScriptTag({
+      path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
+    })
+  for (const file of [
+    'styles/components/ListView.css',
+    'styles/components/CommonActions.css',
+    'modules/060-smlouva/components/sheet-plan.css',
+  ])
+    await page.addStyleTag({ path: path.join(root, 'app', file) })
+  await page.evaluate(() => {
+    const rows = ['01', '02', '03'].map((m, i) => ({
+      id: m,
+      period: '2026-' + m + '-01',
+      rent: 900,
+      services: 100,
+      paid: 0,
+      valid: true,
+      confirmed: i === 2,
+      full: true,
+      due: '2025-12-25',
+    }))
+    const supabase = {
+      rpc: async (_, args) => {
+        if (args.p_op === 'read')
+          return {
+            data: {
+              sheet: 'a',
+              status: 'active',
+              start: '2026-01-01',
+              end: '2026-12-31',
+              day: 25,
+              rows,
+              events: [],
+              rent: 900,
+              services: 100,
+            },
+          }
+        window.last = args
+        return { data: 1 }
+      },
+    }
+    window.require = (n) =>
+      n === 'react'
+        ? window.React
+        : n.includes('ListView')
+          ? window.ListView
+          : { supabase, getIcon: () => '◆' }
+  })
+  for (const file of ['UI/ListView.tsx', 'modules/060-smlouva/components/SheetPlan.tsx']) {
+    await page.evaluate(() => {
+      window.exports = {}
+    })
+    await page.addScriptTag({
+      content:
+        '(function(){' +
+        ts.transpileModule(fs.readFileSync(path.join(root, 'app', file), 'utf8'), {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            jsx: ts.JsxEmit.React,
+            esModuleInterop: true,
+            target: ts.ScriptTarget.ES2020,
+          },
+        }).outputText +
+        '\n})();',
+    })
+    if (file.includes('ListView'))
+      await page.evaluate(() => {
+        window.ListView = window.exports.default
+      })
+  }
+  await page.evaluate(() =>
+    window.ReactDOM.createRoot(document.querySelector('main')).render(
+      window.React.createElement(window.exports.default, { id: 'a' }),
+    ),
+  )
+  await expect(page.locator('tbody tr')).toHaveCount(3)
+  await page.getByLabel('Všechny viditelné návrhy').check()
+  await expect(page.locator('tbody :checked')).toHaveCount(2)
+  await page.getByLabel('Vybrat 02/2026').uncheck()
+  await page.getByTitle('Schválit vybrané').click()
+  await expect(page.locator('form')).toBeVisible()
+  await page.getByTitle('Schválit vybrané').click()
+  await expect.poll(() => page.evaluate(() => window.last?.p.ids)).toEqual(['01'])
+  await page.getByTitle('Vytvořit plán').click()
+  await expect(page.getByLabel('Rozsah')).toHaveValue('all')
+  await page.getByTitle('Vytvořit plán').click()
+  await expect.poll(() => page.evaluate(() => window.last.p_op)).toBe('generate')
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
 })

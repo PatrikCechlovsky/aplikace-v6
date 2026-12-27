@@ -1,0 +1,307 @@
+'use client'
+import React, { useEffect, useState } from 'react'
+import { supabase } from '@/app/lib/supabaseClient'
+import { listLandlordCostGroups } from '@/app/lib/services/landlordCostPayments'
+import ListView from '@/app/UI/ListView'
+import type { Board } from './RentTile'
+import './rent.css'
+
+type Scope = { finance?: boolean; units?: string[]; propertyId?: string; ownerId?: string; unitId?: string }
+type Entry = {
+  id: string
+  month: string
+  place: string
+  party: string
+  due: string
+  total: number
+  paid: number
+  currency: string
+  direction: string
+  state: string
+  source: string
+}
+const amount = (n: number, currency: string) =>
+  n.toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + currency
+const date = (v: string) => (v ? v.split('-').reverse().join('.') : '—')
+const status = (draft: boolean, paid: number, total: number, due: string) => {
+  if (draft) return 'Návrh'
+  if (paid >= total) return paid > total ? 'Přeplatek' : 'Uhrazeno'
+  if (due && due < new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' }))
+    return 'Po splatnosti'
+  return paid ? 'Částečně' : 'Neuhrazeno'
+}
+export function FinanceOverview() {
+  return <PaymentOverview finance />
+}
+export default function PaymentOverview({ finance, units, propertyId, ownerId, unitId }: Scope) {
+  const [rows, set] = useState<Entry[]>()
+  const [error, warn] = useState(false)
+  const [query, search] = useState('')
+  const [min, lower] = useState('')
+  const [max, upper] = useState('')
+  const [period, month] = useState('')
+  const [states, filter] = useState<string[]>([])
+  const [direction, choose] = useState('')
+  const [focus, show] = useState('')
+  const [currency, denom] = useState('CZK')
+  const [year, pick] = useState(String(new Date().getFullYear()))
+  useEffect(() => {
+    let alive = true,
+      seq = 0
+    async function load() {
+      const request = ++seq
+      set(undefined)
+      warn(false)
+      try {
+        const [rent, costs] = await Promise.all([
+          supabase.rpc('rent_board', { p_unit: unitId ?? null }),
+          listLandlordCostGroups({ landlordId: ownerId, unitId }),
+        ])
+        if (!alive || seq !== request) return
+        if (rent.error) throw rent.error
+        const board = rent.data as Board
+        const incoming = board.bills
+          .filter(
+            (b) =>
+              !b.archived && (!ownerId || b.owner_id === ownerId) && (!units || units.includes(b.unit_id)),
+          )
+          .map((b) => ({
+            id: 'r' + b.id,
+            month: b.period.slice(0, 7),
+            place: b.unit_name,
+            party: b.tenant_name,
+            due: b.due,
+            total: b.rent + b.services,
+            paid: b.paid,
+            currency: 'CZK',
+            direction: 'Příjem',
+            state: b.valid ? status(!b.confirmed, b.paid, b.rent + b.services, b.due) : 'Zkontrolovat EL',
+            source: b.cislo_smlouvy,
+          }))
+        const outgoing = costs
+          .filter(
+            (c) =>
+              c.status !== 'zruseno' &&
+              (!propertyId || c.property_id === propertyId || (!!c.unit_id && units?.includes(c.unit_id))),
+          )
+          .map((c) => ({
+            id: 'c' + c.id,
+            month: c.period_year
+              ? String(c.period_year) + (c.period_month ? '-' + String(c.period_month).padStart(2, '0') : '')
+              : '',
+            place: c.unit?.display_name || c.property?.display_name || '—',
+            party: c.payee_name || c.name,
+            due: c.due_date || '',
+            total: Number(c.planned_total),
+            paid: Number(c.paid_total),
+            currency: c.currency,
+            direction: 'Výdaj',
+            state: status(
+              c.status === 'draft',
+              Number(c.paid_total),
+              Number(c.planned_total),
+              c.due_date || '',
+            ),
+            source: c.name,
+          }))
+        set([...incoming, ...outgoing].sort((a, b) => b.month.localeCompare(a.month)))
+      } catch {
+        if (alive && seq === request) warn(true)
+      }
+    }
+    void load()
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        ++seq
+        set([])
+      } else if (event === 'SIGNED_IN') void load()
+    })
+    return () => {
+      alive = false
+      data.subscription.unsubscribe()
+    }
+  }, [ownerId, unitId, propertyId, units])
+  if (error) return <p role="alert">Přehled plateb se nepodařilo načíst.</p>
+  if (!rows) return <p>Načítám přehled…</p>
+  const shown = rows.filter(
+    (r) =>
+      (!direction || r.direction === direction) &&
+      (!period || r.month === period) &&
+      (!states.length || states.includes(r.state)) &&
+      (!min || r.total >= Number(min)) &&
+      (!max || r.total <= Number(max)) &&
+      [r.source, r.party, r.place].join(' ').toLowerCase().includes(query.toLowerCase()),
+  )
+  if (finance) {
+    const valid = rows.filter(
+      (r) =>
+        r.month.startsWith(year + '-') &&
+        r.currency === currency &&
+        !['Návrh', 'Zkontrolovat EL'].includes(r.state),
+    )
+    const monthly = Array.from({ length: 12 }, (_, i) => {
+      const period = year + '-' + String(i + 1).padStart(2, '0')
+      const sum = (dir: string, key: 'total' | 'paid') =>
+        valid.filter((r) => r.month === period && r.direction === dir).reduce((a, r) => a + r[key], 0)
+      return {
+        period,
+        income: sum('Příjem', 'total'),
+        received: sum('Příjem', 'paid'),
+        cost: sum('Výdaj', 'total'),
+        sent: sum('Výdaj', 'paid'),
+      }
+    })
+    const peak = Math.max(1, ...monthly.flatMap((r) => [r.received, r.sent]))
+    return (
+      <section className="hb-rent">
+        <div className="hb-tools">
+          <input aria-label="Rok" type="number" value={year} onChange={(e) => pick(e.target.value)} />
+          <select aria-label="Měna" value={currency} onChange={(e) => denom(e.target.value)}>
+            {Array.from(new Set(['CZK', ...rows.map((r) => r.currency)])).map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+        <p>
+          Podle měsíce předpisu. Zahrnuty jsou platné schválené předpisy a náklady s určeným měsícem, bez
+          archivu. Datum úhrady může spadat do jiného měsíce.
+        </p>
+        <div className="hb-scroll">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  'Období',
+                  'Plán příjmů',
+                  'Přijato',
+                  'Plán výdajů',
+                  'Zaplaceno',
+                  'Rozdíl úhrad',
+                  'Přijato / zaplaceno',
+                ].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {monthly.map((r) => (
+                <tr key={r.period}>
+                  <td>{r.period}</td>
+                  {[r.income, r.received, r.cost, r.sent, r.received - r.sent].map((n, i) => (
+                    <td key={i}>{amount(n, currency)}</td>
+                  ))}
+                  <td>
+                    {[r.received, r.sent].map((n, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          width: (110 * n) / peak,
+                          height: 6,
+                          margin: 2,
+                          background: i ? '#b45309' : '#047857',
+                        }}
+                      />
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )
+  }
+  const detail = shown.find((r) => r.id === focus)
+  if (detail)
+    return (
+      <section className="hb-rent">
+        <button type="button" title="Zpět" aria-label="Zpět" onClick={() => show('')}>
+          ←
+        </button>
+        <h3>{detail.source}</h3>
+        <p>
+          {detail.place} · {detail.party} · {detail.month}
+        </p>
+        <p>
+          {detail.direction} · {detail.state} · splatnost {date(detail.due)}
+        </p>
+        <p>
+          Celkem {amount(detail.total, detail.currency)} · uhrazeno {amount(detail.paid, detail.currency)} ·
+          rozdíl {amount(detail.total - detail.paid, detail.currency)}
+        </p>
+      </section>
+    )
+  return (
+    <section className="hb-rent">
+      <ListView
+        filterValue={query}
+        onFilterChange={search}
+        filterPlaceholder="Místo, osoba, smlouva nebo služba"
+        toolbarRightSlot={
+          <details>
+            <summary>Filtry ({shown.length})</summary>
+            <div className="hb-tools">
+              <select aria-label="Směr" value={direction} onChange={(e) => choose(e.target.value)}>
+                <option value="">Oba směry</option>
+                <option>Příjem</option>
+                <option>Výdaj</option>
+              </select>
+              <input
+                type="month"
+                aria-label="Období"
+                value={period}
+                onChange={(e) => month(e.target.value)}
+              />
+              <input
+                type="number"
+                placeholder="Částka od"
+                value={min}
+                onChange={(e) => lower(e.target.value)}
+              />
+              <input
+                type="number"
+                placeholder="Částka do"
+                value={max}
+                onChange={(e) => upper(e.target.value)}
+              />
+              {Array.from(new Set(rows.map((r) => r.state))).map((s) => (
+                <label key={s}>
+                  <input
+                    type="checkbox"
+                    checked={states.includes(s)}
+                    onChange={(e) =>
+                      filter(e.target.checked ? [...states, s] : states.filter((x) => x !== s))
+                    }
+                  />
+                  {s}
+                </label>
+              ))}
+            </div>
+          </details>
+        }
+        columns={['Období', 'Směr', 'Místo', 'Protistrana', 'Splatnost', 'Celkem', 'Uhrazeno', 'Stav'].map(
+          (key) => ({ key, label: key, width: 150 }),
+        )}
+        rows={shown.map((r) => ({
+          id: r.id,
+          data: {
+            Období: (
+              <button type="button" className="hb-open" onClick={() => show(r.id)}>
+                {r.month || 'Detail'}
+              </button>
+            ),
+            Směr: r.direction,
+            Místo: r.place,
+            Protistrana: r.party,
+            Splatnost: date(r.due),
+            Celkem: amount(r.total, r.currency),
+            Uhrazeno: amount(r.paid, r.currency),
+            Stav: r.state,
+          },
+        }))}
+        onRowDoubleClick={(r) => show(String(r.id))}
+        emptyText="Žádné platby ve výběru."
+      />
+    </section>
+  )
+}

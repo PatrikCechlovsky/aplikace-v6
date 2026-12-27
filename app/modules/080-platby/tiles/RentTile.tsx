@@ -25,6 +25,10 @@ type Contract = {
   sheets: { number: number; start: string; end: string; total: number }[] | null
 }
 type Bill = {
+  owner_id: string
+  unit_id: string
+  archived?: boolean
+  cislo_smlouvy: string
   id: string
   contract_id: string
   unit_name: string
@@ -54,9 +58,13 @@ type Snapshot = Partial<Receipt> & {
 }
 type Mode = 'view' | 'edit' | 'pay' | 'correct' | 'create'
 const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', card: 'Karta', other: 'Jiné' }
-type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
+export type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 
 type Props = {
+  tenantId?: string
+  embedded?: boolean
+  contractId?: string
+  settings?: boolean
   unitId?: string
   view?: 'contracts' | 'payments' | 'tenant'
   onRegisterCommonActions?: (actions: CommonActionId[]) => void
@@ -84,6 +92,7 @@ const current = (c: Contract) => c.start <= today() && (!c.end || c.end >= today
 function state(b: Bill) {
   if (!b.valid) return 'Zkontrolovat EL'
   if (!b.confirmed) return 'Návrh'
+  if (b.balance < 0) return 'Přeplatek'
   if (!b.balance) return 'Uhrazeno'
   return (
     [b.paid ? 'Částečně' : '', b.due < today() ? 'Po splatnosti' : ''].filter(Boolean).join(' · ') ||
@@ -108,7 +117,11 @@ function phase(c: Contract) {
   return c.status === 'aktivni' ? 'Aktivní' : 'Neaktivní'
 }
 export default function RentTile({
+  embedded,
+  contractId,
+  settings,
   unitId,
+  tenantId,
   view = 'payments',
   onRegisterCommonActions,
   onRegisterCommonActionsState,
@@ -196,6 +209,8 @@ export default function RentTile({
   }
   const contracts = (board?.contracts || []).filter(
     (c) =>
+      (!tenantId || c.tenantKey === tenantId) &&
+      (!contractId || c.id === contractId) &&
       (!c.archived || archive) &&
       (!phaseFilter || phase(c) === phaseFilter) &&
       (history || current(c) || (view === 'payments' && phaseFilter !== '')) &&
@@ -205,9 +220,14 @@ export default function RentTile({
     (c, i) => view !== 'tenant' || contracts.findIndex((t) => t.tenantKey === c.tenantKey) === i,
   )
   const thisMonth = today().slice(0, 7)
+  const [filters, reveal] = useState(false)
+  const [minimum, lower] = useState('')
+  const [maximum, upper] = useState('')
   const bills = (board?.bills || []).filter(
     (b) =>
       contracts.some((c) => c.id === b.contract_id) &&
+      (!minimum || b.rent + b.services >= Number(minimum)) &&
+      (!maximum || b.rent + b.services <= Number(maximum)) &&
       (annual ? b.period.startsWith(year + '-') : b.period.startsWith(month)) &&
       (!time ||
         (time === 'past'
@@ -220,14 +240,14 @@ export default function RentTile({
         : state(b).includes(filter)),
   )
   const sum = (field: 'paid' | 'balance') =>
-    money(bills.filter((b) => b.confirmed && b.valid).reduce((a, b) => a + b[field], 0))
+    money(bills.filter((b) => b.confirmed && b.valid).reduce((a, b) => a + Math.max(0, b[field]), 0))
 
   const b = board?.bills.find((x) => x.id === opened)
 
   const c = board?.contracts.find((x) => x.id === b?.contract_id)
   const chosen = bills.find((x) => x.id === selected)
   const correction = b?.history?.find((h) => h.id === receipt)
-  const writable = !unitId && board?.version === 124
+  const writable = !embedded && !unitId && board?.version === 124
   const editable = (item?: Bill) =>
     writable && item?.valid && !board?.contracts.find((x) => x.id === item.contract_id)?.archived
   const paying = mode === 'pay' || mode === 'correct'
@@ -267,11 +287,8 @@ export default function RentTile({
       )
     })
 
-  const formRef = React.useRef<HTMLFormElement>(null)
   const active = b ?? chosen
-  const canEdit = !!editable(active)
   const canPay = !!(editable(active) && active?.confirmed && active.balance > 0)
-  const editing = mode !== 'view'
   const draft = mode === 'edit' && !b?.confirmed
   function back() {
     open(null)
@@ -306,81 +323,19 @@ export default function RentTile({
         toggle(!annual)
         setTime('')
         break
-      case 'close':
-        if (b || editing) back()
-        else window.location.assign('/')
-        break
-      case 'save':
-      case 'rentConfirm': {
-        const form = formRef.current
-        if (form)
-          form.requestSubmit(
-            form.querySelector<HTMLButtonElement>(
-              action === 'save' && draft
-                ? 'button[value="draft"]'
-                : 'button[type="submit"]:not([value="draft"])',
-            ) ?? undefined,
-          )
-        break
-      }
     }
   }
-  const handler = React.useRef(run)
-  React.useLayoutEffect(() => {
-    handler.current = run
-  })
   useEffect(() => {
-    if (unitId || !onRegisterCommonActionHandler) return
-    onRegisterCommonActionHandler((action) => handler.current(action))
-    return () => onRegisterCommonActionHandler(null)
-  }, [unitId, onRegisterCommonActionHandler])
-  useEffect(() => {
-    if (unitId) return
-    const actions: CommonActionId[] = []
-    if (!busy && board) {
-      if (editing) {
-        actions.push('save')
-        if (draft) actions.push('rentConfirm')
-      } else {
-        if (!b) {
-          actions.push(annual ? 'rentList' : 'rentYear', 'rentReload')
-          if (!annual && writable) actions.push('add')
-          if (!annual && chosen) actions.push('view')
-        }
-        if (b || !annual) {
-          if (canEdit) actions.push('edit')
-          if (canPay) actions.push('rentPay')
-        }
-      }
-    }
-    if (!busy) actions.push('close')
-    onRegisterCommonActions?.(actions)
-    onRegisterCommonActionsState?.({
-      viewMode: mode === 'create' ? 'create' : editing ? 'edit' : b ? 'read' : 'list',
-      hasSelection: !!active,
-      isDirty: editing,
-    })
-  }, [
-    unitId,
-    board,
-    busy,
-    editing,
-    draft,
-    b,
-    annual,
-    writable,
-    chosen,
-    active,
-    canPay,
-    canEdit,
-    mode,
-    onRegisterCommonActions,
-    onRegisterCommonActionsState,
-  ])
+    if (embedded || unitId) return
+    onRegisterCommonActions?.([])
+    onRegisterCommonActionsState?.({ viewMode: 'list', hasSelection: false, isDirty: false })
+    onRegisterCommonActionHandler?.(null)
+  }, [embedded, unitId, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
   const tableActions = (
     <div className="common-actions" aria-label="Akce předpisů">
       {!annual && (
         <>
+          <RentIcon icon="filter" label="Filtry" onClick={() => reveal(!filters)} />
           {writable && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
           <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
           {writable && (
@@ -409,6 +364,105 @@ export default function RentTile({
       <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
     </div>
   )
+  const filterPanel = (
+    <div className="hb-tools">
+      {(annual || view !== 'payments') && (
+        <input
+          aria-label="Hledat"
+          placeholder="Jednotka, nájemník, smlouva"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+      )}
+      {unitId && (
+        <label>
+          <input type="checkbox" checked={history} onChange={(e) => show(e.target.checked)} /> Zobrazit
+          historii
+        </label>
+      )}
+      {view === 'payments' && (
+        <>
+          <select
+            aria-label="Období předpisu"
+            value={time}
+            onChange={(e) => {
+              setTime(e.target.value)
+              period('')
+            }}
+          >
+            <option value="">Všechna období</option>
+            <option value="past">Historické</option>
+            <option value="now">Tento měsíc</option>
+            <option value="future">Budoucí</option>
+          </select>
+          <select aria-label="Stav smlouvy" value={phaseFilter} onChange={(e) => setPhase(e.target.value)}>
+            <option value="">Všechny smlouvy</option>
+            {['Aktivní', 'Ve vypořádání', 'Ukončené', 'Neaktivní', 'Budoucí'].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          {!unitId && (
+            <label>
+              <input
+                type="checkbox"
+                checked={archive}
+                onChange={(e) => {
+                  setArchive(e.target.checked)
+                  if (e.target.checked) setPhase('')
+                }}
+              />{' '}
+              Zobrazit archivní
+            </label>
+          )}
+          <select aria-label="Stav" value={filter} onChange={(e) => choose(e.target.value)}>
+            <option value="">Všechny stavy</option>
+            {[
+              'Návrh',
+              'Neuhrazené',
+              'Přeplatek',
+              'Uhrazeno',
+              'Částečně',
+              'Po splatnosti',
+              'Zkontrolovat EL',
+            ].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+          {annual ? (
+            <input type="number" aria-label="Rok" value={year} onChange={(e) => pick(e.target.value)} />
+          ) : (
+            <input
+              aria-label="Měsíc"
+              type="month"
+              value={month}
+              onChange={(e) => {
+                period(e.target.value)
+                setTime('')
+              }}
+            />
+          )}
+
+          <input
+            aria-label="Částka od"
+            placeholder="Částka od"
+            type="number"
+            value={minimum}
+            onChange={(e) => lower(e.target.value)}
+          />
+          <input
+            aria-label="Částka do"
+            placeholder="Částka do"
+            type="number"
+            value={maximum}
+            onChange={(e) => upper(e.target.value)}
+          />
+        </>
+      )}
+      {view !== 'payments' && (
+        <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
+      )}
+    </div>
+  )
   const content =
     mode === 'create' && writable && board ? (
       <section className="hb-rent detail-form">
@@ -418,7 +472,6 @@ export default function RentTile({
         </div>
         {error && <p role="alert">{error}</p>}
         <form
-          ref={formRef}
           className="detail-form__grid detail-form__grid--narrow"
           onSubmit={(e) => {
             e.preventDefault()
@@ -500,7 +553,7 @@ export default function RentTile({
                 : []),
               ['Celkem', money(b.rent + b.services)],
               ['Přijato', money(b.paid)],
-              ['Zbývá', money(b.balance)],
+              [b.balance < 0 ? 'Přeplatek' : 'Zbývá', money(Math.abs(b.balance))],
             ].map(([label, value]) => (
               <label key={label} className="detail-form__field">
                 <span className="detail-form__label">{label}</span>
@@ -573,7 +626,6 @@ export default function RentTile({
               {mode === 'correct' ? 'Oprava úhrady' : paying ? 'Nová úhrada' : 'Úprava předpisu'}
             </h2>
             <form
-              ref={formRef}
               className="detail-form__grid detail-form__grid--narrow"
               onSubmit={(e) => {
                 e.preventDefault()
@@ -730,105 +782,17 @@ export default function RentTile({
       </section>
     ) : (
       <div className="hb-rent">
-        <div className="hb-tools">
-          {(annual || view !== 'payments') && (
-            <input
-              aria-label="Hledat"
-              placeholder="Jednotka, nájemník, smlouva"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-          )}
-          {unitId && (
-            <label>
-              <input type="checkbox" checked={history} onChange={(e) => show(e.target.checked)} /> Zobrazit
-              historii
-            </label>
-          )}
-          {view === 'payments' && (
-            <>
-              <select
-                aria-label="Období předpisu"
-                value={time}
-                onChange={(e) => {
-                  setTime(e.target.value)
-                  period('')
-                }}
-              >
-                <option value="">Všechna období</option>
-                <option value="past">Historické</option>
-                <option value="now">Tento měsíc</option>
-                <option value="future">Budoucí</option>
-              </select>
-              <select
-                aria-label="Stav smlouvy"
-                value={phaseFilter}
-                onChange={(e) => setPhase(e.target.value)}
-              >
-                <option value="">Všechny smlouvy</option>
-                {['Aktivní', 'Ve vypořádání', 'Ukončené', 'Neaktivní', 'Budoucí'].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-              {!unitId && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={archive}
-                    onChange={(e) => {
-                      setArchive(e.target.checked)
-                      if (e.target.checked) setPhase('')
-                    }}
-                  />{' '}
-                  Zobrazit archivní
-                </label>
-              )}
-              <select aria-label="Stav" value={filter} onChange={(e) => choose(e.target.value)}>
-                <option value="">Všechny stavy</option>
-                {['Návrh', 'Neuhrazené', 'Uhrazeno', 'Částečně', 'Po splatnosti', 'Zkontrolovat EL'].map(
-                  (v) => (
-                    <option key={v}>{v}</option>
-                  ),
-                )}
-              </select>
-              {annual ? (
-                <input type="number" aria-label="Rok" value={year} onChange={(e) => pick(e.target.value)} />
-              ) : (
-                <input
-                  aria-label="Měsíc"
-                  type="month"
-                  value={month}
-                  onChange={(e) => {
-                    period(e.target.value)
-                    setTime('')
-                  }}
-                />
-              )}
-
-              {annual && tableActions}
-            </>
-          )}
-          {view !== 'payments' && (
-            <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
-          )}
-        </div>
+        {(annual || view !== 'payments') && filterPanel}
+        {annual && tableActions}
         {error && <p role="alert">{error}</p>}
         {!board && !error && 'Načítám…'}
         {board && (
           <>
-            {view === 'payments' && (
-              <p>
-                {!unitId && !writable && 'Úpravy vyžadují migraci 124. '}Potvrzené předpisy ve výběru ·
-                přijato <b>{sum('paid')}</b> · zbývá <b>{sum('balance')}</b>
-              </p>
-            )}
-            {view !== 'payments' || !unitId ? (
-              <details open={view !== 'payments'}>
-                <summary>
-                  {unitId ? 'Historie a platnost' : 'Smlouvy · příprava předpisů a nastavení QR'}
-                </summary>
+            {view !== 'payments' ? (
+              <details open>
+                <summary>{unitId ? 'Historie a platnost' : 'Platební údaje, QR a rozesílka'}</summary>
                 {list.map((c) => (
-                  <details key={c.id}>
+                  <details key={c.id} open={!!contractId}>
                     <summary>
                       {c.unit} · {c.tenant} ·{' '}
                       {view === 'tenant' ? 'Smlouvy' : c.number + ' · ' + fmt(c.start) + ' – ' + fmt(c.end)}
@@ -845,7 +809,7 @@ export default function RentTile({
                           ))}
                         </div>
                       ))}
-                    {!unitId && !c.archived && (
+                    {settings && !c.archived && (
                       <>
                         {c.channel && c.channel !== 'off' && (
                           <RentIcon
@@ -855,12 +819,6 @@ export default function RentTile({
                             onClick={() => act(c.id, 'disable')}
                           />
                         )}
-                        <RentIcon
-                          icon="sync"
-                          label="Doplnit návrhy z EL"
-                          disabled={busy}
-                          onClick={() => act(c.id, 'sync')}
-                        />
                         <form
                           onSubmit={(e) => {
                             e.preventDefault()
@@ -922,7 +880,12 @@ export default function RentTile({
 
             {view === 'payments' && !annual && (
               <ListView
-                toolbarRightSlot={tableActions}
+                toolbarRightSlot={
+                  <div>
+                    {tableActions}
+                    {filters && filterPanel}
+                  </div>
+                }
                 columns={columns.map((column) => ({
                   ...column,
                   sortable: true,
@@ -959,6 +922,12 @@ export default function RentTile({
                   },
                 }))}
               />
+            )}
+            {view === 'payments' && (
+              <p>
+                {!embedded && !unitId && !writable && 'Úpravy vyžadují migraci 124. '}Potvrzené předpisy ve
+                výběru · přijato <b>{sum('paid')}</b> · zbývá <b>{sum('balance')}</b>
+              </p>
             )}
             {view === 'payments' && annual && (
               <div className="hb-scroll">
@@ -1009,7 +978,7 @@ export default function RentTile({
         )}
       </div>
     )
-  return unitId ? (
+  return embedded || unitId ? (
     content
   ) : (
     <div className="tile-layout">

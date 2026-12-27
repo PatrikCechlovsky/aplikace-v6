@@ -5,6 +5,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useState } from 'react'
+import SheetPlan from './SheetPlan'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import EvidenceSheetDetailForm, { type EvidenceSheetFormValue } from './EvidenceSheetDetailForm'
 import EvidenceSheetUsersTab from './EvidenceSheetUsersTab'
@@ -18,7 +19,6 @@ import {
   listEvidenceSheetServices,
   listEvidenceSheetUsers,
   updateEvidenceSheet,
-  activateEvidenceSheet,
   type EvidenceSheetRow,
 } from '@/app/lib/services/contractEvidenceSheets'
 
@@ -92,23 +92,8 @@ export default function EvidenceSheetDetailFrame({
     }
   }, [sheet, pendingValue, toast, onSheetUpdated])
 
-  const handleRelease = useCallback(async () => {
-    if (!sheet || sheet.status !== 'draft') return
-
-    setIsProcessing(true)
-    try {
-      const activated = await activateEvidenceSheet(sheet.id)
-      setSheet(activated)
-      setPendingValue(null)
-      toast.showSuccess('Evidenční list aktivován')
-      await onSheetUpdated?.()
-    } catch (err: any) {
-      logger.error('activate evidence sheet failed', err)
-      toast.showError(err?.message ?? 'Nepodařilo se aktivovat evidenční list')
-    } finally {
-      setIsProcessing(false)
-    }
-  }, [sheet, toast, onSheetUpdated])
+  const [section, setSection] = useState<DetailSectionId>('detail')
+  const handleRelease = () => setSection('paymentPlan')
 
   useEffect(() => {
     let mounted = true
@@ -214,7 +199,7 @@ export default function EvidenceSheetDetailFrame({
     },
   ]
 
-  const isLocked = readOnly
+  const isLocked = readOnly || sheet?.status !== 'draft'
   const detailViewMode: DetailViewMode = isLocked ? 'view' : 'edit'
 
   return (
@@ -240,9 +225,9 @@ export default function EvidenceSheetDetailFrame({
         </div>
       )}
       <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'hidden' }}>
-        <DetailView
+        <DetailView initialActiveId={section} onActiveSectionChange={setSection}
         mode={detailViewMode}
-        sectionIds={['detail', 'users', 'services', 'attachments', 'system'] as DetailSectionId[]}
+        sectionIds={['detail', 'users', 'services', 'paymentPlan', 'attachments', 'system'] as DetailSectionId[]}
         ctx={{
           entityType: 'contract_evidence_sheets',
           entityId: sheet.id,
@@ -280,7 +265,12 @@ export default function EvidenceSheetDetailFrame({
               onCountChange={setUsersCount}
             />
           ),
-          servicesContent: (
+          paymentPlanContent: pendingValue ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan key={sheet.id} id={sheet.id} readOnly={readOnly} onActivated={()=>{
+                setSheet({...sheet,status:'active'})
+                setPendingValue(null)
+                void onSheetUpdated?.()
+              }} />,
+            servicesContent: (
             <EvidenceSheetServicesTab
               sheetId={sheet.id}
               validFrom={sheet.valid_from}

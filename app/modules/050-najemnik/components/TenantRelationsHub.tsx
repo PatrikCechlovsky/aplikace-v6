@@ -4,6 +4,7 @@
 
 'use client'
 
+import RentTile from '@/app/modules/080-platby/tiles/RentTile'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailTabs, { type DetailTabItem } from '@/app/UI/DetailTabs'
 import ListView, { type ListViewColumn, type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -1037,7 +1038,7 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
       { id: 'units', label: `Jednotky (${unitsRows.length})` },
       { id: 'tenant', label: `Nájemník (${tenantRows.length})` },
       { id: 'contracts', label: `Smlouvy (${contractRows.length})` },
-      { id: 'payments', label: 'Platby (0)' },
+      { id: 'payments', label: 'Platby' },
       { id: 'energy', label: 'Energie (0)' },
     ]
   }, [landlordsRows.length, propertiesRows.length, unitsRows.length, tenantRows.length, contractRows.length])
@@ -1409,23 +1410,7 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
           </div>
         )}
 
-        {activeTab === 'payments' && (
-          <div className="relation-pane">
-            <div className="relation-pane__list">
-              <ListView
-                columns={[{ key: 'name', label: 'Platby', width: 260 }]}
-                rows={[]}
-                filterValue={placeholderFilter}
-                onFilterChange={setPlaceholderFilter}
-                emptyText="Zatím nejsou žádné platby."
-                tableWrapperMaxHeight={MAX_RELATION_ROWS_HEIGHT}
-              />
-            </div>
-            <div className="relation-pane__detail">
-              <div className="detail-form__hint">Detail plateb bude dostupný po doplnění vazeb.</div>
-            </div>
-          </div>
-        )}
+        {activeTab === 'payments' && <RentTile embedded key={tenantId} tenantId={tenantId} />}
 
         {activeTab === 'energy' && (
           <div className="relation-pane">

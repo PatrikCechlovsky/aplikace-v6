@@ -1,0 +1,555 @@
+'use client'
+import React, { useEffect, useState } from 'react'
+import { supabase } from '@/app/lib/supabaseClient'
+import { getIcon, type IconKey } from '@/app/UI/icons'
+import ListView from '@/app/UI/ListView'
+import './sheet-plan.css'
+
+type Row = {
+  id: string
+  period: string
+  rent: number
+  services: number
+  due: string | null
+  paid: number
+  confirmed: boolean
+  full: boolean
+  valid: boolean
+  reason: string | null
+}
+type Plan = {
+  sheet: string
+  status: string
+  start: string
+  end: string | null
+  day: number | null
+  contract: string
+  rent: number
+  services: number
+  rows: Row[]
+  events: { date: string; op: string; before: Row | null; after: Row | null }[]
+}
+const money = (n: number) => n.toLocaleString('cs-CZ', { style: 'currency', currency: 'CZK' })
+const fmt = (d: string | null) => (d ? d.split('-').reverse().join('.') : '—')
+const month = (d: string) => d.slice(5, 7) + '/' + d.slice(0, 4)
+const total = (rows: Row[]) => money(rows.reduce((a, x) => a + x.rent + x.services, 0))
+const shift = (ym: string, n: number) =>
+  new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1)).toISOString().slice(0, 7)
+const names: Record<string, string> = {
+  approve: 'Schválit vybrané',
+  cancel: 'Zrušit návrhy',
+  recalculate: 'Přepočítat podle EL',
+  edit: 'Upravit návrh',
+  generate: 'Vytvořit plán',
+  replace: 'Nahrazení z nového EL',
+  activate: 'Aktivovat EL',
+  detail: 'Detail předpisu',
+}
+function Icon({
+  icon,
+  title,
+  click,
+  disabled = false,
+}: {
+  icon: IconKey
+  title: string
+  click: () => void
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      className="common-actions__btn"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onClick={click}
+    >
+      <span aria-hidden="true">{getIcon(icon)}</span>
+      <span className="common-actions__label">{title}</span>
+    </button>
+  )
+}
+export default function SheetPlan({
+  id,
+  readOnly,
+  onActivated,
+}: {
+  id: string
+  readOnly: boolean
+  onActivated: () => void
+}) {
+  const [plan, set] = useState<Plan>()
+  const [error, warn] = useState('')
+  const [notice, info] = useState('')
+  const [revision, load] = useState(0)
+  const [query, search] = useState('')
+  const [ids, pick] = useState<string[]>([])
+  const [action, go] = useState('')
+  const [focus, show] = useState('')
+  const [busy, lock] = useState(false)
+  const [range, choose] = useState('all')
+  const [from, start] = useState('')
+  const [to, end] = useState('')
+  const [day, setDay] = useState('')
+  const [status, filter] = useState('')
+  useEffect(() => {
+    let live = true
+    set(undefined)
+    warn('')
+    go('')
+    pick([])
+    show('')
+    supabase.rpc('sheet_plan', { p_sheet: id, p_op: 'read', p: {} }).then(({ data, error }) => {
+      if (!live) return
+      if (error) {
+        warn(error.code === 'PGRST202' ? 'Platební plán čeká na migraci 125.' : error.message)
+        return
+      }
+      const p = data as Plan
+      set(p)
+      start(p.start.slice(0, 7))
+      end(p.end?.slice(0, 7) || shift(p.start.slice(0, 7), 11))
+      choose(p.end ? 'all' : 'custom')
+      setDay(String(p.day || ''))
+    })
+    return () => {
+      live = false
+    }
+  }, [id, revision])
+  if (!plan || plan.sheet !== id) return <p role="status">{error || 'Načítám plán…'}</p>
+  const p = plan
+  const draft = p.status === 'draft'
+  const low = p.start.slice(0, 7),
+    high = p.end?.slice(0, 7)
+  const current = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' }).slice(0, 7)
+  const anchor = current > low ? current : low
+  const limit = (v: string) => (high && high < v ? high : v)
+  const ranges: Record<string, string[]> = {
+    all: [low, high || ''],
+    year: [anchor, limit(shift(anchor, 11))],
+    dec: [anchor, limit(anchor.slice(0, 4) + '-12')],
+  }
+  const available = p.rows.filter(
+    (r) =>
+      (!status || status === (r.confirmed ? 'approved' : 'draft')) &&
+      [month(r.period), r.period, fmt(r.due), r.reason].join(' ').toLowerCase().includes(query.toLowerCase()),
+  )
+  const candidates = available.filter((x) => !x.confirmed && x.valid)
+  const selected = candidates.filter((r) => ids.includes(r.id))
+  const row = p.rows.find((x) => x.id === focus)
+  const review =
+    action === 'activate' ? p.rows : action === 'detail' || action === 'edit' ? (row ? [row] : []) : selected
+  const changed = action === 'activate'
+  const first =
+    from && to && to >= from
+      ? (+to.slice(0, 4) - +from.slice(0, 4)) * 12 + +to.slice(5) - +from.slice(5) + 1
+      : 0
+  const missing =
+    first - p.rows.filter((r) => r.period.slice(0, 7) >= from && r.period.slice(0, 7) <= to).length
+  const enter = (a: string) => {
+    warn('')
+    info('')
+    go(a)
+  }
+  async function apply(data: FormData) {
+    if (busy || readOnly) return
+    lock(true)
+    warn('')
+    try {
+      const { data: count, error } = await supabase.rpc('sheet_plan', {
+        p_sheet: id,
+        p_op: action,
+        p: {
+          ...Object.fromEntries(data),
+          expected: p,
+          ids: action === 'edit' ? [focus] : selected.map((x) => x.id),
+          from,
+          to,
+          day: Number(day),
+          reviewed: changed,
+          partial: selected.length === 1 && !selected[0].full,
+        },
+      })
+      if (error) {
+        warn(error.message)
+        return
+      }
+      info(
+        changed
+          ? 'EL aktivován. Zkontrolujte plán před schválením.'
+          : names[action] + ' · počet změn ' + count,
+      )
+      if (changed) onActivated()
+      load((v) => v + 1)
+    } catch {
+      warn('Zkontrolujte připojení a obnovte plán.')
+    } finally {
+      lock(false)
+    }
+  }
+  let gap = low
+  for (const r of p.rows) {
+    if (r.period.slice(0, 7) !== gap || !r.confirmed || !r.valid) break
+    gap = shift(gap, 1)
+  }
+  const days = Math.ceil((Date.parse(gap + '-01T00:00:00') - Date.now()) / 86400000)
+  const back = <Icon title="Zpět" icon="chevron-left" click={() => enter('')} disabled={busy} />
+  const tools = (
+    <div className="common-actions">
+      {!draft && !readOnly && <Icon icon="add" title="Vytvořit plán" click={() => enter('generate')} />}
+      <Icon icon="eye" title="Zobrazit předpis" disabled={!row} click={() => enter('detail')} />
+      {!readOnly && !draft && (
+        <>
+          <Icon
+            icon="edit"
+            title="Upravit návrh"
+            disabled={!row || row.confirmed || !row.valid}
+            click={() => enter('edit')}
+          />
+          <Icon
+            icon="check"
+            title="Schválit vybrané"
+            disabled={!selected.length}
+            click={() => enter('approve')}
+          />
+          <Icon
+            icon="sync"
+            title="Přepočítat návrhy"
+            disabled={!selected.length}
+            click={() => enter('recalculate')}
+          />
+          <Icon
+            icon="close"
+            title="Zrušit návrhy"
+            disabled={!selected.length}
+            click={() => enter('cancel')}
+          />
+        </>
+      )}
+      {!readOnly && draft && (
+        <Icon icon="check" title="Zkontrolovat aktivaci" click={() => enter('activate')} />
+      )}
+      <Icon icon="refresh" title="Obnovit" click={() => load((v) => v + 1)} />
+    </div>
+  )
+  return (
+    <section className="sheet-plan">
+      <header>
+        {action && back}
+        <b>{action ? names[action] : p.contract}</b>
+        <span>
+          {fmt(p.start)} – {p.end ? fmt(p.end) : 'bez konce'} · {money(p.rent + p.services)} měsíčně
+        </span>
+      </header>
+      {p.status === 'active' && (!high || gap <= high) && days <= 60 && (
+        <p role="status" className={days <= 7 ? 'plan-urgent' : days <= 30 ? 'plan-soon' : ''}>
+          První měsíc bez platného schváleného předpisu je {gap.slice(5)}/{gap.slice(0, 4)}
+          {days > 0 ? ' · začíná za ' + days + ' dní' : ''}.
+        </p>
+      )}
+      {readOnly && <p>Pro změny otevřete smlouvu v režimu úprav.</p>}
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+      {action ? (
+        <form
+          className="detail-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void apply(new FormData(e.currentTarget))
+          }}
+        >
+          {action === 'generate' ? (
+            <>
+              <div className="detail-form__grid detail-form__grid--narrow">
+                <label>
+                  Rozsah
+                  <select
+                    className="detail-form__input"
+                    value={range}
+                    onChange={(e) => {
+                      const key = e.target.value
+                      choose(key)
+                      if (key !== 'custom') {
+                        start(ranges[key][0])
+                        end(ranges[key][1])
+                      }
+                    }}
+                  >
+                    <option value="all" disabled={!high}>
+                      Celá platnost EL
+                    </option>
+                    <option value="year" disabled={!!high && high < anchor}>
+                      12 měsíců od aktuálního nebo prvního měsíce
+                    </option>
+                    <option value="dec" disabled={!!high && high < anchor}>
+                      Do konce roku
+                    </option>
+                    <option value="custom">Vlastní období</option>
+                  </select>
+                </label>
+                <label>
+                  Od
+                  <input
+                    className="detail-form__input"
+                    type="month"
+                    min={low}
+                    max={high}
+                    value={from}
+                    required
+                    readOnly={range !== 'custom'}
+                    onChange={(e) => start(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Do
+                  <input
+                    className="detail-form__input"
+                    type="month"
+                    min={from}
+                    max={high}
+                    value={to}
+                    required
+                    readOnly={range !== 'custom'}
+                    onChange={(e) => end(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Den splatnosti v předchozím měsíci
+                  <input
+                    className="detail-form__input"
+                    type="number"
+                    value={day}
+                    min={1}
+                    max={31}
+                    required
+                    onChange={(e) => setDay(e.target.value)}
+                  />
+                </label>
+              </div>
+              <p>
+                Nájemné {money(p.rent)} · služby {money(p.services)} · měsíců {first} · nových návrhů{' '}
+                {missing} za {money(missing * (p.rent + p.services))}
+              </p>
+              <p>Existující předpisy zůstanou beze změny. U neúplných měsíců ověřte částku jednotlivě.</p>
+            </>
+          ) : (
+            <>
+              {changed && (
+                <p>
+                  Nový EL nahradí částky níže. Schválení i úhrady zůstanou zachované. Kladný rozdíl je
+                  doplatek, záporný přeplatek.
+                </p>
+              )}
+              {changed && (
+                <label>
+                  <input type="checkbox" name="generate" defaultChecked={!!p.day} /> Doplnit chybějící návrhy{' '}
+                  {high ? 'do konce platnosti' : 'na prvních 12 měsíců'}
+                </label>
+              )}
+              {changed && !p.day && (
+                <label>
+                  Den splatnosti v předchozím měsíci pro nové návrhy
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={day}
+                    onChange={(e) => setDay(e.target.value)}
+                  />
+                </label>
+              )}
+              {action === 'cancel' && (
+                <p>Vybrané návrhy zmizí z plateb. Záznam o zrušení zůstane v historii plánu.</p>
+              )}
+              {action === 'approve' && <p>Schválením umožníte evidenci úhrad. Teď se nikomu nic neodešle.</p>}
+              {action === 'recalculate' && (
+                <p>Nájemné a služby se převezmou z EL, splatnost ze smlouvy. Ruční úpravy se nepřepíšou.</p>
+              )}
+              {review.map((r) => (
+                <p key={r.id}>
+                  <b>{month(r.period)}</b> · {fmt(r.due)} · {money(r.rent)} + {money(r.services)} ={' '}
+                  {money(r.rent + r.services)} · {r.confirmed ? 'Schváleno' : 'Návrh'} · uhrazeno{' '}
+                  {money(r.paid)} {r.reason} {!r.full && ' · Neúplný měsíc'}
+                  {changed && (
+                    <b>
+                      {' '}
+                      → {money(p.rent + p.services)} · rozdíl po úhradách{' '}
+                      {money(p.rent + p.services - r.paid)}
+                    </b>
+                  )}
+                </p>
+              ))}
+              {action === 'edit' && row && (
+                <div className="detail-form__grid detail-form__grid--narrow">
+                  <label>
+                    Splatnost
+                    <input
+                      className="detail-form__input"
+                      required
+                      type="date"
+                      name="due"
+                      defaultValue={row.due || ''}
+                    />
+                  </label>
+                  <label>
+                    Nájemné
+                    <input
+                      className="detail-form__input"
+                      type="number"
+                      required
+                      min={0}
+                      step=".01"
+                      name="rent"
+                      defaultValue={row.rent}
+                    />
+                  </label>
+                  <label>
+                    Služby
+                    <input
+                      className="detail-form__input"
+                      type="number"
+                      required
+                      min={0}
+                      step=".01"
+                      name="services"
+                      defaultValue={row.services}
+                    />
+                  </label>
+                  <label>
+                    Důvod
+                    <input className="detail-form__input" name="reason" maxLength={500} required />
+                  </label>
+                </div>
+              )}
+              {review.length > 0 && <b>Celkem {total(review)}</b>}
+            </>
+          )}
+          {action !== 'detail' && (
+            <div className="common-actions">
+              <button
+                className="common-actions__btn"
+                type="submit"
+                title={names[action]}
+                aria-label={names[action]}
+                disabled={busy || (action === 'generate' && !missing)}
+              >
+                {getIcon('check')}
+                <span className="common-actions__label">{names[action]}</span>
+              </button>
+            </div>
+          )}
+        </form>
+      ) : (
+        <>
+          {draft && (
+            <p>Koncept EL. Níže jsou předpisy, které by změna ovlivnila. Před aktivací uložte úpravy EL.</p>
+          )}
+          <ListView
+            columns={[
+              ...(!draft && !readOnly ? [{ key: 'select', width: 54, label: 'Výběr' }] : []),
+              ...['Období', 'Splatnost', 'Nájemné', 'Služby', 'Celkem', 'Uhrazeno', 'Stav'].map((key) => ({
+                key,
+                label: key,
+                width: key === 'Stav' ? 185 : 125,
+              })),
+            ]}
+            rows={available.map((r) => ({
+              id: r.id,
+              data: {
+                select:
+                  !r.confirmed && r.valid ? (
+                    <input
+                      type="checkbox"
+                      aria-label={'Vybrat ' + month(r.period)}
+                      checked={ids.includes(r.id)}
+                      onChange={(e) =>
+                        pick(e.target.checked ? [...ids, r.id] : ids.filter((x) => x !== r.id))
+                      }
+                    />
+                  ) : null,
+                Období: month(r.period),
+                Splatnost: fmt(r.due),
+                Nájemné: money(r.rent),
+                Služby: money(r.services),
+                Celkem: money(r.rent + r.services),
+                Uhrazeno: money(r.paid),
+                Stav: (
+                  <span className={r.confirmed ? 'approved' : 'proposal'}>
+                    {!r.valid
+                      ? 'Zkontrolovat EL'
+                      : r.confirmed
+                        ? 'Schváleno'
+                        : !r.full
+                          ? 'Neúplný měsíc'
+                          : 'Návrh'}
+                  </span>
+                ),
+              },
+            }))}
+            filterValue={query}
+            onFilterChange={(v) => {
+              search(v)
+              pick([])
+              show('')
+            }}
+            filterPlaceholder="Hledat období nebo důvod"
+            selectedId={focus}
+            onRowClick={(r) => show(String(r.id))}
+            onRowDoubleClick={(r) => {
+              show(String(r.id))
+              enter('detail')
+            }}
+            toolbarRightSlot={tools}
+            tableWrapperMaxHeight="43vh"
+            emptyText="Žádné předpisy ve výběru."
+          />
+          <footer>
+            {!readOnly && !draft && (
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={!candidates.length}
+                  checked={!!candidates.length && selected.length === candidates.length}
+                  onChange={(e) => pick(e.target.checked ? candidates.map((r) => r.id) : [])}
+                />{' '}
+                Všechny viditelné návrhy
+              </label>
+            )}
+            <select
+              aria-label="Stav plánu"
+              value={status}
+              onChange={(e) => {
+                filter(e.target.value)
+                show('')
+                pick([])
+              }}
+            >
+              <option value="">Všechny</option>
+              <option value="draft">Návrhy</option>
+              <option value="approved">Schválené</option>
+            </select>
+            <span>
+              Vybráno {selected.length} · {total(selected)}
+            </span>
+            <b>
+              Celý plán {p.rows.length} · {total(p.rows)}
+            </b>
+          </footer>
+          {!!p.events.length && (
+            <details>
+              <summary>Historie plánu</summary>
+              {p.events.map((ev, i) => (
+                <p key={i}>
+                  {new Date(ev.date).toLocaleString('cs-CZ')} · {names[ev.op]} ·{' '}
+                  {month((ev.after || ev.before)!.period)} · {ev.before && total([ev.before])}{' '}
+                  {ev.after && '→ ' + total([ev.after])}
+                </p>
+              ))}
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

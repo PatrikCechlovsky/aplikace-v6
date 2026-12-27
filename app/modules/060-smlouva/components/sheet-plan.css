@@ -1,0 +1,46 @@
+.sheet-plan {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  padding: 8px;
+}
+.sheet-plan :is(header, footer, .listview__toolbar, .common-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-plan :is(header, footer) {
+  margin: 10px 0;
+  justify-content: space-between;
+}
+.sheet-plan :is(.listview__toolbar-right, .listview__toolbar-left, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+.sheet-plan :is(input, select) {
+  max-width: 100%;
+}
+.sheet-plan .common-actions__btn:is(:focus-visible, :hover) .common-actions__label {
+  opacity: 1;
+  max-width: 15rem;
+}
+.sheet-plan :is(.approved, .proposal) {
+  padding: 3px 9px;
+  border-radius: 20px;
+  color: white;
+  background: #087868;
+}
+.sheet-plan .proposal {
+  background: #92400e;
+}
+.sheet-plan [role='alert'] {
+  color: #be3030;
+}
+@media (max-width: 600px) {
+  .sheet-plan .detail-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sheet-plan .plan-urgent {color: #b91c1c; font-weight: bold}
+.sheet-plan .plan-soon {color: #92400e}

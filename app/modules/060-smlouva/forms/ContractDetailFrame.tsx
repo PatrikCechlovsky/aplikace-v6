@@ -12,6 +12,7 @@ import createLogger from '@/app/lib/logger'
 import { formatDateTime } from '@/app/lib/formatters/formatDateTime'
 import { listAttachments } from '@/app/lib/attachments'
 import { listUnits } from '@/app/lib/services/units'
+import RentTile from '@/app/modules/080-platby/tiles/RentTile'
 import { listProperties, listContractPrefixes } from '@/app/lib/services/properties'
 import { listLandlords } from '@/app/lib/services/landlords'
 import { listTenants } from '@/app/lib/services/tenants'
@@ -652,7 +653,7 @@ export default function ContractDetailFrame({
   const content = (
     <DetailView
       mode={detailViewMode}
-      sectionIds={['detail', 'evidence', 'delegates', 'accounts', 'attachments', 'system']}
+      sectionIds={['detail', 'relations', 'evidence', 'delegates', 'accounts', 'attachments', 'system']}
       initialActiveId={initialSectionId ?? 'detail'}
       onActiveSectionChange={onActiveSectionChange}
       ctx={{
@@ -731,7 +732,9 @@ export default function ContractDetailFrame({
             }}
           />
         ),
-        accountsContent: (
+        relationsContent: !isNewId(resolvedContract.id) && <><h3>Platby smlouvy</h3><RentTile key={resolvedContract.id} contractId={resolvedContract.id} embedded /></>,
+        accountsContent: (<>
+
           <ContractAccountsTab
             tenantId={formValue.tenantId || null}
             landlordId={formValue.landlordId || null}
@@ -749,7 +752,8 @@ export default function ContractDetailFrame({
               markDirtyIfChanged(formValueRef.current)
             }}
           />
-        ),
+          {!isNewId(resolvedContract.id) && <RentTile contractId={resolvedContract.id} embedded settings={!readOnly} view="contracts" />}
+          </>),
         systemBlocks,
       }}
     />

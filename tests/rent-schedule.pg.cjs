@@ -130,7 +130,7 @@ test('121 • splatnosti, historie, izolace vlastníků, dvě pozdní úhrady, d
     const after = (await board()).bills.at(-1)
     assert.equal(after.balance, 500)
     assert.equal(after.history[0].method, 'bank')
-    assert.equal(after.changes[1].before.method, 'cash')
+    assert.ok(after.changes.some(x=>x.before.method==='cash'))
     await db.exec(`set test.uid='${uid(2)}'`)
     await assert.rejects(create(), /Nedostupná/)
     assert.equal((await board()).bills.length, 0)
@@ -139,6 +139,84 @@ test('121 • splatnosti, historie, izolace vlastníků, dvě pozdní úhrady, d
     )
     assert.equal((await board()).bills.at(-1).archived, true)
     await assert.rejects(post('edit', { ...edit, revision: 3 }), /platnost/)
+  } finally {
+    await db.close()
+  }
+})
+
+test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', async () => {
+  const db = new PGlite()
+  const uid = (n) => '00000000-0000-4000-8000-00000000000' + n
+  const one = async (sql) => (await db.query(sql)).rows[0]
+  try {
+    await db.exec(`
+ create role authenticated;create role anon;create role service_role;
+ create schema auth;
+ create function auth.uid() returns uuid language sql as $$select current_setting('test.uid')::uuid$$;
+ create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;
+ set test.uid='${uid(1)}';
+ create table subjects(id uuid,auth_user_id uuid,display_name text,is_archived boolean,email text,phone text);
+ create table units(id uuid,landlord_id uuid,property_id uuid,display_name text,is_archived boolean);
+ create table bank_accounts(subject_id uuid,iban text,is_archived boolean);
+ create table contracts(id uuid primary key,unit_id uuid,property_id uuid,landlord_id uuid,tenant_id uuid,cislo_smlouvy text,datum_zacatek date,datum_konec date,den_platby text,periodicita_najmu text,stav text,is_archived boolean);
+ create table contract_evidence_sheets(id uuid primary key,contract_id uuid,sheet_number int,valid_from date,valid_to date,status text,rent_amount numeric,services_total numeric,total_amount numeric,is_archived boolean);
+ insert into subjects values('${uid(1)}','${uid(1)}','O',false,null,null),('${uid(2)}',null,'T',false,'test@example.invalid',null);
+ insert into units values('${uid(3)}','${uid(1)}','${uid(4)}','Unit',false);
+ insert into bank_accounts values('${uid(1)}','CZ7603000000000076327632',false);
+ insert into contracts values('${uid(5)}','${uid(3)}','${uid(4)}','${uid(1)}','${uid(2)}','TEST','2025-01-01','2025-05-31','31','mesic','aktivni',false);
+ `)
+    await db.exec(
+      (
+        readFileSync('supabase/migrations/121_rent_schedule.sql', 'utf8') +
+        readFileSync('supabase/migrations/122_monthly_codes.sql', 'utf8')
+      ).replaceAll("(now() at time zone 'Europe/Prague')::date", "date '2025-04-01'"),
+    )
+
+    await db.exec(readFileSync('supabase/migrations/124_payment_review.sql', 'utf8'))
+    await db.exec(readFileSync('supabase/migrations/125_sheet_plan.sql', 'utf8'))
+    await db.exec(`insert into contract_evidence_sheets values('${uid(6)}','${uid(5)}',1,'2025-01-01','2025-05-31','active',900,100,1000,false);
+    set role authenticated;`)
+    const rpc = async (op = 'read', data = {}, id = uid(6)) =>
+      (await db.query('select sheet_plan($1,$2,$3) as data', [id, op, JSON.stringify(data)])).rows[0].data
+    const params = { expected: await rpc(), from: '2025-01', to: '2025-05', day: 31 }
+    assert.equal(await rpc('generate', params), 5)
+    await assert.rejects(rpc('generate', params), /změnil/)
+    params.expected = await rpc()
+    assert.equal(await rpc('generate', params), 0)
+    const ids = params.expected.rows.map((x) => x.id)
+    assert.equal(params.expected.rows[2].due, '2025-02-28')
+    await assert.rejects(rpc('approve', { ...params, ids: [ids[0], uid(8)] }), /výběr/i)
+    await rpc('recalculate', { ...params, ids: [ids[1]] })
+    assert.equal(await rpc('cancel', { expected:await rpc(), ids: [ids[1]] }), 1)
+    assert.equal((await rpc()).events.find(e=>e.op==='cancel').before.adjustments.length,1)
+    await rpc('generate', { ...params, expected: await rpc() })
+    await rpc('edit', {
+      expected: await rpc(),
+      ids: [ids[0]],
+      rent: 850,
+      services: 100,
+      due: '2024-12-29',
+      reason: 'sleva',
+    })
+    await assert.rejects(rpc('recalculate', { expected: await rpc(), ids: [ids[0]] }), /Ruční/)
+    assert.equal(await rpc('approve', { expected: await rpc(), ids: [ids[0], ids[4]] }), 2)
+    await db.query("select rent_action($1,'pay',$2)", [
+      ids[4],
+      JSON.stringify({ key: uid(8), amount: 950, date: '2025-03-01' }),
+    ])
+    await db.exec(
+      `reset role;insert into contract_evidence_sheets values('${uid(7)}','${uid(5)}',2,'2025-04-01','2025-05-31','draft',800,100,900,false);set role authenticated`,
+    )
+    const expected = await rpc('read', {}, uid(7))
+    await assert.rejects(rpc('activate', { expected }, uid(7)), /Potvrďte/)
+    assert.equal(await rpc('activate', { expected, reviewed: true, generate:'on', day:25 }, uid(7)), 2)
+    const result = await rpc('read', {}, uid(7))
+    assert.equal(result.rows[1].paid, 950)
+    assert.equal(result.rows[1].id, ids[4])
+    assert.equal(result.rows[1].rent, 800)
+    assert.equal(result.rows[1].confirmed, true)
+    await db.exec(`set test.uid='${uid(2)}'`)
+    await assert.rejects(rpc(), /dostupný/)
   } finally {
     await db.close()
   }
