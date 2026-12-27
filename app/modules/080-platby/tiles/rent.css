@@ -15,7 +15,7 @@
 }
 .hb-rent
   :is(.hb-tools, details, form)
-  :is(input, button, select):not(.detail-form__input),
+  :is(input, select):not(.detail-form__input),
 .hb-scroll button {
   border: 1px solid #9298ba;
   border-radius: 8px;
@@ -25,11 +25,11 @@
   padding: 7px;
   max-width: 100%;
 }
-.hb-rent :is(summary, button) {
+.hb-rent :is(summary, button:not(.common-actions__btn)) {
   cursor: pointer;
   font-weight: 600;
 }
-.hb-rent button:hover {
+.hb-rent button:not(.common-actions__btn):hover {
   background: #6366f122;
 }
 .hb-rent details {
@@ -109,4 +109,22 @@
 }
 .hb-rent form.detail-form__grid button {
   min-height: 36px;
+}
+
+.hb-rent .listview__toolbar, .hb-rent .common-actions {
+  flex-wrap: wrap;
+}
+.hb-rent .listview__toolbar-left, .hb-rent .listview__toolbar-right {
+  min-width: 0;
+  max-width: 100%;
+}
+.common-actions__btn[data-rent-action]:is(:hover, :focus-visible) .common-actions__label,
+.hb-rent .common-actions__btn:is(:hover, :focus-visible) .common-actions__label {
+  opacity: 1;
+  max-width: 15rem;
+}
+.hb-rent .common-actions__btn {
+  flex: 0 0 auto;
+  width: auto;
+  justify-self: end;
 }

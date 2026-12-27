@@ -1,5 +1,6 @@
 'use client'
-import { getIcon } from '@/app/UI/icons'
+import type { CommonActionId, CommonActionsUiState } from '@/app/UI/CommonActions'
+import { getIcon, type IconKey } from '@/app/UI/icons'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import PaymentQR from '@/app/UI/PaymentQR'
@@ -54,7 +55,28 @@ type Snapshot = Partial<Receipt> & {
 type Mode = 'view' | 'edit' | 'pay' | 'correct' | 'create'
 const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', card: 'Karta', other: 'Jiné' }
 type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
-type Props = { unitId?: string; view?: 'contracts' | 'payments' | 'tenant' }
+
+type Props = {
+  unitId?: string
+  view?: 'contracts' | 'payments' | 'tenant'
+  onRegisterCommonActions?: (actions: CommonActionId[]) => void
+  onRegisterCommonActionsState?: (ui: CommonActionsUiState) => void
+  onRegisterCommonActionHandler?: (handler: ((id: CommonActionId) => void) | null) => void
+}
+function RentIcon({
+  icon,
+  label,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: IconKey; label: string }) {
+  return (
+    <button type="button" className="common-actions__btn" title={label} aria-label={label} {...props}>
+      <span aria-hidden="true" className="common-actions__icon">
+        {getIcon(icon)}
+      </span>
+      <span className="common-actions__label">{label}</span>
+    </button>
+  )
+}
 const money = (n: number) => n.toLocaleString('cs-CZ', { style: 'currency', currency: 'CZK' })
 const fmt = (s: string | null) => (s ? s.split('-').reverse().join('.') : '—')
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' })
@@ -85,7 +107,13 @@ function phase(c: Contract) {
   if (c.start > today()) return 'Budoucí'
   return c.status === 'aktivni' ? 'Aktivní' : 'Neaktivní'
 }
-export default function RentTile({ unitId, view = 'payments' }: Props) {
+export default function RentTile({
+  unitId,
+  view = 'payments',
+  onRegisterCommonActions,
+  onRegisterCommonActionsState,
+  onRegisterCommonActionHandler,
+}: Props) {
   const [opened, open] = useState<string | null>(null)
   const [selected, select] = useState<string | null>(null)
   const [sort, sortBy] = useState<ListViewSortState>(null)
@@ -239,23 +267,158 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
       )
     })
 
+  const formRef = React.useRef<HTMLFormElement>(null)
+  const active = b ?? chosen
+  const canEdit = !!editable(active)
+  const canPay = !!(editable(active) && active?.confirmed && active.balance > 0)
+  const editing = mode !== 'view'
+  const draft = mode === 'edit' && !b?.confirmed
+  function back() {
+    open(null)
+    setMode('view')
+    setReceipt(undefined)
+    warn('')
+  }
+  function run(action: CommonActionId) {
+    if (busy) return
+    switch (action) {
+      case 'add':
+        if (writable) {
+          open(null)
+          setMode('create')
+          warn('')
+        }
+        break
+      case 'view':
+        if (chosen) inspect(chosen.id)
+        break
+      case 'edit':
+        if (active && editable(active)) inspect(active.id, 'edit')
+        break
+      case 'rentPay':
+        if (active && canPay) inspect(active.id, 'pay')
+        break
+      case 'rentReload':
+        reload((v) => v + 1)
+        break
+      case 'rentYear':
+      case 'rentList':
+        toggle(!annual)
+        setTime('')
+        break
+      case 'close':
+        if (b || editing) back()
+        else window.location.assign('/')
+        break
+      case 'save':
+      case 'rentConfirm': {
+        const form = formRef.current
+        if (form)
+          form.requestSubmit(
+            form.querySelector<HTMLButtonElement>(
+              action === 'save' && draft
+                ? 'button[value="draft"]'
+                : 'button[type="submit"]:not([value="draft"])',
+            ) ?? undefined,
+          )
+        break
+      }
+    }
+  }
+  const handler = React.useRef(run)
+  React.useLayoutEffect(() => {
+    handler.current = run
+  })
+  useEffect(() => {
+    if (unitId || !onRegisterCommonActionHandler) return
+    onRegisterCommonActionHandler((action) => handler.current(action))
+    return () => onRegisterCommonActionHandler(null)
+  }, [unitId, onRegisterCommonActionHandler])
+  useEffect(() => {
+    if (unitId) return
+    const actions: CommonActionId[] = []
+    if (!busy && board) {
+      if (editing) {
+        actions.push('save')
+        if (draft) actions.push('rentConfirm')
+      } else {
+        if (!b) {
+          actions.push(annual ? 'rentList' : 'rentYear', 'rentReload')
+          if (!annual && writable) actions.push('add')
+          if (!annual && chosen) actions.push('view')
+        }
+        if (b || !annual) {
+          if (canEdit) actions.push('edit')
+          if (canPay) actions.push('rentPay')
+        }
+      }
+    }
+    if (!busy) actions.push('close')
+    onRegisterCommonActions?.(actions)
+    onRegisterCommonActionsState?.({
+      viewMode: mode === 'create' ? 'create' : editing ? 'edit' : b ? 'read' : 'list',
+      hasSelection: !!active,
+      isDirty: editing,
+    })
+  }, [
+    unitId,
+    board,
+    busy,
+    editing,
+    draft,
+    b,
+    annual,
+    writable,
+    chosen,
+    active,
+    canPay,
+    canEdit,
+    mode,
+    onRegisterCommonActions,
+    onRegisterCommonActionsState,
+  ])
+  const tableActions = (
+    <div className="common-actions" aria-label="Akce předpisů">
+      {!annual && (
+        <>
+          {writable && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
+          <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
+          {writable && (
+            <>
+              <RentIcon
+                icon="edit"
+                label="Upravit"
+                disabled={!editable(chosen)}
+                onClick={() => run('edit')}
+              />
+              <RentIcon
+                icon="payments"
+                label="Zapsat úhradu"
+                disabled={!canPay}
+                onClick={() => run('rentPay')}
+              />
+            </>
+          )}
+        </>
+      )}
+      <RentIcon
+        icon={annual ? 'list' : 'calendar'}
+        label={annual ? 'Seznam' : 'Roční přehled'}
+        onClick={() => run(annual ? 'rentList' : 'rentYear')}
+      />
+      <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
+    </div>
+  )
   const content =
     mode === 'create' && writable && board ? (
       <section className="hb-rent detail-form">
         <div className="hb-tools">
-          <button
-            disabled={busy}
-            onClick={() => {
-              setMode('view')
-              warn('')
-            }}
-          >
-            ← Zpět
-          </button>
+          <RentIcon icon="chevron-left" label="Zpět" disabled={busy} onClick={back} />
           <b>Nový předpis podle EL</b>
         </div>
         {error && <p role="alert">{error}</p>}
         <form
+          ref={formRef}
           className="detail-form__grid detail-form__grid--narrow"
           onSubmit={(e) => {
             e.preventDefault()
@@ -295,26 +458,15 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
             Splatnost podle smlouvy nebo vlastní
             <input className="detail-form__input" name="due" type="date" />
           </label>
-          <button disabled={busy}>Vytvořit návrh</button>
+
+          <RentIcon type="submit" icon="save" label="Vytvořit návrh" disabled={busy} />
         </form>
         <p>Částky z platného evidenčního listu můžete před potvrzením upravit.</p>
       </section>
     ) : b && c && view === 'payments' ? (
       <section className="hb-rent detail-form" key={b.id}>
         <div className="hb-tools">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              open(null)
-
-              setMode('view')
-              setReceipt(undefined)
-              warn('')
-            }}
-          >
-            ← Zpět
-          </button>
+          <RentIcon icon="chevron-left" label="Zpět" disabled={busy} onClick={back} />
           <b>
             {b.unit_name} · {b.tenant_name} · {b.period.slice(5, 7)}/{b.period.slice(0, 4)}
           </b>
@@ -322,20 +474,14 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
 
           {editable(b) && mode === 'view' && (
             <>
-              <button type="button" onClick={() => inspect(b.id, 'edit')}>
-                {getIcon('edit')} Upravit
-              </button>
-              {b.confirmed && b.balance > 0 && (
-                <button type="button" onClick={() => inspect(b.id, 'pay')}>
-                  {getIcon('payments')} Zapsat úhradu
-                </button>
+              <RentIcon icon="edit" label="Upravit" onClick={() => inspect(b.id, 'edit')} />
+              {canPay && (
+                <RentIcon icon="payments" label="Zapsat úhradu" onClick={() => inspect(b.id, 'pay')} />
               )}
             </>
           )}
           {mode !== 'view' && (
-            <button type="button" disabled={busy} onClick={() => inspect(b.id)}>
-              Zrušit změny
-            </button>
+            <RentIcon icon="close" label="Zrušit změny" disabled={busy} onClick={() => inspect(b.id)} />
           )}
         </div>
         <div className="detail-form__section">
@@ -374,15 +520,14 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
               {h.note && ' · ' + h.note}
             </span>
             {editable(b) && mode === 'view' && (
-              <button
-                type="button"
+              <RentIcon
+                icon="edit"
+                label="Opravit úhradu"
                 onClick={() => {
                   setReceipt(h.id)
                   setMode('correct')
                 }}
-              >
-                Opravit úhradu
-              </button>
+              />
             )}
             {h.actor && <small>Zapsal účet {h.actor}</small>}
           </div>
@@ -428,6 +573,7 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
               {mode === 'correct' ? 'Oprava úhrady' : paying ? 'Nová úhrada' : 'Úprava předpisu'}
             </h2>
             <form
+              ref={formRef}
               className="detail-form__grid detail-form__grid--narrow"
               onSubmit={(e) => {
                 e.preventDefault()
@@ -559,20 +705,25 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
                 </>
               )}
 
-              {mode === 'edit' && !b.confirmed && (
-                <button type="submit" value="draft" disabled={busy}>
-                  Uložit návrh
-                </button>
-              )}
-              <button disabled={busy}>
-                {mode === 'pay'
-                  ? 'Přidat úhradu'
-                  : mode === 'correct'
-                    ? 'Uložit opravu'
-                    : b.confirmed
-                      ? 'Uložit změny'
-                      : 'Potvrdit předpis'}
-              </button>
+              <div className="common-actions">
+                {draft && (
+                  <RentIcon type="submit" icon="save" value="draft" label="Uložit návrh" disabled={busy} />
+                )}
+                <RentIcon
+                  type="submit"
+                  icon={draft ? 'check' : 'save'}
+                  disabled={busy}
+                  label={
+                    mode === 'pay'
+                      ? 'Přidat úhradu'
+                      : mode === 'correct'
+                        ? 'Uložit opravu'
+                        : b.confirmed
+                          ? 'Uložit změny'
+                          : 'Potvrdit předpis'
+                  }
+                />
+              </div>
             </form>
           </>
         )}
@@ -653,58 +804,13 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
                   }}
                 />
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  toggle(!annual)
-                  setTime('')
-                }}
-              >
-                {annual ? 'Seznam' : 'Roční přehled'}
-              </button>
-            </>
-          )}
 
-          {view === 'payments' && !annual && (
-            <>
-              {writable && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    open(null)
-                    setMode('create')
-                    warn('')
-                  }}
-                >
-                  {getIcon('add')} Přidat předpis
-                </button>
-              )}
-              <button type="button" disabled={!chosen} onClick={() => chosen && inspect(chosen.id)}>
-                {getIcon('eye')} Zobrazit
-              </button>
-              {writable && (
-                <>
-                  <button
-                    type="button"
-                    disabled={!editable(chosen)}
-                    onClick={() => chosen && inspect(chosen.id, 'edit')}
-                  >
-                    {getIcon('edit')} Upravit
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!editable(chosen) || !chosen?.confirmed || chosen.balance <= 0}
-                    onClick={() => chosen && inspect(chosen.id, 'pay')}
-                  >
-                    {getIcon('payments')} Zapsat úhradu
-                  </button>
-                </>
-              )}
+              {annual && tableActions}
             </>
           )}
-          <button type="button" disabled={busy} onClick={() => reload((v) => v + 1)}>
-            Obnovit
-          </button>
+          {view !== 'payments' && (
+            <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
+          )}
         </div>
         {error && <p role="alert">{error}</p>}
         {!board && !error && 'Načítám…'}
@@ -742,13 +848,19 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
                     {!unitId && !c.archived && (
                       <>
                         {c.channel && c.channel !== 'off' && (
-                          <button type="button" disabled={busy} onClick={() => act(c.id, 'disable')}>
-                            Vypnout rozesílku
-                          </button>
+                          <RentIcon
+                            icon="stop"
+                            label="Vypnout rozesílku"
+                            disabled={busy}
+                            onClick={() => act(c.id, 'disable')}
+                          />
                         )}
-                        <button type="button" disabled={busy} onClick={() => act(c.id, 'sync')}>
-                          Doplnit návrhy z EL
-                        </button>
+                        <RentIcon
+                          icon="sync"
+                          label="Doplnit návrhy z EL"
+                          disabled={busy}
+                          onClick={() => act(c.id, 'sync')}
+                        />
                         <form
                           onSubmit={(e) => {
                             e.preventDefault()
@@ -793,7 +905,8 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
                             <input name="consent" type="checkbox" /> Ověřil jsem kontakt i souhlas s tímto
                             kanálem
                           </label>
-                          <button disabled={busy}>Uložit nastavení</button>
+
+                          <RentIcon type="submit" icon="save" label="Uložit nastavení" disabled={busy} />
                         </form>
                         <small>
                           Po dvou pozdních úhradách ze tří splatných předpisů. Pouze potvrzený zůstatek na
@@ -809,6 +922,7 @@ export default function RentTile({ unitId, view = 'payments' }: Props) {
 
             {view === 'payments' && !annual && (
               <ListView
+                toolbarRightSlot={tableActions}
                 columns={columns.map((column) => ({
                   ...column,
                   sortable: true,

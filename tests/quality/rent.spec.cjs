@@ -14,6 +14,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     await page.addScriptTag({
       path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
     })
+  await page.addStyleTag({ path: path.join(root, 'app/styles/components/CommonActions.css') })
   await page.addStyleTag({ path: path.join(dir, 'rent.css') })
   await page.evaluate(() => {
     const el = window.React.createElement
@@ -61,12 +62,18 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
           ? window.ListView
           : n.includes('PaymentQR')
             ? (p) => el('output', {}, p.amount + ' ' + p.vs)
-            : { supabase, getIcon: () => '' }
+            : { supabase, getIcon: () => '◆' }
     const app = window.ReactDOM.createRoot(document.querySelector('main'))
     window.mount = (key) =>
       app.render(
         el(window.exports.default, {
           key,
+          onRegisterCommonActions: (actions) => {
+            window.actions = actions
+          },
+          onRegisterCommonActionHandler: (fn) => {
+            window.invoke = fn
+          },
           unitId: key === 'main' ? undefined : 'unit',
           view: key === 'main' ? 'payments' : key,
         }),
@@ -114,8 +121,8 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByRole('button', { name: 'Byt' }).click()
   await expect(page.locator('table')).toHaveCount(0)
   await expect(page.locator('output')).toHaveText('6000 001')
-  await page.getByText('← Zpět').click()
-  await page.getByText('Roční přehled').click()
+  await page.getByRole('button', { name: 'Zpět' }).click()
+  await page.getByRole('button', { name: 'Roční přehled' }).click()
   await expect(page.locator('thead th')).toHaveCount(13)
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
 
@@ -127,23 +134,28 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByLabel('Stav smlouvy').selectOption('')
   await page.getByLabel('Stav', { exact: true }).selectOption('Částečně')
   await page.locator('tbody tr').getByText('Eva').click()
-  await page.getByRole('button', { name: 'Zapsat úhradu' }).click()
+  await expect.poll(() => page.evaluate(() => window.actions)).toContain('rentPay')
+  const pay = page.locator('.listview__toolbar-right').getByTitle('Zapsat úhradu')
+  await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '0')
+  await pay.hover()
+  await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '1')
+  await page.evaluate(() => window.invoke('rentPay'))
   await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
-  await page.getByText('Zrušit změny').click()
-  await page.getByText('Opravit úhradu').click()
+  await page.getByRole('button', { name: 'Zrušit změny' }).click()
+  await page.getByRole('button', { name: 'Opravit úhradu' }).click()
   await expect(page.getByLabel('Způsob úhrady')).toHaveValue('cash')
-  await page.getByText('← Zpět').click()
+  await page.getByRole('button', { name: 'Zpět' }).click()
   await page.getByLabel('Stav', { exact: true }).selectOption('')
-  await page.getByText('Přidat předpis').click()
-  await expect(page.getByText('Vytvořit návrh')).toBeVisible()
-  await page.getByText('← Zpět').click()
+  await page.getByRole('button', { name: 'Přidat předpis' }).click()
+  await expect(page.getByRole('button', { name: 'Vytvořit návrh' })).toBeVisible()
+  await page.getByRole('button', { name: 'Zpět' }).click()
   await search.fill('Jan')
   await page.locator('tbody tr').getByText('Jan').dblclick()
   await expect(page.getByText('Potvrdit předpis')).toHaveCount(0)
   await page.getByRole('button', { name: 'Upravit' }).click()
   await expect(page.getByRole('button', { name: 'Potvrdit předpis' })).toBeVisible()
   await expect(page.locator('table')).toHaveCount(0)
-  await page.getByText('← Zpět').click()
+  await page.getByRole('button', { name: 'Zpět' }).click()
   await expect(search).toHaveValue('Jan')
   await expect(page.locator('tbody tr')).toHaveCount(1)
 })

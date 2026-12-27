@@ -1360,7 +1360,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   }
 
   function handleCommonActionClick(id: CommonActionId) {
-    if (id === 'save') {
+    if (id === 'save' || id === 'rentConfirm') {
       commonActionHandler?.(id)
       return
     }

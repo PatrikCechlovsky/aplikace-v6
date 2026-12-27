@@ -25,6 +25,11 @@ import { getIcon } from './icons'
 
 // Základní akce
 export type CommonActionId =
+  | 'rentPay'
+  | 'rentConfirm'
+  | 'rentYear'
+  | 'rentList'
+  | 'rentReload'
   | 'add'          // Přidat nový záznam
   | 'save'         // Uložit změny
   | 'cancel'       // Zrušit změny
@@ -83,6 +88,11 @@ type CommonActionDefinition = {
    ========================================================= */
 
 const COMMON_ACTION_DEFS: Record<CommonActionId, CommonActionDefinition> = {
+  rentPay: { id: 'rentPay', icon: 'payments', label: { cs: 'Zapsat úhradu', en: 'Record payment' } },
+  rentConfirm: { id: 'rentConfirm', icon: 'check', label: { cs: 'Potvrdit předpis', en: 'Confirm bill' } },
+  rentYear: { id: 'rentYear', icon: 'calendar', label: { cs: 'Roční přehled', en: 'Annual overview' } },
+  rentList: { id: 'rentList', icon: 'list', label: { cs: 'Seznam', en: 'List' } },
+  rentReload: { id: 'rentReload', icon: 'refresh', label: { cs: 'Obnovit', en: 'Refresh' } },
   add: {
     id: 'add',
     icon: 'add',
@@ -359,6 +369,7 @@ export default function CommonActions({
             type="button"
             className="common-actions__btn"
             disabled={isDisabled}
+            data-rent-action={id.startsWith('rent') || undefined}
             title={desc}
             onClick={() => !isDisabled && onActionClick(id)}
           >
