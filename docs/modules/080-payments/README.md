@@ -1,5 +1,7 @@
 # Modul 080 – Platby (náklady pronajímatele)
 
+[27. 12. 2026 • Vazby, číslování smluv, EL, platby a oprávnění](../VAZBY-A-PLATBY.md)
+
 ## Účel modulu
 Modul **080 – Platby** eviduje skutečné odchozí náklady pronajímatele (SVJ, ČEZ, pojištění, daň) a jejich vazbu na služby, nemovitosti a jednotky.
 
@@ -65,7 +67,7 @@ Navázat UI tile v modulu 080:
 
 ## Skupiny služeb u nemovitostí a jednotek
 
-V záložce **Služby** má skupina jeden řádek se součtem. Šipka zobrazí nebo skryje položky, název otevře formulář. Každé otevření seznamu začíná se sbalenými skupinami. Volba **Zobrazit neaktivní** zahrne i minulé, budoucí a archivované verze. Vyhledávat lze také podle názvu položky.
+V záložce **Služby** má skupina jeden řádek se součtem. Šipka zobrazí nebo skryje položky, název otevře formulář. Každé otevření seznamu začíná se sbalenými skupinami. Ve výchozím stavu vidíš všechny nearchivované služby včetně rozpracovaných, budoucích a ukončených. Volba **Zobrazit archivní** přidá archivované. Stav a archivace jsou samostatné údaje. Vyhledávat lze také podle názvu položky.
 
 ### Vytvoření a úpravy
 
@@ -73,6 +75,10 @@ V záložce **Služby** má skupina jeden řádek se součtem. Šipka zobrazí n
 2. Vyplň dodavatele, den splatnosti, platnost, periodicitu plateb a vyúčtování. V kartě **Položky** můžeš vybrat existující službu, přidat službu z katalogu nebo vytvořit vlastní. U každé položky zvol částku a přefakturaci. U nemovitosti lze také zvolit rozúčtování na jednotky.
 3. Před sjednocením různých období porovnej původní data u položek. Potvrzením se u vybraných služeb změní platnost i periodicita podle skupiny. Odebraná služba zůstane samostatná.
 4. V kartě **Platební údaje** vyplň účet dodavatele, způsob úhrady a symboly. Účet je textový údaj. Ověř jej podle dokladu. Po uložení jsou v detailu dostupné **Přílohy**.
+
+Položky skupiny mají barevně odlišené jednořádkové zobrazení a stejné štítky jako samostatné služby. Detail položky uvádí název skupiny.
+
+V kartě **Přílohy** uložené skupiny se zobrazí společně její soubory i soubory členů se zdrojem. Sponka spravuje soubory otevřeného záznamu. Pro přidání ke službě otevři položku a použij její sponku. Soubor zůstane u služby. Tlačítko **Všechny přílohy skupiny** vrátí společný přehled.
 
 ### Pokračování a historie
 

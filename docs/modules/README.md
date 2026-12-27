@@ -1,5 +1,7 @@
 # 📦 Dokumentace modulů
 
+[27. 12. 2026 • Vazby, číslování smluv, EL, platby a oprávnění](VAZBY-A-PLATBY.md)
+
 Tento adresář obsahuje dokumentaci jednotlivých modulů aplikace.
 
 ---

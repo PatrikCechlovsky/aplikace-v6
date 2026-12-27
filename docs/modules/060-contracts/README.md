@@ -1,5 +1,7 @@
 # Modul 060 – Smlouvy
 
+[27. 12. 2026 • Vazby, číslování smluv, EL, platby a oprávnění](../VAZBY-A-PLATBY.md)
+
 ## Účel modulu
 Modul **060 – Smlouvy** slouží pro evidenci nájemních smluv a jejich vazeb na **jednotky, nemovitosti, pronajímatele a nájemníky**. Je to základ pro návazné **platby** a **předávací protokoly**.
 

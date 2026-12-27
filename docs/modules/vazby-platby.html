@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homeberry • Ukázka Vazeb a plateb</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#17233f;font:16px/1.5 system-ui}main{max-width:1080px;margin:auto;padding:4vw 3vw}header,nav,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;color:#565e78}header b{color:#493ad0;letter-spacing:1px}h1{font-size:clamp(21px,4vw,30px)}button,select{font:inherit;color:inherit;background:white;border:1px solid #ccd3ee;border-radius:9px;padding:8px 13px;cursor:pointer}button[aria-pressed=true]{background:#493bd0;color:white}section{margin:15px 0;background:white;border:1px solid #d5daf5;border-radius:14px;padding:18px}.bar{justify-content:space-between;margin-bottom:16px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:13px 10px;text-align:left;border-bottom:1px solid #dce1f6}th{background:#f4f5ff;font-size:14px;color:#505976}span{background:#d9f6ec;color:#066349;border-radius:16px;padding:4px 10px;font-size:14px}.warn{background:#fff0d4;color:#884600}.past{background:#eceefa;color:#525d86}summary{cursor:pointer;color:#4035ae}small{display:block;color:#54607d;margin-top:8px}input{accent-color:#493bd0;width:17px;height:17px}label{cursor:pointer}footer{color:#586580;font-size:14px}
+</style>
+<main>
+<header><b>HOMEBERRY</b>Ukázka se smyšlenými údaji • 15. 1. 2027</header>
+<h1>Vazby – Zahradní 18 / byt 3</h1>
+<nav id="tabs"></nav>
+<section>
+<div class="bar"><strong id="title"></strong><label id="toggle"><input id="historyBox" type="checkbox"> Zobrazit historii</label>
+<select id="filter" aria-label="Stav úhrady"><option>Všechny platby</option><option>Po splatnosti</option><option>Částečně uhrazeno</option><option>Uhrazeno</option></select></div>
+<div class="scroll"><table id="grid"></table></div>
+<p id="sum"></p>
+</section>
+<footer>Vyzkoušej historii ve Smlouvách a pak přejdi na Platby. Šipka otevře rozpis. Přepínač platí jen v dané záložce. Ukázka nic neukládá.</footer>
+</main>
+<script>
+const get=id=>document.getElementById(id)
+const tabs=['Pronajímatel','Nemovitost','Jednotka','Nájemník','Smlouvy','Platby','Energie']
+const details=(text,description)=>'<details><summary>'+text+'</summary><small>'+description+'</small></details>'
+const badge=(text,style='')=>'<span class="'+style+'">'+text+'</span>'
+const money=value=>value.toLocaleString('cs-CZ')+' Kč'
+let tab=4
+function render(){
+ const hist=get('historyBox').checked
+ get('tabs').innerHTML=tabs.map((name,i)=>'<button aria-pressed="'+(i===tab)+'" onclick="changeTab('+i+')">'+name+'</button>').join('')
+ get('toggle').hidden=tab<3||tab===6
+ get('filter').hidden=tab!==5
+ get('title').textContent=tabs[tab]
+ get('sum').textContent=''
+ let head=['Název','Vazba'],rows=[['Zahradní bydlení','Pronajímatel'],['Zahradní 18','Bytový dům'],['Byt 3','Otevřená jednotka'],[],[],[],['Elektřina','Měřidlo bytu']].slice(tab,tab+1)
+ const count=hist?2:1
+ if(tab===3){
+ head=['Jméno','Od','Do','Stav']
+ rows=[['Eva Malá','1. 10. 2026','—',badge('Současný')],['Jan Dub','1. 6. 2025','30. 9. 2026',badge('Předchozí','past')]].slice(0,count)
+ }
+ if(tab===4){
+ head=['Číslo smlouvy','Nájemník','Platnost','Stav']
+ rows=[[details('ZAH-18/3-2026-09-24','EL1 • 21 000 Kč měsíčně'),'Eva Malá','1. 10. 2026 – 31. 5. 2027',badge('Aktivní')],[details('ZAH-18/3-2026-05-20','EL1 • červen 18 000 Kč<br>EL2 • od července 19 000 Kč'),'Jan Dub','1. 6. – 30. 9. 2026',badge('K vypořádání','warn')],[details('ZAH-18/3-2025-05-19','EL1 • 18 000 Kč měsíčně'),'Jan Dub','1. 6. 2025 – 31. 5. 2026',badge('Ukončená','past')]].slice(0,hist?3:1)
+ }
+ if(tab===5){
+ head=['Období a nájemník','Splatnost','Předpis','Uhrazeno','Zbývá','Stav']
+ const index=get('filter').selectedIndex
+ const data=[['01/27 • Eva Malá','25. 12. 2026',21000,15000,14500],['12/26 • Eva Malá','25. 11. 2026',21000,21000,14500],['09/26 • Jan Dub','25. 8. 2026',19000,19000,13000]].slice(0,hist?3:2).filter(r=>index===0||(index===3?r[2]===r[3]:r[2]>r[3]&&(index===1||r[3]>0)))
+ rows=data.map(([m,d,p,u,r])=>[details(m,'Nájemné '+money(r)+'<br>Služby '+money(p-r)+'<br>Úhrada '+money(u)),d,money(p),money(u),money(p-u),p===u?badge('Uhrazeno'):badge('Částečně • po splatnosti','warn')])
+ get('sum').textContent='Zbývá uhradit ve výběru '+money(data.reduce((s,r)=>s+r[2]-r[3],0))
+ }
+ get('grid').innerHTML='<thead><tr>'+head.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody>'
+}
+function changeTab(i){if(i===tab)return;tab=i;get('historyBox').checked=false;get('filter').selectedIndex=0;render()}
+get('historyBox').onchange=render
+get('filter').onchange=render
+render()
+</script></html>

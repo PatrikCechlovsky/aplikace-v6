@@ -1,5 +1,7 @@
 # 📝 Implementation Log – Modul Nemovitosti (040-nemovitost)
 
+[27. 12. 2026 • Vazby, číslování smluv, EL, platby a oprávnění](../VAZBY-A-PLATBY.md)
+
 **Datum:** 19. ledna 2026  
 **Status:** 🚧 V implementaci  
 **Commity:** 066_fix_units_type_ids → bff46fb

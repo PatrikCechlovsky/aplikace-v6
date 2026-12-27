@@ -9,6 +9,19 @@ Pravidla:
 
 ---
 
+## 27. 12. 2026 • Vazby a ekonomika
+
+[Pravidla, role a příklady](modules/VAZBY-A-PLATBY.md) · [Ukázka pro společnou kontrolu](modules/vazby-platby.html)
+
+- [x] 040/080 Skupiny, verze, jednořádkové položky, filtr archivu a společný přehled příloh. Podrobnosti v [návodu 080](modules/080-payments/README.md).
+- [x] 060 Uživatel ohlásil úspěšné spuštění zkoušky i zápisu HB26 v2. Import řešil smlouvy a EL. Předpisy a úhrady nevytvářel.
+- [ ] 01 Před přečíslováním získat výsledek kontroly po importu (8 smluv, 26 EL, 133 období, 1 oprava konce). Prověřit koncepty a staré aktivní stavy, data podpisů, splatnosti, kauce, počty osob a vazby služeb na katalog. Technická čísla IMP a HB26 zatím zachovat. Soukromé soubory ponechat mimo Git.
+- [ ] 02 Projít ukázku, potom ve stávajících Vazbách jednotky naplnit Smlouvy a Platby, přidat historii nájemníků a návrat do původního výběru. Bez nových záložek v detailu jednotky.
+- [ ] 03 Číslování a návaznosti smluv, upozornění na souběh, předání, ochrana účinnosti EL. Samostatně vyřešit evidenci obsazené jednotky bez smlouvy.
+- [ ] 04 Předpisy, přiřazení a dílčí úhrady. Automatizace výdajů ze služeb a skupin, příjmů z EL, individuální první a poslední měsíc.
+- [ ] 05 Přehledy a filtry, roční tabulka, kalendář, vyúčtování, slevy, kauce, vypořádání. Poté banka, párování, QR a upomínky.
+- [ ] Při každé etapě testovat oddělení dvou vlastníků, omezené a odvolané pověření, historii a součty. U dalších rolí ověřit účetní, administrátora a nájemníka. Mobilní ovládání zkontrolovat napříč moduly.
+
 ## Pronajímatel v6 / Homeberry – hlavní přehled k 22. 12. 2026
 
 Přehled patří výhradně aplikaci a její produktové prezentaci. Samostatný realitní web je mimo rozsah. Historické záznamy níže zůstávají zachovány. Při rozdílu má přednost novější ověřený stav. [Report etapy 3](../SAMOSTATNA-PRACE-ETAPA-03.md) obsahuje výsledky a omezení.
