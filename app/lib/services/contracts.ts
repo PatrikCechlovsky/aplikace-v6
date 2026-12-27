@@ -429,3 +429,8 @@ export async function visibleOverlapDays(unit:string,id:string|undefined,start:s
     return to&&from>to?[]:[to?String(1+(Date.parse(to)-Date.parse(from))/86400000):'bez konce']
   })
 }
+
+export function previousContractNumbers(id: string) {
+  return supabase.from('contract_number_history').select('previous_number')
+    .eq('contract_id', id).order('changed_at', { ascending: false })
+}

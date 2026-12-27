@@ -57,6 +57,7 @@ export type UiProperty = {
   landlordId: string | null
   propertyTypeId: string | null
   displayName: string | null
+  contractPrefix?: string | null
   internalCode: string | null
   
   // Address
@@ -129,6 +130,7 @@ function buildInitialFormValue(p: UiProperty): PropertyFormValue {
     landlord_id: p.landlordId || '',
     property_type_id: p.propertyTypeId || '',
     display_name: p.displayName || '',
+    contract_prefix: p.contractPrefix,
     internal_code: p.internalCode || '',
     
     street: p.street || '',
@@ -551,6 +553,7 @@ export default function PropertyDetailFrame({
           landlordId: detail.property.landlord_id,
           propertyTypeId: detail.property.property_type_id,
           displayName: detail.property.display_name,
+          contractPrefix: detail.property.contract_prefix,
           internalCode: detail.property.internal_code,
 
           street: detail.property.street,
@@ -614,11 +617,16 @@ export default function PropertyDetailFrame({
   const handleSubmit = useCallback(async (): Promise<UiProperty | null> => {
     const isNew = isNewId(resolvedProperty.id)
     
+    if (formValue.contract_prefix && !/^[A-Z]{2,8}$/.test(formValue.contract_prefix)) {
+      toast.showError('Zkratka nemovitosti musí mít 2 až 8 písmen.')
+      return null
+    }
     const input: SavePropertyInput = {
       id: isNew ? undefined : resolvedProperty.id,
       landlord_id: formValue.landlord_id,
       property_type_id: formValue.property_type_id,
       display_name: formValue.display_name,
+      contract_prefix: formValue.contract_prefix === undefined ? undefined : formValue.contract_prefix || null,
       internal_code: formValue.internal_code || null,
       
       street: formValue.street || null,
@@ -655,6 +663,7 @@ export default function PropertyDetailFrame({
         landlordId: savedRow.landlord_id,
         propertyTypeId: savedRow.property_type_id,
         displayName: savedRow.display_name,
+        contractPrefix: savedRow.contract_prefix,
         internalCode: savedRow.internal_code,
         
         street: savedRow.street,
@@ -857,7 +866,7 @@ export default function PropertyDetailFrame({
 
         detailContent: (
           <PropertyDetailFormComponent
-            key={`form-${resolvedProperty.id}`}
+            key={`form-${resolvedProperty.id}-${resolvedProperty.contractPrefix ?? ""}`}
             property={formValue}
             readOnly={readOnly}
             assignedUnitsCount={units.length}

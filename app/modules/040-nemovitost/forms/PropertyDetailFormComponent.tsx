@@ -18,6 +18,7 @@ export type PropertyFormValue = {
   landlord_id: string
   property_type_id: string
   display_name: string
+  contract_prefix?: string | null
   internal_code: string
   
   street: string
@@ -86,6 +87,7 @@ export default function PropertyDetailFormComponent({
     landlord_id: property.landlord_id ?? '',
     property_type_id: property.property_type_id ?? '',
     display_name: property.display_name ?? '',
+    contract_prefix: property.contract_prefix,
     internal_code: property.internal_code ?? '',
     
     street: property.street ?? '',
@@ -187,6 +189,13 @@ export default function PropertyDetailFormComponent({
             />
           </div>
           
+          <div className="detail-form__field">
+            <label className="detail-form__label" htmlFor="contract-prefix">Zkratka nemovitosti</label>
+            <input id="contract-prefix" className="detail-form__input" value={formVal.contract_prefix ?? ''}
+              placeholder="Např. RAD" maxLength={8} readOnly={readOnly}
+              onChange={e => update({ contract_prefix: e.target.value.normalize('NFD').toUpperCase().replace(/[^A-Z]/g, '') })} />
+            <small className="detail-form__hint">Pro čísla smluv, 2 až 8 písmen bez diakritiky.</small>
+          </div>
           <div className="detail-form__field">
             <label className="detail-form__label">Interní kód</label>
             <InputWithHistory

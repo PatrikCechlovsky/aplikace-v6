@@ -184,6 +184,7 @@ export async function listProperties(params: PropertiesListParams = {}): Promise
    ========================= */
 
 export type PropertyDetailRow = {
+  contract_prefix?: string | null
   id: string
   landlord_id: string | null
   property_type_id: string | null
@@ -269,6 +270,7 @@ export type SavePropertyInput = {
   landlord_id: string
   property_type_id: string
   display_name: string
+  contract_prefix?: string | null
   internal_code?: string | null
   
   // address
@@ -316,6 +318,7 @@ export async function saveProperty(input: SavePropertyInput): Promise<PropertyDe
     landlord_id: input.landlord_id,
     property_type_id: input.property_type_id,
     display_name: input.display_name,
+    ...(input.contract_prefix === undefined ? {} : { contract_prefix: input.contract_prefix }),
     internal_code: input.internal_code ?? null,
     street: input.street ?? null,
     house_number: input.house_number ?? null,
@@ -447,4 +450,8 @@ export async function unarchiveProperty(id: string): Promise<void> {
   const { error } = await supabase.from('properties').update({ is_archived: false }).eq('id', id)
 
   if (error) throw new Error(error.message)
+}
+
+export function listContractPrefixes() {
+  return supabase.from('properties').select('id, contract_prefix').or('is_archived.is.null,is_archived.eq.false')
 }

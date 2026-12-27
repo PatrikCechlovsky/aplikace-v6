@@ -4,6 +4,7 @@
 
 'use client'
 
+import { previousContractNumbers } from '@/app/lib/services/contracts'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 export type ContractFormValue = {
@@ -58,6 +59,7 @@ export type PropertyLookupOption = {
 }
 
 export type ContractDetailFormProps = {
+  contractId?: string | null
   contract: Partial<ContractFormValue>
   readOnly: boolean
   units: UnitLookupOption[]
@@ -91,6 +93,7 @@ export default function ContractDetailForm({
   contract,
   readOnly,
   units,
+  contractId,
   properties,
   landlords,
   tenants,
@@ -254,14 +257,25 @@ export default function ContractDetailForm({
     update({ pomerPlochyKNemovitosti: `${buildingArea}/${area}` })
   }, [selectedUnit, selectedProperty, update])
 
-  const suggested = useMemo(()=>{
-    const code=(selectedProperty?.short||selectedProperty?.label||'').normalize('NFD')
-      .replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)
-    const house=selectedProperty?.house?.trim()
-    const door=selectedUnit?.door?.trim()
-    if(!code||!house||!door||!formVal.datumPodpisu)return ''
-    return code+'-'+house+'/'+door+'-'+formVal.datumPodpisu
-  },[selectedProperty,selectedUnit,formVal.datumPodpisu])
+  const [numbers, setNumbers] = React.useState<string[]>([])
+  React.useEffect(() => {
+    let live = true
+    setNumbers([])
+    if (contractId && contractId !== 'new') {
+      previousContractNumbers(contractId).then(({ data }) => {
+          if (live) setNumbers((data ?? []).map(row => row.previous_number).filter(Boolean))
+        })
+    }
+    return () => { live = false }
+  }, [contractId, resetToken])
+
+  const code = selectedProperty?.short
+  const house = selectedProperty?.house?.trim()
+  const door = selectedUnit?.door?.trim()
+  const location = code === 'HNE' ? door : house && (door ? house + '/' + door : code === 'MAN' ? house : '')
+  const suggested = code && location && formVal.datumPodpisu && selectedUnit?.propertyId === selectedProperty?.id
+    ? code + '-' + location + '-' + formVal.datumPodpisu : ''
+
 
   const inputClass = readOnly ? 'detail-form__input detail-form__input--readonly' : 'detail-form__input'
 
@@ -281,8 +295,12 @@ export default function ContractDetailForm({
               readOnly={readOnly}
               maxLength={50}
             />
-            {!readOnly && suggested && !formVal.cisloSmlouvy && suggested.length<=50 &&
-              <button type="button" className="common-actions__btn" onClick={()=>update({cisloSmlouvy:suggested})}>Použít {suggested}</button>}
+            {!readOnly && suggested && suggested !== formVal.cisloSmlouvy && suggested.length<=50 &&
+              <button type="button" className="detail-form__input" onClick={()=>update({cisloSmlouvy:suggested})}>Použít {suggested}</button>}
+            {!readOnly && selectedProperty && !code && <small>Doplňte zkratku v detailu nemovitosti.</small>}
+            {!readOnly && code && !location && <small>Zkontrolujte číslo domu a číslo dveří jednotky.</small>}
+            {!readOnly && location && !formVal.datumPodpisu && <small>Pro návrh čísla doplňte datum podpisu.</small>}
+            {!!numbers.length && <small className="detail-form__hint">Původní čísla smlouvy {numbers.join(', ')}</small>}
           </div>
         </div>
 

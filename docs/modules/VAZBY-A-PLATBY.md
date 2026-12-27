@@ -58,3 +58,9 @@ Nemovitost určí období, měsíc přípravy, obvyklý konec smlouvy, datum nov
 Vyúčtování porovná náklady se zálohami. Lze spojit navazující smlouvy stejné osoby a jednotky se zachováním rozpisu. Změnu osoby řešit samostatně. Při souběhu použít předání a odečty, spotřebu nezapočítat dvakrát. Schválení vytvoří jednou pohledávku nebo závazek. Vypořádání zahrne i ostatní dluhy, přeplatky a kauci.
 
 Slevu definuje smlouva částkou nebo procentem, rozhodným datem, tolerancí a způsobem uplatnění. Sčítat dílčí úhrady do rozhodného dne. Vést zvlášť nárok za měsíc a skutečné uplatnění, aby se sleva neodečetla opakovaně.
+
+### Krok 1 – číslování smluv (migrace 123)
+
+V detailu nemovitosti se zadává samostatná zkratka o 2 až 8 písmenech bez diakritiky. Interní kód se nemění. Ve smlouvě lze převzít návrh podle zkratky, čísla domu, čísla dveří a data podpisu. Příkladem je RAD-588/32-2026-12-08. HNE používá jen číslo apartmánu, MAN při chybějících dveřích jen číslo domu. Bez podpisu se návrh nevytváří. Změna zkratky sama nepřepisuje smlouvy.
+
+Historie čísel je dostupná v detailu smlouvy podle oprávnění ke smlouvě. Identifikátory smlouvy, předpisů a EL zůstávají stejné. Soukromý skript 07 obsahuje migraci, doplnění prázdných zkratek a náhled. Skript 08 znovu vypočítá návrhy z aktuálních dat a změní pouze připravené nearchivované smlouvy. Při změně podkladů zopakujte náhled. Dřívější importy vyhledávající smlouvy podle původních čísel po přečíslování nespouštějte.

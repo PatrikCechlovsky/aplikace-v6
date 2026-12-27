@@ -12,7 +12,7 @@ import createLogger from '@/app/lib/logger'
 import { formatDateTime } from '@/app/lib/formatters/formatDateTime'
 import { listAttachments } from '@/app/lib/attachments'
 import { listUnits } from '@/app/lib/services/units'
-import { listProperties } from '@/app/lib/services/properties'
+import { listProperties, listContractPrefixes } from '@/app/lib/services/properties'
 import { listLandlords } from '@/app/lib/services/landlords'
 import { listTenants } from '@/app/lib/services/tenants'
 import { listEvidenceSheets } from '@/app/lib/services/contractEvidenceSheets'
@@ -307,11 +307,12 @@ export default function ContractDetailFrame({
 
     async function loadLookups() {
       try {
-        const [unitsRows, propertyRows, landlordRows, tenantRows] = await Promise.all([
+        const [unitsRows, propertyRows, landlordRows, tenantRows, prefixes] = await Promise.all([
           listUnits({ includeArchived: false, limit: 1000 }),
           listProperties({ includeArchived: false, limit: 1000 }),
           listLandlords({ includeArchived: false, limit: 1000 }),
           listTenants({ includeArchived: false, limit: 1000 }),
+          listContractPrefixes(),
         ])
 
         if (!mounted) return
@@ -332,7 +333,7 @@ export default function ContractDetailFrame({
           propertyRows.map((p) => ({
             id: p.id,
             house: p.house_number,
-            short: p.internal_code,
+            short: prefixes.data?.find(row => row.id === p.id)?.contract_prefix ?? null,
             label: p.display_name || '—',
             buildingArea: p.building_area ?? null,
             landlordId: p.landlord_id ?? null,
@@ -673,6 +674,7 @@ export default function ContractDetailFrame({
             <label><input type="checkbox" checked={agreed} onChange={e=>agree(e.target.checked)}/> Potvrzuji souběh smluv</label>
           </div>}
           <ContractDetailForm
+            contractId={resolvedContract.id}
             contract={formValue}
             readOnly={readOnly}
             units={units}
