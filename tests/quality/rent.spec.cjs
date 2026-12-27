@@ -255,3 +255,104 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
   await expect.poll(() => page.evaluate(() => window.last.p_op)).toBe('generate')
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
 })
+
+test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', async ({ page }) => {
+  await page.setContent('<main></main>')
+  for (const name of ['react', 'react-dom'])
+    await page.addScriptTag({
+      path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
+    })
+  await page.evaluate(() => {
+    const el = window.React.createElement
+    const toast = {
+      showSuccess() {},
+      showWarning() {},
+      showError(message) {
+        throw Error(message)
+      },
+    }
+    const api = {
+      getEvidenceSheet: async () => ({
+        contract_id: 'c',
+        sheet_number: 1,
+        id: 'a',
+        status: 'active',
+        rent_amount: 100,
+      }),
+      listEvidenceSheets: async () => window.drafts,
+      listEvidenceSheetUsers: async () => [],
+      listEvidenceSheetServices: async () => [],
+      createEvidenceSheetDraft: async () => {
+        window.created++
+        return { id: 'new' }
+      },
+    }
+    window.drafts = []
+    window.created = 0
+    window.closedCount = 0
+    window.exports = {}
+    window.require = (n) =>
+      n === 'react'
+        ? window.React
+        : n.includes('logger')
+          ? () => console
+          : n.includes('DetailView')
+            ? (p) => (p.initialActiveId === 'paymentPlan' ? p.ctx.paymentPlanContent : null)
+            : n.includes('SheetPlan')
+              ? (p) => el('output', {}, p.readOnly ? 'read' : 'edit')
+              : n.startsWith('.')
+                ? () => null
+                : { ...api, getIcon: () => '*', useToast: () => toast, formatDateTime: () => '' }
+  })
+  await page.addScriptTag({
+    content:
+      '(function(){' +
+      ts.transpileModule(
+        fs.readFileSync(path.join(root, 'app/modules/060-smlouva/components/EvidenceSheetModal.tsx'), 'utf8'),
+        {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            jsx: ts.JsxEmit.React,
+            esModuleInterop: true,
+            target: ts.ScriptTarget.ES2020,
+          },
+        },
+      ).outputText +
+      '\n})();',
+  })
+  await page.evaluate(() => {
+    const register = (fn) => {
+      window.invoke = fn
+    }
+    function Test() {
+      const [readOnly, change] = window.React.useState(true)
+      return window.React.createElement(window.exports.default, {
+        contractId: 'c',
+        sheetId: 'a',
+        readOnly,
+        onEdit: () => change(false),
+        onClose: () => window.closedCount++,
+        onSheetCreated: (id) => (window.opened = id),
+        onRegisterCommonActions: (a) => (window.actions = a),
+        onRegisterCommonActionsState: () => {},
+        onRegisterCommonActionHandler: register,
+      })
+    }
+    window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(Test))
+  })
+  await expect(page.getByTitle('Upravit')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.actions)).toEqual(['add', 'edit', 'close'])
+  await page.evaluate(() => window.invoke('edit'))
+  await expect(page.locator('output')).toHaveText('edit')
+  await page.getByTitle('Přidat nový EL').click()
+  await expect.poll(() => page.evaluate(() => window.opened)).toBe('new')
+  await page.evaluate(() => {
+    window.drafts = [{ id: 'existing', status: 'draft' }]
+    window.invoke('add')
+  })
+  await expect.poll(() => page.evaluate(() => window.opened)).toBe('existing')
+  expect(await page.evaluate(() => window.created)).toBe(1)
+  await page.getByTitle('Zavřít').click()
+  await page.evaluate(() => window.invoke('close'))
+  expect(await page.evaluate(() => window.closedCount)).toBe(2)
+})

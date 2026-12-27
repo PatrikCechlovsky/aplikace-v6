@@ -427,7 +427,9 @@ export default function ContractsTile({
     const es = searchParams.get('es')?.trim() ?? null
 
     // If evidence sheet is open, show it instead of contract detail
-    if (es) {
+    if (es && id && detailContract?.id === id) {
+      setSelectedId(id)
+      setViewMode(vm === 'edit' ? 'edit' : 'read')
       setEvidenceSheetId(es)
       return
     }
@@ -444,10 +446,10 @@ export default function ContractsTile({
 
     setSelectedId(id)
     setViewMode(vm)
-  }, [searchKey, searchParams])
+  }, [searchKey, searchParams, searchParams?.get('es') ? detailContract?.id : null])
 
   useEffect(() => {
-    if (!onRegisterCommonActions || !onRegisterCommonActionsState) return
+    if (evidenceSheetId || !onRegisterCommonActions || !onRegisterCommonActionsState) return
 
     const actions: CommonActionId[] = []
 
@@ -477,7 +479,7 @@ export default function ContractsTile({
       hasSelection: mappedHasSelection,
       isDirty: mappedIsDirty,
     })
-  }, [viewMode, selectedId, isDirty, attachmentsManagerUi.mode, attachmentsManagerUi.hasSelection, attachmentsManagerUi.isDirty])
+  }, [evidenceSheetId, viewMode, selectedId, isDirty, attachmentsManagerUi.mode, attachmentsManagerUi.hasSelection, attachmentsManagerUi.isDirty])
 
   const closeToList = useCallback(() => {
     setDetailContract(null)
@@ -541,6 +543,7 @@ export default function ContractsTile({
           unit_name: d.unit_name || null,
         }
 
+        setSelectedId(resolved.id)
         setDetailContract(resolved)
         setTenants(tenantsData.map((t) => ({
           id: t.id,
@@ -557,6 +560,14 @@ export default function ContractsTile({
     },
     [toast]
   )
+
+  // Reloading a link to an EL must load its parent contract before mounting the sheet.
+  useEffect(() => {
+    const id = searchParams?.get('id')
+    if (!id || !searchParams?.get('es') || detailContract || loading) return
+    const row = contracts.find(c => c.id === id)
+    if (row) void openDetail(row, searchParams.get('vm') === 'edit' ? 'edit' : 'read', 'evidence')
+  }, [searchParams, contracts, detailContract, loading, openDetail])
 
   const openCreate = useCallback(() => {
     setDetailContract(createEmptyContract())
@@ -710,11 +721,16 @@ export default function ContractsTile({
     const tenantLabel = tenants.find((t) => t.id === detailContract.tenantId)?.label ?? null
     const tenantSubjectType = tenants.find((t) => t.id === detailContract.tenantId)?.subjectType ?? null
     const tenantBirthDate = tenants.find((t) => t.id === detailContract.tenantId)?.birthDate ?? null
-    const evidenceReadOnly = viewMode === 'read' || detailContract.stav === 'archivní'
+    const archived = !!detailContract.isArchived || detailContract.stav === 'archivní'
+    const evidenceReadOnly = viewMode !== 'edit' || archived
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
         <EvidenceSheetModal
+          key={evidenceSheetId}
           sheetId={evidenceSheetId}
+          contractValidTo={detailContract.datumKonec}
+          archived={archived}
+          onEdit={() => setViewMode('edit')}
           contractId={selectedId}
           tenantId={detailContract.tenantId || null}
           tenantLabel={tenantLabel}
@@ -726,18 +742,25 @@ export default function ContractsTile({
           propertyName={detailContract.property_name || null}
           unitName={detailContract.unit_name || null}
           readOnly={evidenceReadOnly}
-          onRegisterCommonActions={(acts) => onRegisterCommonActions && onRegisterCommonActions(acts)}
-          onRegisterCommonActionsState={(s) => onRegisterCommonActionsState && onRegisterCommonActionsState(s)}
+          onRegisterCommonActions={onRegisterCommonActions}
+          onRegisterCommonActionsState={onRegisterCommonActionsState}
           onRegisterCommonActionHandler={onRegisterCommonActionHandler}
           onClose={() => {
-            router.push(`${pathname}?t=contracts-list&id=${selectedId}&vm=read`)
+            setDetailInitialSectionId('evidence')
+            setEvidenceSheetId(null)
+            setIsDirty(false)
+            const params = new URLSearchParams(searchKey)
+            params.delete('es')
+            params.set('vm', viewMode)
+            router.replace(pathname + '?' + params)
           }}
           onSheetCreated={(newSheetId) => {
-            // Refresh to new sheet
-            router.push(`${pathname}?t=contracts-list&id=${selectedId}&vm=read&es=${newSheetId}`)
-          }}
-          onUpdated={() => {
-            // Refresh contract if needed
+            setViewMode('edit')
+            setEvidenceSheetId(newSheetId)
+            const params = new URLSearchParams(searchKey)
+            params.set('es', newSheetId)
+            params.set('vm', 'edit')
+            router.replace(pathname + '?' + params)
           }}
         />
       </div>
@@ -773,8 +796,15 @@ export default function ContractsTile({
           setSelectedId(saved.id)
           router.push(`${pathname}?t=contracts-list&id=${saved.id}&vm=read`)
         }}
-        onNavigateToEvidenceSheet={(sheetId) => {
-          router.push(`${pathname}?t=contracts-list&id=${detailContract.id}&vm=read&es=${sheetId}`)
+        onNavigateToEvidenceSheet={(sheetId, mode = 'read') => {
+          const params = new URLSearchParams(searchKey)
+          params.set('t', 'contracts-list')
+          params.set('id', detailContract.id)
+          params.set('vm', mode)
+          params.set('es', sheetId)
+          setViewMode(mode)
+          setEvidenceSheetId(sheetId)
+          router.push(pathname + '?' + params)
         }}
       />
     )

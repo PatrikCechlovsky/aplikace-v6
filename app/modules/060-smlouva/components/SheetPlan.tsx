@@ -248,7 +248,7 @@ export default function SheetPlan({
           {days > 0 ? ' · začíná za ' + days + ' dní' : ''}.
         </p>
       )}
-      {readOnly && <p>Pro změny otevřete smlouvu v režimu úprav.</p>}
+      {readOnly && <p>Plán je otevřený jen pro čtení. Pokud máte oprávnění, zvolte tužku v záhlaví EL.</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {action ? (

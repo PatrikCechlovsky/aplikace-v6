@@ -41,7 +41,7 @@ type Props = {
   rentAmount: number | null
   readOnly?: boolean
   onCountChange?: (count: number) => void
-  onNavigateToSheet?: (sheetId: string) => void
+  onNavigateToSheet?: (sheetId: string, mode?: 'read' | 'edit') => void
 }
 
 function isActiveSheet(row: EvidenceSheetRow): boolean {
@@ -230,7 +230,8 @@ function SavedContractEvidenceSheets({
       })
       await load()
       setSelectedId(created.id)
-      setViewMode('detail')
+      if (onNavigateToSheet) onNavigateToSheet(created.id, 'edit')
+      else setViewMode('detail')
       toast.showSuccess('Evidenční list vytvořen jako koncept')
     } catch (err: any) {
       logger.error('create evidence sheet failed', err)
@@ -238,7 +239,7 @@ function SavedContractEvidenceSheets({
     } finally {
       setIsProcessing(false)
     }
-  }, [contractId, rentAmount, load, toast, hasDraft, contractValidTo])
+  }, [contractId, rentAmount, load, toast, hasDraft, contractValidTo, onNavigateToSheet])
 
   const handleDeleteDraft = useCallback(async () => {
     if (!selectedId || !selectedIsLastDraft) {
@@ -287,7 +288,8 @@ function SavedContractEvidenceSheets({
       })
       await load()
       setSelectedId(created.id)
-      setViewMode('detail')
+      if (onNavigateToSheet) onNavigateToSheet(created.id, 'edit')
+      else setViewMode('detail')
       toast.showSuccess('Evidenční list zkopírován a otevřen.')
     } catch (err: any) {
       logger.error('copy evidence sheet failed', err)
@@ -295,7 +297,7 @@ function SavedContractEvidenceSheets({
     } finally {
       setIsProcessing(false)
     }
-  }, [contractId, contractValidTo, load, rentAmount, selectedSheet, toast])
+  }, [contractId, contractValidTo, load, rentAmount, selectedSheet, toast, onNavigateToSheet])
 
   const handleReleaseFromList = useCallback(async () => {
     if (!selectedId) {
@@ -310,7 +312,7 @@ function SavedContractEvidenceSheets({
     }
 
     toast.showWarning('V záložce Platební plán zkontrolujte dopady a potvrďte aktivaci.')
-    if (onNavigateToSheet) onNavigateToSheet(selectedId)
+    if (onNavigateToSheet) onNavigateToSheet(selectedId, 'edit')
     else setViewMode('detail')
   }, [selectedId, rows, onNavigateToSheet, toast])
 
@@ -338,7 +340,7 @@ function SavedContractEvidenceSheets({
     if (readOnly) return
     // Stejně jako openDetailRead - otevřít přes onNavigateToSheet pro konzistenci
     if (onNavigateToSheet) {
-      onNavigateToSheet(selectedId)
+      onNavigateToSheet(selectedId, 'edit')
       return
     }
     // Fallback: inline detail view

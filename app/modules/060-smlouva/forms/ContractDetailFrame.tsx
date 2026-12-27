@@ -83,7 +83,7 @@ type Props = {
   onRegisterSubmit?: (fn: () => Promise<UiContract | null>) => void
   onDirtyChange?: (dirty: boolean) => void
   onSaved?: (contract: UiContract) => void
-  onNavigateToEvidenceSheet?: (sheetId: string) => void
+  onNavigateToEvidenceSheet?: (sheetId: string, mode?: 'read' | 'edit') => void
 }
 
 function buildInitialFormValue(c: UiContract): ContractFormValue {

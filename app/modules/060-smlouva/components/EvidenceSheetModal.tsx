@@ -40,6 +40,8 @@ type Props = {
   landlordName?: string | null
   propertyName?: string | null
   unitName?: string | null
+  archived: boolean
+  onEdit: () => void
   readOnly?: boolean
   onClose: () => void
   onUpdated?: () => void
@@ -62,6 +64,7 @@ export default function EvidenceSheetModal({
   landlordName,
   propertyName,
   unitName,
+  archived, onEdit,
   readOnly = false,
   onRegisterCommonActions,
   onRegisterCommonActionsState,
@@ -90,6 +93,7 @@ export default function EvidenceSheetModal({
 
         if (!mounted) return
 
+        if (!current || current.contract_id !== contractId) throw new Error('List nepatří k vybrané smlouvě.')
         setSheet(current)
         setPendingValue(null)
 
@@ -156,7 +160,7 @@ export default function EvidenceSheetModal({
   }, [sheetId, tenantId])
 
   const handleCopySheet = async () => {
-    if (!sheet) return
+    if (!sheet || sheet.is_archived || isProcessing || archived || sheet.status !== 'active') return
 
     if (contractValidTo && sheet.valid_to && sheet.valid_to > contractValidTo) {
       toast.showWarning(`Platný do nesmí být později než konec smlouvy ${contractValidTo}.`)
@@ -165,6 +169,12 @@ export default function EvidenceSheetModal({
 
     try {
       setIsProcessing(true)
+      const draft = (await listEvidenceSheets(contractId, false)).find(row => row.status === 'draft')
+      if (draft) {
+        toast.showWarning('Otevírám již rozpracovaný evidenční list.')
+        onSheetCreated?.(draft.id)
+        return
+      }
       const newSheet = await createEvidenceSheetDraft({
         contractId,
         rentAmount: sheet.rent_amount,
@@ -188,11 +198,16 @@ export default function EvidenceSheetModal({
   const [section, setSection] = useState<DetailSectionId>('detail')
   const handleRelease = () => setSection('paymentPlan')
 
+  const handler = React.useRef<(id: CommonActionId) => void>(() => {})
   useEffect(() => {
     if (!onRegisterCommonActions || !onRegisterCommonActionsState) return
 
-    const isLocked = readOnly || sheet?.status !== 'draft'
+    const isLocked = readOnly || archived || !!sheet?.is_archived || sheet?.status !== 'draft'
     const actions: CommonActionId[] = ['close']
+    if (sheet && !archived && !sheet.is_archived && sheet.status !== 'archived') {
+      if (readOnly || (sheet.status === 'active' && section !== 'paymentPlan')) actions.unshift('edit')
+      if (sheet.status === 'active' && !isProcessing) actions.unshift('add')
+    }
     if (!isLocked && (pendingValue || section !== 'paymentPlan')) actions.unshift('save')
     if (sheet?.status === 'draft' && !isLocked) actions.unshift('release')
 
@@ -205,8 +220,17 @@ export default function EvidenceSheetModal({
 
     // Register global handler for common actions (save, close, release)
     if (onRegisterCommonActionHandler) {
-      onRegisterCommonActionHandler(async (id: string) => {
+      handler.current = async (id: string) => {
         try {
+          if (id === 'edit' && !archived && sheet && !sheet.is_archived && sheet.status !== 'archived') {
+            onEdit()
+            if (sheet.status === 'active') setSection('paymentPlan')
+            return
+          }
+          if (id === 'add') {
+            await handleCopySheet()
+            return
+          }
           if (id === 'save' && !isLocked) {
             if (!pendingValue || !sheet) return
             // prepare patch
@@ -242,11 +266,12 @@ export default function EvidenceSheetModal({
           logger.error('common action handler failed', err)
           toast.showError(err?.message ?? 'Akce selhala')
         }
-      })
+      }
     }
-  }, [sheet, section, pendingValue, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
+  }, [sheet, section, pendingValue, archived, onEdit, isProcessing, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
 
   useEffect(() => {
+    onRegisterCommonActionHandler?.((id) => handler.current(id))
     return () => {
       if (onRegisterCommonActionHandler) onRegisterCommonActionHandler(null)
     }
@@ -281,7 +306,7 @@ export default function EvidenceSheetModal({
     },
   ]
 
-  const isLocked = readOnly || sheet?.status !== 'draft'
+  const isLocked = readOnly || archived || !!sheet?.is_archived || sheet?.status !== 'draft'
   const detailViewMode: DetailViewMode = isLocked ? 'view' : 'edit'
 
   return (
@@ -301,46 +326,24 @@ export default function EvidenceSheetModal({
           </div>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          {!readOnly && sheet.status === 'active' && (
-            <button
-              onClick={handleCopySheet}
-              disabled={isProcessing}
-              style={{
-                padding: '0.5rem 1rem',
-                backgroundColor: 'var(--color-primary)',
-                color: 'white',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: isProcessing ? 'not-allowed' : 'pointer',
-                opacity: isProcessing ? 0.6 : 1,
-              }}
-              title="Vytvoří kopii aktivního listu s novou verzí"
-            >
-              {isProcessing ? 'Zpracovávám…' : '📋 Kopírovat'}
+          {!archived && !sheet.is_archived && sheet.status !== 'archived' && (readOnly || (sheet.status === 'active' && section !== 'paymentPlan')) && (
+            <button type="button" className="common-actions__btn" title="Upravit" aria-label="Upravit"
+              onClick={() => { onEdit(); if (sheet.status === 'active') setSection('paymentPlan') }}>
+              {getIcon('edit')}<span className="common-actions__label">Upravit</span>
             </button>
           )}
-          {!readOnly && sheet.status === 'draft' && (
-            <button
-              onClick={handleRelease}
-              disabled={isProcessing}
-              style={{
-                padding: '0.5rem 1rem',
-                backgroundColor: 'var(--color-success)',
-                color: 'white',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: isProcessing ? 'not-allowed' : 'pointer',
-                opacity: isProcessing ? 0.6 : 1,
-              }}
-              title="Aktivuje tuto verzi a archivuje předchozí"
-            >
-              {isProcessing ? 'Zpracovávám…' : '✅ Uvolnit'}
+          {!archived && !sheet.is_archived && sheet.status === 'active' && (
+            <button type="button" className="common-actions__btn" title="Přidat nový EL" aria-label="Přidat nový EL"
+              disabled={isProcessing} onClick={handleCopySheet}>
+              {getIcon('add')}<span className="common-actions__label">Přidat nový EL</span>
             </button>
           )}
           <button
             type="button"
             className="common-actions__btn common-actions__btn--icon-only common-actions__btn--close"
-            onClick={onClose}
+            onClick={() => {
+              if (!pendingValue || window.confirm('Zavřít EL bez uložení změn?')) onClose()
+            }}
             title="Zavřít"
           >
             <span className="common-actions__icon">{getIcon('close' as IconKey)}</span>
@@ -349,6 +352,9 @@ export default function EvidenceSheetModal({
         </div>
       </div>
 
+      {!readOnly && sheet.status === 'active' && section === 'detail' && (
+        <p>Platný EL změníte přes + v novém konceptu. Předpisy upravíte v záložce Platební plán.</p>
+      )}
       {/* Modal Content */}
       <div style={{ flex: 1, overflow: 'auto' }}>
         <DetailView initialActiveId={section} onActiveSectionChange={setSection}
@@ -391,7 +397,7 @@ export default function EvidenceSheetModal({
                 onCountChange={setUsersCount}
               />
             ),
-            paymentPlanContent: pendingValue ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan key={sheet.id} id={sheet.id} readOnly={readOnly} onActivated={()=>{
+            paymentPlanContent: pendingValue ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan key={sheet.id} id={sheet.id} readOnly={readOnly || archived || sheet.is_archived || sheet.status === 'archived'} onActivated={()=>{
                 setSheet({...sheet,status:'active'})
                 setPendingValue(null)
                 onSheetCreated?.(sheet.id)
