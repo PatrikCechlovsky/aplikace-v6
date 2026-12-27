@@ -11,7 +11,9 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.setViewportSize({ width: 375, height: 720 })
   await page.setContent('<main></main>')
   for (const name of ['react', 'react-dom'])
-    await page.addScriptTag({ path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js') })
+    await page.addScriptTag({
+      path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
+    })
   await page.addStyleTag({ path: path.join(dir, 'rent.css') })
   await page.evaluate(() => {
     const el = window.React.createElement
@@ -30,7 +32,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     const bills = contracts.map((c, i) => ({
       contract_id: c.id,
       id: i,
-      confirmed: true,
+      confirmed: !i,
       valid: true,
       unit_name: c.unit,
       tenant_name: c.tenant,
@@ -43,36 +45,86 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     }))
     const supabase = {
       rpc: async () => ({ data: { contracts, bills } }),
-      auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
+      auth: {
+        onAuthStateChange: () => ({
+          data: { subscription: { unsubscribe() {} } },
+        }),
+      },
     }
     window.exports = {}
     window.require = (n) =>
       n === 'react'
         ? window.React
-        : n.includes('PaymentQR')
-          ? (p) => el('output', {}, p.amount + ' ' + p.vs)
-          : { supabase }
+        : n.includes('ListView')
+          ? window.ListView
+          : n.includes('PaymentQR')
+            ? (p) => el('output', {}, p.amount + ' ' + p.vs)
+            : { supabase }
     const app = window.ReactDOM.createRoot(document.querySelector('main'))
-    window.mount = (key) => app.render(el(window.exports.default, { key, unitId: 'unit', view: key }))
+    window.mount = (key) =>
+      app.render(
+        el(window.exports.default, {
+          key,
+          unitId: key === 'main' ? undefined : 'unit',
+          view: key === 'main' ? 'payments' : key,
+        }),
+      )
+  })
+  await page.addStyleTag({
+    path: path.join(root, 'app/styles/components/ListView.css'),
   })
   await page.addScriptTag({
-    content: ts.transpileModule(fs.readFileSync(path.join(dir, 'RentTile.tsx'), 'utf8'), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        jsx: ts.JsxEmit.React,
-        esModuleInterop: true,
-        target: ts.ScriptTarget.ES2020,
-      },
-    }).outputText,
+    content:
+      '(function(){' +
+      ts.transpileModule(fs.readFileSync(path.join(root, 'app/UI/ListView.tsx'), 'utf8'), {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          jsx: ts.JsxEmit.React,
+          esModuleInterop: true,
+          target: ts.ScriptTarget.ES2020,
+        },
+      }).outputText +
+      '\n})();',
+  })
+  await page.evaluate(() => {
+    window.ListView = window.exports.default
+    window.exports = {}
+  })
+  await page.addScriptTag({
+    content:
+      '(function(){' +
+      ts.transpileModule(fs.readFileSync(path.join(dir, 'RentTile.tsx'), 'utf8'), {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          jsx: ts.JsxEmit.React,
+          esModuleInterop: true,
+          target: ts.ScriptTarget.ES2020,
+        },
+      }).outputText +
+      '\n})();',
   })
   await page.evaluate(() => window.mount('contracts'))
   await page.getByLabel('Zobrazit historii').check()
   await expect(page.getByText(/Jan/).first()).toBeVisible()
   await page.evaluate(() => window.mount('payments'))
   await expect(page.getByLabel('Zobrazit historii')).not.toBeChecked()
-  await page.getByText(/Rozpis a úhrady/).click()
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Byt' }).click()
+  await expect(page.locator('table')).toHaveCount(0)
   await expect(page.locator('output')).toHaveText('6000 001')
+  await page.getByText('← Zpět').click()
   await page.getByText('Roční přehled').click()
   await expect(page.locator('thead th')).toHaveCount(13)
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
+
+  await page.evaluate(() => window.mount('main'))
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  const search = page.getByPlaceholder('Jednotka, nájemník, smlouva')
+  await search.fill('Jan')
+  await page.locator('tbody tr').getByText('Jan').dblclick()
+  await expect(page.getByRole('button', { name: 'Potvrdit předpis' })).toBeVisible()
+  await expect(page.locator('table')).toHaveCount(0)
+  await page.getByText('← Zpět').click()
+  await expect(search).toHaveValue('Jan')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
 })

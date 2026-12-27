@@ -6,14 +6,17 @@
   color: inherit;
 }
 .hb-rent .hb-tools,
-.hb-rent form {
+.hb-rent form:not(.detail-form__grid) {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
   margin: 10px 0;
 }
-.hb-rent :is(input, button, select) {
+.hb-rent
+  :is(.hb-tools, details, form)
+  :is(input, button, select):not(.detail-form__input),
+.hb-scroll button {
   border: 1px solid #9298ba;
   border-radius: 8px;
   font: inherit;
@@ -33,25 +36,24 @@
   padding: 7px;
   white-space: normal;
 }
-.hb-rent label > input:not([type='checkbox']),
+.hb-rent label > input:not([type="checkbox"]),
 .hb-rent label > select {
   display: block;
 }
 .hb-rent .hb-scroll {
   overflow: auto;
 }
-.hb-rent table {
+.hb-scroll table {
   width: 100%;
   border-collapse: collapse;
   white-space: nowrap;
 }
-.hb-rent :is(td, th) {
+.hb-scroll :is(td, th) {
   border: 1px solid #818cf885;
   padding: 8px;
   text-align: left;
 }
-.hb-rent th,
-.hb-rent tr:has(details) {
+.hb-scroll th {
   background: #6366f110;
 }
 .hb-rent strong {
@@ -63,6 +65,37 @@
 .hb-rent .pending {
   background: #92400e;
 }
-.hb-rent [role='alert'] {
+.hb-rent [role="alert"] {
   color: #b91c1c;
+}
+
+.hb-rent .hb-open {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 5px 0;
+  white-space: nowrap;
+}
+.hb-rent .hb-open:hover {
+  text-decoration: underline;
+}
+.hb-rent button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.hb-rent form.detail-form__grid {
+  margin-top: 16px;
+  align-items: end;
+}
+.hb-rent .detail-form__input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 600px) {
+  .hb-rent .detail-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
