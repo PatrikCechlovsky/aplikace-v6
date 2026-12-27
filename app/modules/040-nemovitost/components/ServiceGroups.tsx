@@ -234,6 +234,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
   const [detail,setDetail]=useState<number | null>(()=>page.memberId ? included.findIndex(s=>s.id===page.memberId) : null)
   const [filter,setFilter]=useState('')
   const [itemSort,setItemSort]=useState<ListViewSortState>(null)
+  const [months,setMonths]=useState(1)
   const [month,setMonth]=useState((current(g) ? today() : g.valid_from && g.valid_from>today() ? g.valid_from : g.valid_to || today()).slice(0,7))
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -297,12 +298,12 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
     setBusy(true)
     try {
       let result
-      let message='Skupina byla uložena. Pro starší a budoucí období zapněte Zobrazit archivní.'
+      let message='Skupina byla uložena.'
       if (action==='plan') {
-        result=await supabase.rpc('plan_service_payment',{p_property:context.property_id,p_unit:context.unit_id,
+        result=await supabase.rpc(months>1?'plan_monthly_series':'plan_service_payment',{...(months>1?{p_count:months}:{}),p_property:context.property_id,p_unit:context.unit_id,
           p_groups:proposed.map(x=>x.id),p_revisions:proposed.map(x=>x.revision),p_month:month+'-01',
           p_total:proposedTotal})
-        message='Koncept je uložen v Platbách. Peníze nebyly odeslány.'
+        message=months>1?'Počet uložených návrhů v Platbách: '+months+'. Peníze nebyly odeslány.':'Koncept je uložen v Platbách. Peníze nebyly odeslány.'
       } else if (modern) {
         result=await supabase.rpc('write_service_group',{p_group:{...g,...context,id:g.id||null,revision:g.revision||null,
           service_group_members:undefined},p_items:items,p_action:action})
@@ -517,6 +518,9 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
             {textField('vs','Variabilní symbol',10)}{textField('ss','Specifický symbol',10)}{textField('ks','Konstantní symbol',4)}
           </fieldset>}
           {!editing && !readOnly && !g.archived && !g.needs_review && <>
+            {['měsíčně','měsíční','měsíc'].includes(periodicities.find(x=>x.id===g.periodicity_id)?.name?.toLowerCase()||'')&&
+              <Field label="Počet měsíčních návrhů"><select className="detail-form__input" value={months} onChange={e=>setMonths(Number(e.target.value))}>
+              {Array.from({length:12},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select></Field>}
             <Field label="Období návrhu"><input className="detail-form__input" type="month" value={month} onChange={e=>{setMonth(e.target.value);setSelectedGroups([])}}/></Field>
             {!!compatible.length && <details><summary>Připojit další skupiny se stejnými platebními údaji</summary>
               {compatible.map(x=><label key={x.id} className="detail-form__label sg-check"><input type="checkbox" checked={selectedGroups.includes(x.id)}
@@ -524,7 +528,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
             </details>}
             <p>Koncept počítá celé částky bez krácení. Před platbou ověřte bankovní údaje.</p>
             {outOfPeriod && <p role="alert">Vyberte měsíc v době platnosti služeb.</p>}
-            <button type="button" className="common-actions__btn" disabled={busy || !month || unavailable || invalid || outOfPeriod || total<=0} onClick={()=>void submit('plan')}>Připravit návrh platby · {money.format(proposedTotal)}</button>
+            <button type="button" className="common-actions__btn" disabled={busy || !month || unavailable || invalid || outOfPeriod || total<=0} onClick={()=>void submit('plan')}>{months>1?'Připravit '+months+' návrhů · celkem':'Připravit návrh platby ·'} {money.format(proposedTotal*months)}</button>
           </>}
         </>}
         {tab==='Přílohy' && attachmentId && <>

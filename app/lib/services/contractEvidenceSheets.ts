@@ -649,6 +649,13 @@ export async function activateEvidenceSheet(draftSheetId: string): Promise<Evide
     throw new Error(`Nemůžeš aktivovat list se stavem '${draft.status}' (pouze 'draft')`)
   }
 
+  // During rollout the previous API is still available on databases before 121.
+  if (typeof supabase.rpc === 'function') {
+    const result = await supabase.rpc('activate_rent_sheet', { p_sheet: draftSheetId })
+    if (!result.error) return result.data as EvidenceSheetRow
+    if (result.error.code !== 'PGRST202') throw new Error(result.error.message)
+  }
+
   // 2. Najdi současný aktivní list (na stejné smlouvě)
   const { data: activeSheets, error: activeErr } = await supabase
     .from('contract_evidence_sheets')

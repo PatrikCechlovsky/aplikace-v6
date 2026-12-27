@@ -39,6 +39,7 @@ export type ContractFormValue = {
 export type LookupOption = { id: string; label: string; subjectType?: string | null }
 
 export type UnitLookupOption = {
+  door?: string | null
   id: string
   label: string
   propertyId: string | null
@@ -48,6 +49,8 @@ export type UnitLookupOption = {
 }
 
 export type PropertyLookupOption = {
+  house?: string | null
+  short?: string | null
   id: string
   label: string
   buildingArea: number | null
@@ -251,6 +254,15 @@ export default function ContractDetailForm({
     update({ pomerPlochyKNemovitosti: `${buildingArea}/${area}` })
   }, [selectedUnit, selectedProperty, update])
 
+  const suggested = useMemo(()=>{
+    const code=(selectedProperty?.short||selectedProperty?.label||'').normalize('NFD')
+      .replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)
+    const house=selectedProperty?.house?.trim()
+    const door=selectedUnit?.door?.trim()
+    if(!code||!house||!door||!formVal.datumPodpisu)return ''
+    return code+'-'+house+'/'+door+'-'+formVal.datumPodpisu
+  },[selectedProperty,selectedUnit,formVal.datumPodpisu])
+
   const inputClass = readOnly ? 'detail-form__input detail-form__input--readonly' : 'detail-form__input'
 
   return (
@@ -269,6 +281,8 @@ export default function ContractDetailForm({
               readOnly={readOnly}
               maxLength={50}
             />
+            {!readOnly && suggested && !formVal.cisloSmlouvy && suggested.length<=50 &&
+              <button type="button" className="common-actions__btn" onClick={()=>update({cisloSmlouvy:suggested})}>Použít {suggested}</button>}
           </div>
         </div>
 

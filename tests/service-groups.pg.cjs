@@ -147,5 +147,16 @@ test('040 → 080 | skupiny služeb a návrhy plateb', async t => {
     const combined=await one(`select merge_service_drafts(array['${x.id}','${z.id}']::uuid[],140) id`)
     assert.equal((await one(`select payment_terms->>'vs' vs from landlord_cost_groups where id='${combined.id}'`)).vs,'033')
     assert.equal((await one("select count(*) n from property_services where split_to_units and split_basis='persons'")).n,2)
+    const bulk=migration('121_rent_schedule').split('-- Atomic series')[1]
+    await db.exec(`reset role; alter table generic_types add column name text;
+      insert into generic_types values (${id(88)},'Měsíčně');
+      update service_groups set periodicity_id=${id(88)} where id='${continued}';
+      grant select on generic_types to authenticated;`)
+    await db.exec('create function public.plan_monthly_series'+bulk.split('create function public.plan_monthly_series')[1].split('notify pgrst')[0])
+    await db.exec('set role authenticated')
+    const series=month=>one(`select plan_monthly_series(${id(3)},null,array[id],array[revision],'${month}',130,3) n from service_groups where id='${continued}'`)
+    assert.equal((await series('2029-03-01')).n,3)
+    await assert.rejects(series('2029-02-01'))
+    assert.equal((await one('select count(*) n from landlord_cost_groups where period_year=2029 and period_month=2')).n,0)
   })
 })

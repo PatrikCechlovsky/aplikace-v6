@@ -104,3 +104,22 @@ select count(*) as skupiny,
        to_regprocedure('public.write_service_group(jsonb,jsonb,text)') is not null as zapis_pripraven
 from public.service_groups;
 ```
+
+## Předpisy a QR platby od migrace 121
+
+Spusťte v Supabase SQL Editoru celý soubor `supabase/migrations/121_rent_schedule.sql`. Historické návrhy z Excelu se importují soukromým skriptem až po migraci. Import předpisu nedokládá přijetí peněz. Před potvrzením zkontrolujte splatnost a částku, zejména u neúplných měsíců. Nové návrhy vznikají při aktivaci EL. Skupina měsíčních služeb může připravit až 12 výdajů najednou.
+
+Zaúčtujte jednotlivé úhrady se skutečným datem. QR platba pracuje se zbývající částkou v Kč. Po částečné úhradě sdílejte nový kód, již stažený obrázek se nezmění. U smlouvy ověřte účet pronajímatele, variabilní symbol a kontakt. Nové funkce předpisů jsou dostupné přímo vlastníkovi. Zástupci, účetní ani administrátoři nezískávají další práva. Historii otevřete v příslušné záložce Vazeb jednotky.
+
+### Měsíční rozesílka
+
+První den v měsíci v 07 UTC volá Vercel Cron GET `/api/rent-reminders` s Bearer tokenem. Například 1. ledna se vybírá potvrzený únorový předpis před splatností s kladným zůstatkem. Z posledních tří splatných potvrzených předpisů stejného nájemníka u stejné jednotky a vlastníka včetně předchozích smluv musí být alespoň dva doplacené po splatnosti. Chybějící úhrada se za pozdní doplacení nepovažuje.
+
+Po ověření souhlasu nastavte na smlouvě jeden kanál a odpovídající kontakt nájemníka. Při odvolání souhlasu kanál vypněte. Pro produkci nastavte ve Vercelu následující proměnné a znovu nasaďte aplikaci. Tajné hodnoty patří pouze na server.
+
+- `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` a `SUPABASE_PRODUCTION_ORIGIN` přesně shodný s veřejnou adresou `NEXT_PUBLIC_SUPABASE_URL`.
+- Pro e-mail přes Resend nastavte `RESEND_API_KEY` a ověřeného odesílatele `RENT_FROM`.
+- Pro WhatsApp Cloud nastavte `WA_TOKEN`, `WA_VERSION` ve tvaru vXX.X, `WA_PHONE_ID` a `WA_TEMPLATE`. Schválená česká šablona cs musí mít obrázek v záhlaví a pět textových parametrů v pořadí měsíc, částka, splatnost, IBAN a VS. Příklad znění je „Za období {{1}} zbývá uhradit {{2}} Kč do {{3}} na účet {{4}} s variabilním symbolem {{5}}. Přikládáme QR platbu.“
+- Až po kontrole údajů zapněte `RENT_SEND_ENABLED=true`. Jinak zůstane odesílání vypnuté.
+
+Stav sent znamená přijetí poskytovatelem, doručení ověřte u něj. U failed nebo nedokončeného claimed ověřte výsledek ručně, systém pokus automaticky neopakuje. Skipped označuje přeskočený předpis. Po 40 sekundách se přestanou vybírat další zprávy. U velké dávky zkontrolujte zbývající předpisy a případně opakujte autorizované volání stejný den.

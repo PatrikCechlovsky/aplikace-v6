@@ -4,6 +4,7 @@
 
 'use client'
 
+import PaymentQR from '@/app/UI/PaymentQR'
 import React, { useEffect, useMemo, useState } from 'react'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
 import type { CommonActionId, ViewMode } from '@/app/UI/CommonActions'
@@ -119,6 +120,7 @@ function getSortValue(row: UiGroup, key: string): string | number {
 export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterCommonActionsState }: Props) {
   const [groups, setGroups] = useState<UiGroup[]>([])
   const [items, setItems] = useState<LandlordCostGroupItemRow[]>([])
+  const [loadedId,loaded]=useState('')
   const [payments, setPayments] = useState<LandlordCostPaymentRow[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mergeIds, setMergeIds] = useState<string[]>([])
@@ -161,6 +163,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
   useEffect(() => {
     let mounted = true
     async function loadDetail() {
+      loaded('')
       if (!selectedId) {
         setItems([])
         setPayments([])
@@ -174,6 +177,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
         ])
         if (!mounted) return
         setItems(itemRows)
+        loaded(selectedId)
         setPayments(paymentRows)
       } catch {
         if (!mounted) return
@@ -246,7 +250,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
   const totals = useMemo(() => {
     return {
       planned: items.reduce((acc, i) => acc + Number(i.amount ?? 0), 0),
-      paid: payments.reduce((acc, p) => acc + Number(p.amount ?? 0), 0),
+      paid: payments.filter(p=>!p.is_archived).reduce((acc, p) => acc + Number(p.amount ?? 0), 0),
     }
   }, [items, payments])
 
@@ -291,6 +295,8 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
               </details>}
               {payee && <p>Příjemce · {payee}</p>}
               {terms && <div style={{overflowWrap:'anywhere'}}>
+                {terms.account && current && loadedId===current.id && !current.raw.is_archived && current.raw.status!=='zruseno' && current.raw.status!=='uhrazeno' &&
+                  <PaymentQR account={terms.account} amount={Math.round((current.plannedTotal-Math.max(current.paidTotal,totals.paid))*100)/100} vs={terms.vs} ss={terms.ss} ks={terms.ks}/>}
                 {terms.account && <p>Účet · {terms.account}</p>}
                 {terms.method && <p>Způsob úhrady · {terms.method}</p>}
                 {[terms.vs && 'VS '+terms.vs, terms.ss && 'SS '+terms.ss, terms.ks && 'KS '+terms.ks].filter(Boolean).join(' · ')}

@@ -1,0 +1,68 @@
+.hb-rent {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  padding: 8px;
+  color: inherit;
+}
+.hb-rent .hb-tools,
+.hb-rent form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0;
+}
+.hb-rent :is(input, button, select) {
+  border: 1px solid #9298ba;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: inherit;
+  padding: 7px;
+  max-width: 100%;
+}
+.hb-rent :is(summary, button) {
+  cursor: pointer;
+  font-weight: 600;
+}
+.hb-rent button:hover {
+  background: #6366f122;
+}
+.hb-rent details {
+  padding: 7px;
+  white-space: normal;
+}
+.hb-rent label > input:not([type='checkbox']),
+.hb-rent label > select {
+  display: block;
+}
+.hb-rent .hb-scroll {
+  overflow: auto;
+}
+.hb-rent table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.hb-rent :is(td, th) {
+  border: 1px solid #818cf885;
+  padding: 8px;
+  text-align: left;
+}
+.hb-rent th,
+.hb-rent tr:has(details) {
+  background: #6366f110;
+}
+.hb-rent strong {
+  background: #087868;
+  color: white;
+  border-radius: 18px;
+  padding: 3px 9px;
+}
+.hb-rent .pending {
+  background: #92400e;
+}
+.hb-rent [role='alert'] {
+  color: #b91c1c;
+}

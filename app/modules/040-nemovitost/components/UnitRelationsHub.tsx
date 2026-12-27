@@ -4,6 +4,7 @@
 
 'use client'
 
+import RentTile from '@/app/modules/080-platby/tiles/RentTile'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailTabs, { type DetailTabItem } from '@/app/UI/DetailTabs'
 import ListView, { type ListViewColumn, type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -840,8 +841,8 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
       { id: 'property', label: `Nemovitost (${propertyRows.length})` },
       { id: 'unit', label: `Jednotka (${unitRows.length})` },
       { id: 'tenant', label: `Nájemník (${tenantsRows.length})` },
-      { id: 'contracts', label: 'Smlouvy (0)' },
-      { id: 'payments', label: 'Platby (0)' },
+      { id: 'contracts', label: 'Smlouvy' },
+      { id: 'payments', label: 'Platby' },
       { id: 'energy', label: 'Energie (0)' },
     ]
   }, [unitRows.length, propertyRows.length, tenantsRows.length, landlordsRows.length])
@@ -1015,6 +1016,7 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
           </div>
         )}
 
+        {activeTab === 'tenant' && <RentTile key={unitId+'tenant'} unitId={unitId} view="tenant"/>}
         {activeTab === 'tenant' && (
           <div className="relation-pane">
             <div className="relation-pane__list">
@@ -1148,21 +1150,7 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
         )}
 
         {activeTab === 'contracts' && (
-          <div className="relation-pane">
-            <div className="relation-pane__list">
-              <ListView
-                columns={[{ key: 'name', label: 'Smlouva', width: 260 }]}
-                rows={[]}
-                filterValue={placeholderFilter}
-                onFilterChange={setPlaceholderFilter}
-                emptyText="Zatím nejsou žádné smlouvy."
-                tableWrapperMaxHeight={MAX_RELATION_ROWS_HEIGHT}
-              />
-            </div>
-            <div className="relation-pane__detail">
-              <div className="detail-form__hint">Detail smlouvy bude dostupný po doplnění vazeb.</div>
-            </div>
-          </div>
+          <RentTile key={unitId+'contracts'} unitId={unitId} view="contracts"/>
         )}
 
         {activeTab === 'energy' && (
@@ -1184,21 +1172,7 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
         )}
 
         {activeTab === 'payments' && (
-          <div className="relation-pane">
-            <div className="relation-pane__list">
-              <ListView
-                columns={[{ key: 'name', label: 'Platby', width: 260 }]}
-                rows={[]}
-                filterValue={placeholderFilter}
-                onFilterChange={setPlaceholderFilter}
-                emptyText="Zatím nejsou žádné platby."
-                tableWrapperMaxHeight={MAX_RELATION_ROWS_HEIGHT}
-              />
-            </div>
-            <div className="relation-pane__detail">
-              <div className="detail-form__hint">Detail plateb bude dostupný po doplnění vazeb.</div>
-            </div>
-          </div>
+          <RentTile key={unitId+'payments'} unitId={unitId} view="payments"/>
         )}
       </div>
     </div>

@@ -18,7 +18,7 @@ import { listTenants } from '@/app/lib/services/tenants'
 import { listEvidenceSheets } from '@/app/lib/services/contractEvidenceSheets'
 import { listSubjects } from '@/app/lib/services/subjects'
 import { listActiveByCategory } from '@/app/modules/900-nastaveni/services/genericTypes'
-import { saveContract, type SaveContractInput } from '@/app/lib/services/contracts'
+import { visibleOverlapDays, saveContract, type SaveContractInput } from '@/app/lib/services/contracts'
 import ContractDetailForm, {
   type ContractFormValue,
   type LookupOption,
@@ -319,6 +319,7 @@ export default function ContractDetailFrame({
         setUnits(
           unitsRows.map((u) => ({
             id: u.id,
+            door: u.door_number,
             label: u.display_name || '—',
             propertyId: u.property_id ?? null,
             landlordId: u.landlord_id ?? null,
@@ -330,6 +331,8 @@ export default function ContractDetailFrame({
         setProperties(
           propertyRows.map((p) => ({
             id: p.id,
+            house: p.house_number,
+            short: p.internal_code,
             label: p.display_name || '—',
             buildingArea: p.building_area ?? null,
             landlordId: p.landlord_id ?? null,
@@ -418,6 +421,11 @@ export default function ContractDetailFrame({
     [landlords, formValue.landlordId]
   )
 
+  const [overlap,setOverlap]=useState('')
+  const [explanation,explain]=useState('')
+  const [agreed,agree]=useState(false)
+  const intervalKey=[formValue.unitId,formValue.datumZacatek,formValue.datumKonec,formValue.dobaNeurcita].join('|')
+  useEffect(()=>{setOverlap('');explain('');agree(false)},[intervalKey,resolvedContract.id])
   const handleSubmit = useCallback(async (): Promise<UiContract | null> => {
     const current = formValueRef.current
 
@@ -492,6 +500,21 @@ export default function ContractDetailFrame({
     }
 
     try {
+      let notes=current.poznamky
+      if(current.stav!=='archivovana' && current.unitId && current.datumZacatek &&
+          (isNewId(resolvedContract.id) || current.unitId!==resolvedContract.unitId ||
+            current.datumZacatek!==resolvedContract.datumZacatek || (current.datumKonec||'')!==(resolvedContract.datumKonec||'') || current.dobaNeurcita!==resolvedContract.dobaNeurcita)){
+        const days=await visibleOverlapDays(current.unitId,isNewId(resolvedContract.id)?undefined:resolvedContract.id,current.datumZacatek,current.dobaNeurcita?'':current.datumKonec)
+        if(days.length){
+          const message='Souběh smluv na jednotce. Délka ve dnech: '+days.sort().join(', ')
+          if(overlap!==message||!agreed||!explanation.trim()){
+            setOverlap(message)
+            toast.showWarning('V detailu smlouvy potvrďte souběh a uveďte důvod.')
+            return null
+          }
+          notes=[notes,message+' • '+explanation.trim()+' • '+new Date().toISOString()].filter(Boolean).join('\n')
+        }
+      }
       const input: SaveContractInput = {
         id: isNewId(resolvedContract.id) ? null : resolvedContract.id,
         cislo_smlouvy: current.cisloSmlouvy,
@@ -519,7 +542,7 @@ export default function ContractDetailFrame({
         stav_kauce: current.stavKauce || null,
         stav_najmu: current.stavNajmu || null,
         stav_plateb_smlouvy: current.stavPlatebSmlouvy || null,
-        poznamky: current.poznamky || null,
+        poznamky: notes || null,
         is_archived: current.stav === 'archivovana',
       }
 
@@ -576,7 +599,7 @@ export default function ContractDetailFrame({
       toast.showError(err instanceof Error ? err.message : 'Chyba při ukládání smlouvy')
       return null
     }
-  }, [contract.id, resolvedContract.id, toast, onDirtyChange, onSaved, tenantSubjectType, landlordSubjectType])
+  }, [contract.id, resolvedContract, toast, onDirtyChange, onSaved, tenantSubjectType, landlordSubjectType,overlap,agreed,explanation])
 
   useEffect(() => {
     onRegisterSubmit?.(handleSubmit)
@@ -643,6 +666,12 @@ export default function ContractDetailFrame({
           evidence: evidenceSheetsCount,
         },
         detailContent: (
+          <>
+          {overlap && !readOnly && <div role="alert" className="detail-form__section">
+            <b>{overlap}</b>
+            <label>Důvod souběhu<input className="detail-form__input" value={explanation} onChange={e=>explain(e.target.value)}/></label>
+            <label><input type="checkbox" checked={agreed} onChange={e=>agree(e.target.checked)}/> Potvrzuji souběh smluv</label>
+          </div>}
           <ContractDetailForm
             contract={formValue}
             readOnly={readOnly}
@@ -659,7 +688,7 @@ export default function ContractDetailFrame({
             monthlyPaymentTotalOverride={monthlyPaymentTotalOverride}
             onDirtyChange={handleFormDirtyChange}
             onValueChange={handleFormValueChange}
-          />
+          /></>
         ),
         evidenceContent: (
           <ContractEvidenceSheetsTab

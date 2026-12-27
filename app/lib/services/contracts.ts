@@ -415,3 +415,17 @@ export async function saveContract(input: SaveContractInput): Promise<ContractDe
   if (error) throw new Error(error.message)
   return data as ContractDetailRow
 }
+
+/** RLS limits warnings to contracts visible to the caller. */
+export async function visibleOverlapDays(unit:string,id:string|undefined,start:string,end:string){
+  let query=supabase.from('contracts').select('datum_zacatek,datum_konec')
+    .eq('unit_id',unit).eq('is_archived',false)
+  if(id)query=query.neq('id',id)
+  const {data,error}=await query
+  if(error)throw error
+  return (data??[]).flatMap(row=>{
+    const from=row.datum_zacatek>start?row.datum_zacatek:start
+    const to=!end?row.datum_konec:(!row.datum_konec||end<row.datum_konec?end:row.datum_konec)
+    return to&&from>to?[]:[to?String(1+(Date.parse(to)-Date.parse(from))/86400000):'bez konce']
+  })
+}

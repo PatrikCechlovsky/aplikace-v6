@@ -2,6 +2,7 @@
 // PURPOSE: Konfigurace modulu 080 – Platby
 // NOTES: MVP tile pro nákladové skupiny a skutečné platby pronajímatele
 
+import RentTile from './tiles/RentTile'
 import LandlordCostsTile from './tiles/LandlordCostsTile'
 
 export default {
@@ -11,6 +12,7 @@ export default {
   icon: 'payments',
   enabled: true,
   tiles: [
+    { id: 'rent-schedule', label: 'Předpisy nájemníků', icon: 'payments', component: RentTile, order: 5 },
     {
       id: 'landlord-cost-groups',
       label: 'Přehled plateb pronajímatele',
