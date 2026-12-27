@@ -44,12 +44,14 @@ test('121 • splatnosti, historie, izolace vlastníků, dvě pozdní úhrady, d
  insert into contracts values('${uid(5)}','${uid(3)}','${uid(4)}','${uid(1)}','${uid(2)}','TEST','2025-01-01','2025-05-31','31','mesic','aktivni',false);
  `)
     await db.exec(
-      readFileSync('supabase/migrations/121_rent_schedule.sql', 'utf8').replaceAll(
+      (readFileSync('supabase/migrations/121_rent_schedule.sql', 'utf8') +
+        readFileSync('supabase/migrations/122_monthly_codes.sql', 'utf8')).replaceAll(
         "(now() at time zone 'Europe/Prague')::date",
         "date '2025-04-01'",
       ),
     )
-    await db.exec(`insert into contract_evidence_sheets values('${uid(6)}','${uid(5)}',1,'2025-01-01','2025-05-31','active',900,100,1000,false);
+    await db.exec(`update contracts set periodicita_najmu='mesicne' where id='${uid(5)}';
+ insert into contract_evidence_sheets values('${uid(6)}','${uid(5)}',1,'2025-01-01','2025-05-31','active',900,100,1000,false);
  set role authenticated;`)
     const board = async () => (await one('select rent_board() as b')).b
     const act = (id, op, p) => db.query('select rent_action($1,$2,$3)', [id, op, JSON.stringify(p)])
