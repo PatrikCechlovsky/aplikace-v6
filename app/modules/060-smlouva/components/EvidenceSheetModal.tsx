@@ -400,7 +400,7 @@ export default function EvidenceSheetModal({
                 onCountChange={setUsersCount}
               />
             ),
-            paymentPlanContent: pendingValue ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan key={sheet.id} id={sheet.id} readOnly={readOnly || archived || sheet.is_archived || sheet.status === 'archived'} onActivated={()=>{
+            paymentPlanContent: pendingValue ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan links={{sheet_number:sheet.sheet_number,tenant_name:tenantLabel ?? undefined,unit_name:unitName ?? undefined,property_name:propertyName ?? undefined,owner_name:landlordName ?? undefined}} key={sheet.id} id={sheet.id} readOnly={readOnly || archived || sheet.is_archived || sheet.status === 'archived'} onActivated={()=>{
                 setSheet({...sheet,status:'active'})
                 setPendingValue(null)
                 onSheetCreated?.(sheet.id)

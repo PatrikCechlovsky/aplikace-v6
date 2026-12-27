@@ -4,12 +4,21 @@ const fs = require('node:fs')
 const ts = require('typescript')
 const root = process.env.ISOLATED_NEXT_DIR
 const dir = path.join(root, 'app/modules/080-platby/tiles')
+async function loadLinks(page) {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, 'app/lib/billLinks.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  await page.addScriptTag({
+    content: 'window.billLinks={};(function(exports){' + code + '\n})(window.billLinks);',
+  })
+}
 test('080 • bez tajného klíče se rozesílka nespustí', async ({ request }) => {
   expect((await request.get('/api/rent-reminders')).status()).toBe(401)
 })
 test('080 • historie je místní, doplatek má QR na zůstatek, roční přehled a mobil', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.setContent('<main></main>')
+  await loadLinks(page)
   for (const name of ['react', 'react-dom'])
     await page.addScriptTag({
       path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
@@ -56,13 +65,15 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     }
     window.exports = {}
     window.require = (n) =>
-      n === 'react'
-        ? window.React
-        : n.includes('ListView')
-          ? window.ListView
-          : n.includes('PaymentQR')
-            ? (p) => el('output', {}, p.amount + ' ' + p.vs)
-            : { supabase, getIcon: () => '◆' }
+      n.includes('billLinks')
+        ? window.billLinks
+        : n === 'react'
+          ? window.React
+          : n.includes('ListView')
+            ? window.ListView
+            : n.includes('PaymentQR')
+              ? (p) => el('output', {}, p.amount + ' ' + p.vs)
+              : { supabase, getIcon: () => '◆' }
     const app = window.ReactDOM.createRoot(document.querySelector('main'))
     window.mount = (key) =>
       app.render(
@@ -165,6 +176,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.setContent('<main></main>')
+  await loadLinks(page)
   for (const name of ['react', 'react-dom'])
     await page.addScriptTag({
       path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
@@ -184,6 +196,12 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
       paid: 0,
       valid: true,
       confirmed: i === 2,
+      sheet_number: 1,
+      cislo_smlouvy: 'S-1',
+      tenant_name: 'Eva',
+      unit_name: 'Byt',
+      property_name: 'Dům',
+      owner_name: 'Majitel',
       full: true,
       due: '2025-12-25',
     }))
@@ -211,11 +229,13 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
       },
     }
     window.require = (n) =>
-      n === 'react'
-        ? window.React
-        : n.includes('ListView')
-          ? window.ListView
-          : { supabase, getIcon: () => '◆' }
+      n.includes('billLinks')
+        ? window.billLinks
+        : n === 'react'
+          ? window.React
+          : n.includes('ListView')
+            ? window.ListView
+            : { supabase, getIcon: () => '◆' }
   })
   for (const file of ['UI/ListView.tsx', 'modules/060-smlouva/components/SheetPlan.tsx']) {
     await page.evaluate(() => {
@@ -247,11 +267,13 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
   await expect(page.locator('tbody tr')).toHaveCount(3)
   await expect(page.getByText('Historie předpisu')).toHaveCount(0)
   await page.getByText('03/2026', { exact: true }).click()
-  const history = page.getByLabel('Historie změn')
-  await expect(history).toContainText('Schváleno')
-  await expect(history.locator('p')).toHaveCount(1)
-  await expect(history).not.toContainText('→')
+  await expect(page.locator('form')).toContainText('11:00:00')
+  await expect(page.getByTitle('Historie plánu')).toHaveCount(0)
   await page.getByTitle('Zpět').click()
+  const approvedRow = page.locator('tbody tr').last()
+  for (const value of ['11:00:00', 'S-1', 'EL1', 'Eva', 'Byt', 'Dům', 'Majitel'])
+    await expect(approvedRow).toContainText(value)
+  await expect(page.locator('tbody tr').first()).not.toContainText('11:00:00')
   await page.locator('thead').getByLabel('Všechny viditelné návrhy').check()
   await expect(page.locator('tbody :checked')).toHaveCount(2)
   await page.getByLabel('Vybrat 02/2026').uncheck()

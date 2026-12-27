@@ -1,4 +1,5 @@
 'use client'
+import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
 import type { CommonActionId, CommonActionsUiState } from '@/app/UI/CommonActions'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import React, { useEffect, useState } from 'react'
@@ -24,7 +25,7 @@ type Contract = {
   contact?: string
   sheets: { number: number; start: string; end: string; total: number }[] | null
 }
-type Bill = {
+type Bill = BillLinks & {
   owner_id: string
   unit_id: string
   archived?: boolean
@@ -260,7 +261,11 @@ export default function RentTile({
     { key: 'paid', width: 126, label: 'Přijato', align: 'right' },
     { key: 'balance', width: 126, label: 'Zbývá', align: 'right' },
     { key: 'status', width: 195, label: 'Stav' },
-    { key: 'number', width: 230, label: 'Smlouva' },
+    { key: 'approved_at', width: 195, label: 'Schváleno' },
+    { key: 'sheet_number', width: 74, label: 'EL' },
+    ...(!contractId ? [{ key: 'number', width: 230, label: 'Smlouva' }] : []),
+    { key: 'property_name', width: 200, label: 'Nemovitost' },
+    { key: 'owner_name', width: 190, label: 'Pronajímatel' },
 
     { key: 'phase', width: 165, label: 'Stav smlouvy' },
   ]
@@ -524,6 +529,9 @@ export default function RentTile({
             {b.unit_name} · {b.tenant_name} · {b.period.slice(5, 7)}/{b.period.slice(0, 4)}
           </b>
           <strong className={b.balance ? 'pending' : ''}>{state(b)}</strong>
+          <span>
+            {linkCells(b).EL} · Schváleno {approvalTime(b)}
+          </span>
 
           {editable(b) && mode === 'view' && (
             <>
@@ -917,6 +925,10 @@ export default function RentTile({
                     balance: money(x.balance),
                     status: <strong className={x.balance ? 'pending' : ''}>{x.status}</strong>,
                     number: x.number,
+                    approved_at: approvalTime(x),
+                    sheet_number: linkCells(x).EL,
+                    property_name: x.property_name || '—',
+                    owner_name: x.owner_name || '—',
 
                     phase: x.phase,
                   },

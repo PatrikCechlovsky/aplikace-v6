@@ -1,11 +1,12 @@
 'use client'
+import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import ListView from '@/app/UI/ListView'
 import './sheet-plan.css'
 
-type Row = {
+type Row = BillLinks & {
   id: string
   period: string
   rent: number
@@ -43,7 +44,6 @@ const names: Record<string, string> = {
   generate: 'Vytvořit plán',
   replace: 'Nahrazení z nového EL',
   activate: 'Aktivovat EL',
-  history: 'Historie plánu',
   detail: 'Detail předpisu',
 }
 function Icon({
@@ -74,9 +74,11 @@ function Icon({
 export default function SheetPlan({
   id,
   readOnly,
+  links,
   onActivated,
 }: {
   id: string
+  links?: BillLinks
   readOnly: boolean
   onActivated: () => void
 }) {
@@ -198,29 +200,9 @@ export default function SheetPlan({
     gap = shift(gap, 1)
   }
   const days = Math.ceil((Date.parse(gap + '-01T00:00:00') - Date.now()) / 86400000)
-  const history = (id?: string) => {
-    const events = p.events.filter((ev) => !id || (ev.after || ev.before)?.id === id)
-    return (
-      <section aria-label="Historie změn">
-        {id && <h3>Historie předpisu</h3>}
-        {!events.length && <p>Bez zaznamenaných změn.</p>}
-        {events.map((ev, i) => {
-          const item = ev.after || ev.before
-          if (!item) return null
-          const diff = ev.before && ev.after && total([ev.before]) !== total([ev.after])
-          return (
-            <p key={i}>
-              <b>{ev.op === 'approve' ? 'Schváleno' : names[ev.op]}</b> ·{' '}
-              {new Date(ev.date).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })} ·{' '}
-              {!id && month(item.period) + ' · '}
-              {diff && ev.before && total([ev.before]) + ' → '}
-              {total([item])}
-            </p>
-          )
-        })}
-      </section>
-    )
-  }
+  const cells = (r: Row) => linkCells({ ...links, cislo_smlouvy: p.contract, ...r })
+  const approvals = new Map(p.events.filter((ev) => ev.op === 'approve').map((ev) => [ev.after?.id, ev.date]))
+  const approved = (r: Row) => approvalTime(r, approvals.get(r.id))
   const back = <Icon title="Zpět" icon="chevron-left" click={() => enter('')} disabled={busy} />
   const tools = (
     <div className="common-actions">
@@ -257,7 +239,7 @@ export default function SheetPlan({
       {!readOnly && draft && (
         <Icon icon="check" title="Zkontrolovat aktivaci" click={() => enter('activate')} />
       )}
-      {!!p.events.length && <Icon icon="history" title="Historie plánu" click={() => enter('history')} />}
+
       <Icon icon="refresh" title="Obnovit" click={() => load((v) => v + 1)} />
     </div>
   )
@@ -279,9 +261,7 @@ export default function SheetPlan({
       {readOnly && <p>Plán je otevřený jen pro čtení. Pokud máte oprávnění, zvolte tužku v záhlaví EL.</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {action === 'history' ? (
-        history()
-      ) : action ? (
+      {action ? (
         <form
           className="detail-form"
           onSubmit={(e) => {
@@ -452,9 +432,13 @@ export default function SheetPlan({
                   </label>
                 </div>
               )}
-              {action === 'detail' && row
-                ? history(row.id)
-                : review.length > 0 && <b>Celkem {total(review)}</b>}
+              {action === 'detail' && row ? (
+                <p>
+                  {Object.values(cells(row)).join(' · ')} · Schváleno {approved(row)}
+                </p>
+              ) : (
+                review.length > 0 && <b>Celkem {total(review)}</b>
+              )}
             </>
           )}
           {action !== 'detail' && (
@@ -522,15 +506,43 @@ export default function SheetPlan({
                     },
                   ]
                 : []),
-              ...['Období', 'Splatnost', 'Celkem', 'Uhrazeno', 'Stav'].map((key) => ({
+              ...[
+                'Období',
+                'Splatnost',
+                'Celkem',
+                'Uhrazeno',
+                'Stav',
+                'Schváleno',
+                'Smlouva',
+                'EL',
+                'Nájemník',
+                'Jednotka',
+                'Nemovitost',
+                'Pronajímatel',
+              ].map((key) => ({
                 key,
                 label: key,
-                width: key === 'Stav' ? 180 : key === 'Období' ? 100 : 140,
+                width:
+                  (
+                    {
+                      Období: 88,
+                      Splatnost: 110,
+                      Celkem: 124,
+                      Uhrazeno: 124,
+                      Stav: 142,
+                      Schváleno: 192,
+                      Smlouva: 228,
+                      EL: 72,
+                    } as Record<string, number>
+                  )[key] || 200,
               })),
             ]}
             rows={available.map((r) => ({
               id: r.id,
+              raw: r,
               data: {
+                ...cells(r),
+                Schváleno: approved(r),
                 select:
                   !r.confirmed && r.valid ? (
                     <input
@@ -546,7 +558,7 @@ export default function SheetPlan({
                   <button
                     type="button"
                     className="plan-period"
-                    title="Detail a historie předpisu"
+                    title="Detail předpisu"
                     onClick={() => {
                       show(r.id)
                       enter('detail')

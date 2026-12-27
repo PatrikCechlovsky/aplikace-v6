@@ -1,4 +1,5 @@
 'use client'
+import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { listLandlordCostGroups } from '@/app/lib/services/landlordCostPayments'
@@ -8,6 +9,7 @@ import './rent.css'
 
 type Scope = { finance?: boolean; units?: string[]; propertyId?: string; ownerId?: string; unitId?: string }
 type Entry = {
+  bill?: BillLinks & { confirmed: boolean }
   id: string
   month: string
   place: string
@@ -63,10 +65,13 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
         const incoming = board.bills
           .filter(
             (b) =>
-              !b.archived && (!ownerId || b.owner_id === ownerId) && (!units || units.includes(b.unit_id)),
+              !b.archived &&
+              (!ownerId || b.owner_id === ownerId) &&
+              (!units || (b.property_id ? b.property_id === propertyId : units.includes(b.unit_id))),
           )
           .map((b) => ({
             id: 'r' + b.id,
+            bill: b,
             month: b.period.slice(0, 7),
             place: b.unit_name,
             party: b.tenant_name,
@@ -130,7 +135,10 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
       (!states.length || states.includes(r.state)) &&
       (!min || r.total >= Number(min)) &&
       (!max || r.total <= Number(max)) &&
-      [r.source, r.party, r.place].join(' ').toLowerCase().includes(query.toLowerCase()),
+      [r.source, r.party, r.place, ...(r.bill ? Object.values(linkCells(r.bill)) : [])]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   )
   if (finance) {
     const valid = rows.filter(
@@ -219,6 +227,12 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
           ←
         </button>
         <h3>{detail.source}</h3>
+        {detail.bill && (
+          <p>
+            {linkCells(detail.bill).EL} · {detail.bill.property_name} · {detail.bill.owner_name} · Schváleno{' '}
+            {approvalTime(detail.bill)}
+          </p>
+        )}
         <p>
           {detail.place} · {detail.party} · {detail.month}
         </p>
@@ -279,12 +293,31 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
             </div>
           </details>
         }
-        columns={['Období', 'Směr', 'Místo', 'Protistrana', 'Splatnost', 'Celkem', 'Uhrazeno', 'Stav'].map(
-          (key) => ({ key, label: key, width: 150 }),
-        )}
+        columns={[
+          'Období',
+          'Směr',
+          ...(!unitId ? ['Místo'] : []),
+          'Protistrana',
+          'Splatnost',
+          'Celkem',
+          'Uhrazeno',
+          'Stav',
+          'Schváleno',
+          'Smlouva',
+          'EL',
+          ...(!propertyId && !unitId ? ['Nemovitost'] : []),
+          ...(!ownerId ? ['Pronajímatel'] : []),
+        ].map((key) => ({
+          key,
+          label: key,
+          width: key === 'Smlouva' ? 230 : key === 'Schváleno' ? 195 : key === 'EL' ? 72 : 150,
+        }))}
         rows={shown.map((r) => ({
           id: r.id,
+          raw: r,
           data: {
+            ...linkCells(r.bill || {}),
+            Schváleno: r.bill ? approvalTime(r.bill) : '—',
             Období: (
               <button type="button" className="hb-open" onClick={() => show(r.id)}>
                 {r.month || 'Detail'}

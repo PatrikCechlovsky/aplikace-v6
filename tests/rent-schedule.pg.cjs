@@ -200,6 +200,25 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     })
     await assert.rejects(rpc('recalculate', { expected: await rpc(), ids: [ids[0]] }), /Ruční/)
     assert.equal(await rpc('approve', { expected: await rpc(), ids: [ids[0], ids[4]] }), 2)
+    const migration=readFileSync('supabase/migrations/126_bill_links.sql','utf8')
+    await db.exec(`reset role;create table properties(id uuid primary key,landlord_id uuid,display_name text);
+      insert into properties values('${uid(4)}','${uid(1)}','Home');`)
+    await db.exec(migration)
+    await db.exec(migration)
+    await db.exec('set role authenticated')
+    const linked=await rpc()
+    const stamp=linked.rows[4].approved_at
+    assert.ok(stamp)
+    assert.equal(stamp,linked.events.find(ev=>ev.op==='approve'&&ev.after.id===ids[4]).date)
+    assert.equal(linked.rows[1].approved_at,null)
+    assert.equal(linked.rows[4].property_name,'Home')
+    assert.equal(linked.rows[4].tenant_name,'T')
+    assert.equal(linked.rows[4].owner_name,'O')
+    assert.equal(linked.rows[4].sheet_number,1)
+    await db.query("select rent_action($1,'confirm',$2)",[ids[2],JSON.stringify({rent:900,services:100,due:'2025-02-28'})])
+    const board=(await db.query('select rent_board() as b')).rows[0].b
+    assert.ok(board.bills.find(r=>r.id===ids[2]).approved_at)
+    assert.equal(board.bills.find(r=>r.id===ids[4]).approved_at,stamp)
     await db.query("select rent_action($1,'pay',$2)", [
       ids[4],
       JSON.stringify({ key: uid(8), amount: 950, date: '2025-03-01' }),
@@ -211,6 +230,8 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await assert.rejects(rpc('activate', { expected }, uid(7)), /Potvrďte/)
     assert.equal(await rpc('activate', { expected, reviewed: true, generate:'on', day:25 }, uid(7)), 2)
     const result = await rpc('read', {}, uid(7))
+    assert.equal(result.rows[1].approved_at,stamp)
+    assert.equal(result.rows[1].sheet_number,2)
     assert.equal(result.rows[1].paid, 950)
     assert.equal(result.rows[1].id, ids[4])
     assert.equal(result.rows[1].rent, 800)

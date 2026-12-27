@@ -153,4 +153,10 @@ Všechny platby spojují přístupné předpisy a náklady bez archivu. Filtry u
 
 V záhlaví aktivního EL založí plus koncept bez převzetí služeb a uživatelů. Kopírovat EL přenese do konceptu nájemné, období, uživatele a služby z vybraného listu. Před aktivací kopie změňte začátek platnosti a ověřte částky. Pokud koncept již existuje, v detailu se otevře tento koncept.
 
-V Platebním plánu vyberete všechny viditelné návrhy zaškrtávacím políčkem v záhlaví prvního sloupce. Kliknutím na měsíc otevřete rozpis a historii konkrétního předpisu. Ikona historie zobrazí všechny změny včetně zrušených návrhů. Upozornění na chybějící schválení kontroluje aktuální a následující měsíce.
+V Platebním plánu vyberete všechny viditelné návrhy zaškrtávacím políčkem v záhlaví prvního sloupce. Kliknutím na měsíc otevřete rozpis a vazby konkrétního předpisu. Upozornění na chybějící schválení kontroluje aktuální a následující měsíce.
+
+### Schválení a vazby od migrace 126
+
+Po migraci 125 spusťte v Supabase SQL Editoru celý soubor `supabase/migrations/126_bill_links.sql`. Čas schválení se ukládá u předpisu při jednotlivém i hromadném schválení. U dřívějších schválení se doplní z doložené události pro tentýž předpis a pronajímatele. Při změně EL zůstává čas původního schválení. Historie změn zůstává v databázi.
+
+Sloupec Schváleno ukazuje datum a čas v pražském pásmu. Pomlčka označuje návrh nebo výdaj bez schválení nájemního předpisu. Nezjištěno znamená potvrzený předpis bez doloženého času. Sloupce vpravo zobrazují smlouvu, EL, nájemníka, jednotku, nemovitost a pronajímatele podle kontextu přehledu. Vazby používají identifikátory záznamů, takže shodné názvy nebo čísla EL u různých smluv nepropojí nesouvisející předpisy.
