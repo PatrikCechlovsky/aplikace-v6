@@ -378,6 +378,21 @@ export async function listAttachments(args: ListAttachmentsArgs): Promise<Attach
       .sort((a,b) => (b.version_created_at ?? '').localeCompare(a.version_created_at ?? ''))
   }
 
+  if (['rent_bill','contracts','contract_evidence_sheets','subject','unit','units'].includes(entityType)) {
+    const {data: files} = await supabase.rpc('receipt_files',{kind: entityType, entity:args.entityId})
+    if (Array.isArray(files)) for (const f of files) {
+      if(f.voided && !args.includeArchived) continue
+      rows.push({
+        id:f.id, entity_type:'receipt', entity_id:f.receipt, file_path:'receipt:'+f.id, file_name:f.filename,
+        title:(f.voided?'NEPLATNÉ · ':'')+'Potvrzení '+f.period.slice(5,7)+'/'+f.period.slice(0,4)+' · '+f.unit+' · '+f.payer+' · '+f.number,
+        description:f.kind+' · '+Number(f.amount).toLocaleString('cs-CZ')+' Kč · Odesláno '+f.sent+'×',
+        is_archived:!!f.voided,created_at:f.issued,created_by:f.actor,updated_at:null,updated_by:null,
+        version_id:f.id,version_number:1,version_created_at:f.issued,version_created_by:f.actor,mime_type:'application/pdf'
+      })
+    }
+    rows.sort((a,b)=>(b.version_created_at||'').localeCompare(a.version_created_at||''))
+  }
+
   return rows
 }
 
@@ -446,6 +461,14 @@ export async function loadUserDisplayNames(ids: (string | null | undefined)[]): 
 // 5) ACTION HANDLERS
 // ==================================================
 export async function getAttachmentSignedUrl({ filePath, expiresInSeconds = 60 }: GetSignedUrlArgs): Promise<string> {
+  if(filePath.startsWith('receipt:')){
+    const {data,error}=await supabase.rpc('receipt_pdf',{doc_id:filePath.slice(8)})
+    if(error || typeof data!=='string') throw new Error('Potvrzení není dostupné.')
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
+    setTimeout(()=>URL.revokeObjectURL(url),expiresInSeconds*1000)
+    return url
+  }
   const { data, error } = await supabase.storage.from(DOCS_BUCKET).createSignedUrl(filePath, expiresInSeconds)
   if (error) throw new Error(error.message)
   if (!data?.signedUrl) throw new Error('Signed URL nebyla vytvořena.')

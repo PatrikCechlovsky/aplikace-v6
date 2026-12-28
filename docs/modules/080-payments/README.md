@@ -180,3 +180,18 @@ V Předpisech nájemníků otevřít předpis, přepnout na Úhrady a vybrat ř�
 Migrace 129 upravuje funkci rent_write. Při opravě bez vlastního důvodu se do historie automaticky uloží „Oprava úhrady“. Neznámý způsob platby zůstane prázdný. Před nasazením SQL původní databázová kontrola prázdné hodnoty odmítne. Důvody změn předpisů a jejich rušení mají samostatná pravidla. Migrace nemění uložené částky ani znovu nespouští import.
 
 Nastavení sloupců a součtů pro běžný seznam a platební plán se v produkci ukládá v prohlížeči podle účtu, kontextu a velikosti obrazovky. Součty v Platbách zahrnují platné schválené předpisy v aktuálním filtru. Zůstatek je čistý rozdíl předpisů a úhrad. Roční přehled vykazuje přeplatky a nedoplatky odděleně.
+
+### Potvrzení o přijetí platby • migrace 130
+
+1. V Platbách otevřít předpis, záložku Úhrady a vybrat konkrétní přijatou platbu. Stejné ovládání je u uhrazených předpisů při úpravě aktivního EL. Ikona souboru otevře náhled. Vystavit lze jen pro platný schválený předpis dostupný vlastníkovi.
+2. Zkontrolovat částku, datum, způsob úhrady, období a obě strany. Předpokládá se, že plátce je nájemník a příjemce pronajímatel. Při platbě třetí osobou nevystavovat potvrzení s nesprávným plátcem. Příjemce platby zkontrolovat zvlášť u firem. Způsob bez doložené hodnoty se zobrazuje jako Neuvedeno.
+3. Vystavit a uložit PDF vytvoří číslo s rokem vystavení a jedinečným kódem. Název souboru začíná obdobím předpisu a obsahuje jednotku, příjmení a číslo potvrzení. Dokument neuvádí číslo smlouvy, EL, rodné číslo ani občanský průkaz. Náhled není vydaný doklad.
+4. Jedna kopie PDF je uložena v soukromé tabulce hb_rent.receipt_docs. V přílohách předpisu, EL, smlouvy, jednotky a nájemníka se načte jako odkaz jen oprávněnému vlastníkovi. Metadata lze vyhledat. Oprava částky, data, způsobu nebo poznámky zneplatní původní PDF. V historii zůstane dostupné a nové vydání na něj naváže. Již stažené kopie nelze změnit.
+5. Odeslání je výhradně ruční. Zkontrolovat adresáta, předmět, text i náhled. Do textu lze doplnit zůstatek, opoždění a ručně ověřený bonus. Bonus v e-mailu nemění účetnictví. QR lze připojit pro kladný zůstatek s ověřeným účtem a VS. PDF je vždy přiložené. Poslední potvrzení vyžaduje kontrolu adresy.
+6. Opakované odeslání používá stejné PDF. Počítadlo zahrnuje jen zprávy přijaté službou Resend. Skutečné doručení do schránky se zatím nepotvrzuje. Historie uchovává čas, účet, adresáta, předmět a text. Při nejasném výsledku zkontrolovat poskytovatele před dalším pokusem. Aplikace sama odeslání neopakuje.
+
+#### Nasazení
+
+- Po migracích 127 a 129 spustit celý soubor 130_receipt_documents.sql. Import 128 neopakovat. Migrace nemění přijaté částky. Při prvním testu zvolit vlastní kontrolní adresu, ověřit náhled, uložení a odeslání samostatně.
+- API /api/receipt-document ověří přihlášení a vlastnictví úhrady. Pro čtení historie a vystavení potřebuje na serveru SUPABASE_SERVICE_ROLE_KEY a SUPABASE_PRODUCTION_ORIGIN přesně shodné s NEXT_PUBLIC_SUPABASE_URL. Klíč nepoužívat v klientu, chatu ani v Gitu. Pro ruční e-mail na produkci nastavit RESEND_API_KEY a RENT_FROM pro ověřeného odesílatele. Po změně konfigurace provést nové nasazení.
+- RENT_SEND_ENABLED patří samostatné měsíční rozesílce. Pro ruční potvrzení ho nezapínat. Postup vystavení nevolá žádnou naplánovanou rozesílku.

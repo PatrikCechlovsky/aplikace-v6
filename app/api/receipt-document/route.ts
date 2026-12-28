@@ -1,0 +1,143 @@
+import { createClient } from '@supabase/supabase-js'
+import { randomUUID } from 'node:crypto'
+import QRCode from 'qrcode'
+import { paymentCode } from '../../lib/paymentCode'
+import { receiptFile } from '../../lib/receiptText'
+import { renderReceipt } from './pdf'
+export const dynamic = 'force-dynamic'
+const headers = { 'Cache-Control': 'private, no-store' }
+const fail = (error: string, status = 400) => Response.json({ error }, { status, headers })
+export async function POST(req: Request) {
+  const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
+  if (!token) return fail('Přihlaste se.', 401)
+  const env = process.env,
+    url = env.NEXT_PUBLIC_SUPABASE_URL
+  if (!url || !env.SUPABASE_SERVICE_ROLE_KEY || url !== env.SUPABASE_PRODUCTION_ORIGIN)
+    return fail('Chybí nastavení serveru pro potvrzení.', 503)
+  const db = createClient(url, env.SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  try {
+    const {
+      data: { user },
+      error,
+    } = await db.auth.getUser(token)
+    if (error || !user || user.is_anonymous) return fail('Přihlaste se znovu.', 401)
+    const x = await req.json()
+    if (!/^[a-f0-9-]{36}$/i.test(x.id) || !['read', 'preview', 'issue', 'send'].includes(x.op))
+      return fail('Neplatný požadavek.')
+    const call = async (op: string, p: Record<string, unknown> = {}) => {
+      const { data, error } = await db.rpc('receipt_command', { who: user.id, rid: x.id, op, p })
+      if (error) throw Error(error.code === 'PGRST202' ? 'migration' : 'unavailable')
+      return data
+    }
+    const info = await call('read')
+    const s = info.source
+    const code =
+      info.bank?.vs && paymentCode(info.bank?.iban || '', Number(info.balance), info.bank?.vs || '')
+    const mail = !!(env.VERCEL_ENV === 'production' && env.RESEND_API_KEY && env.RENT_FROM)
+    if (x.op === 'read') return Response.json({ ...info, account:user.id, mail, qr: !!code }, { headers })
+    if (!info.eligible || !s.payer || !s.recipient)
+      return fail('Ověřte platnost předpisu a jména obou stran.')
+    if (x.op === 'preview' || x.op === 'issue') {
+      if (info.current) return fail('Potvrzení už existuje. Obnovte seznam.', 409)
+      const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' })
+      const number =
+        x.op === 'issue'
+          ? 'P' + date.slice(0, 4) + '-' + randomUUID().slice(0, 8).toUpperCase()
+          : 'NÁHLED – NEVYSTAVENO'
+      const pdf = await renderReceipt(s, number, date.split('-').reverse().join('.'))
+      if (x.op === 'preview')
+        return new Response(new Uint8Array(pdf), {
+          headers: { ...headers, 'Content-Type': 'application/pdf' },
+        })
+      if (JSON.stringify(s) !== JSON.stringify(x.expected))
+        return fail('Úhrada se změnila. Obnovte náhled.', 409)
+      await call('issue', {
+        expected: s,
+        number,
+        filename: receiptFile(s, number),
+        pdf: pdf.toString('base64'),
+      })
+      return Response.json({ ok: true }, { headers })
+    }
+    if (!mail) return fail('Ruční odesílání není nakonfigurováno.', 503)
+    if (
+      !info.current ||
+      x.doc !== info.current ||
+      x.balance !== info.balance ||
+      x.due !== info.due ||
+      x.confirm !== true ||
+      !x.ticket ||
+      typeof x.qr !== 'boolean' ||
+      (x.qr && (!code || x.iban !== info.bank?.iban || x.vs !== info.bank?.vs))
+    )
+      return fail('Zkontrolujte aktuální potvrzení a zůstatek.')
+    if (
+      typeof x.to !== 'string' ||
+      x.to.length > 254 ||
+      !/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(x.to) ||
+      typeof x.subject !== 'string' ||
+      !x.subject.trim() ||
+      x.subject.length > 200 ||
+      /[\r\n]/.test(x.subject) ||
+      typeof x.body !== 'string' ||
+      !x.body.trim() ||
+      x.body.length > 6000
+    )
+      return fail('Ověřte adresáta, předmět a text.')
+    const png = x.qr ? await QRCode.toBuffer(code, { width: 440 }) : null
+    const file = await call('send', {
+      expected: s,
+      doc: x.doc,
+      ticket: x.ticket,
+      balance: info.balance,
+      to: x.to,
+      subject: x.subject,
+      body: x.body,
+      qr: x.qr,
+    })
+    let state = 'unknown',
+      provider = null
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        signal: AbortSignal.timeout(9000),
+        headers: {
+          Authorization: 'Bearer ' + env.RESEND_API_KEY,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': 'receipt-' + x.ticket,
+        },
+        body: JSON.stringify({
+          from: env.RENT_FROM,
+          to: [x.to],
+          subject: x.subject,
+          text: x.body,
+          attachments: [
+            { filename: file.filename, content: file.pdf.replace(/\s/g, '') },
+            ...(png ? [{ filename: 'QR-doplatek.png', content: png.toString('base64') }] : []),
+          ],
+        }),
+      })
+      if (response.ok) {
+        provider = (await response.json()).id
+        if (provider) state = 'accepted'
+      } else if (response.status < 500) state = 'failed'
+    } catch {
+      /* An uncertain provider result must not trigger automatic retries. */
+    }
+    try {
+      await call('finish', { ticket: x.ticket, state, provider })
+    } catch {
+      return fail('Výsledek není zaznamenaný. Před opakováním ověřte odeslání u poskytovatele.', 502)
+    }
+    return Response.json({ state }, { headers })
+  } catch (e) {
+    return fail(
+      e instanceof Error && e.message === 'migration'
+        ? 'Spusťte SQL 130.'
+        : 'Operaci nelze dokončit. Ověřte oprávnění a obnovte údaje.',
+      409,
+    )
+  }
+}

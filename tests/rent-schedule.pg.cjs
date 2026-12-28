@@ -301,7 +301,62 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     assert.equal((await overview({ unit: uid(8) })).length, 0)
     assert.equal((await overview({ tenant: uid(2) })).find((r) => r.id === uid(7)).months.length, 1)
     assert.equal((await one("select bill_info('" + ids[4] + "') as b")).b.history.length, 1)
+    await db.exec(
+      'reset role;alter table subjects add first_name text, add last_name text, add company_name text',
+    )
+    const migration130 = readFileSync('supabase/migrations/130_receipt_documents.sql', 'utf8')
+    await db.exec(migration130)
+    await db.exec(migration130)
+    const receipt = (await one("select id from hb_rent.receipts where bill='" + ids[4] + "'")).id
+    const command = async (op, p = {}, actor = uid(1)) =>
+      (await db.query('select receipt_command($1,$2,$3,$4) as info', [actor, receipt, op, JSON.stringify(p)]))
+        .rows[0].info
+    await db.exec('set role authenticated')
+    await assert.rejects(command('read'), /permission denied/)
+    await db.exec('reset role;set role service_role')
+    await assert.rejects(command('read', {}, uid(2)), /Nedostupná/)
+    const { source } = await command('read')
+    const input = {
+      expected: source,
+      pdf: Buffer.alloc(500).toString('base64'),
+      number: 'P1',
+      filename: 'a.pdf',
+    }
+    const doc = await command('issue', input)
+    assert.equal(await command('issue', input), doc)
+    const payload = {
+      expected: source,
+      doc,
+      balance: (await command('read')).balance,
+      to: 'test@example.invalid',
+      subject: 'Test',
+      body: 'Test',
+      qr: false,
+    }
+    for (const n of [1, 2, 3]) {
+      const ticket = uid(n)
+      assert.equal((await command('send', { ...payload, ticket })).pdf.replace(/\s/g, ''), input.pdf)
+      await assert.rejects(command('send', { ...payload, ticket: uid(4) }), /probíhá/)
+      await command('finish', { ticket, state: n === 3 ? 'failed' : 'accepted' })
+    }
+    assert.equal((await command('read')).history.length, 4)
+    await db.exec('reset role;set role authenticated')
+    const files = async () => (await one("select receipt_files('rent_bill','" + ids[4] + "') as f")).f
+    assert.equal((await files())[0].sent, 2)
+    assert.equal((await one("select receipt_pdf('" + doc + "') as data")).data.replace(/\s/g, ''), input.pdf)
+    await db.exec("reset role;update hb_rent.receipts set amount=900 where id='" + receipt + "'")
+    assert.ok((await files())[0].voided)
+    await assert.rejects(command('issue', input), /změnila/)
+    const next = await command('issue', { ...input, expected: (await command('read')).source, number: 'P2' })
+    assert.notEqual(doc, next)
+    assert.equal(
+      (await one("select previous from hb_rent.receipt_docs where id='" + next + "'")).previous,
+      doc,
+    )
+    await db.exec('set role authenticated')
     await db.exec(`set test.uid='${uid(2)}'`)
+    assert.equal((await files()).length, 0)
+    assert.equal((await one("select receipt_pdf('" + doc + "') as data")).data, null)
     assert.equal((await overview()).length, 0)
     assert.equal((await one("select bill_info('" + ids[4] + "') as b")).b, null)
     await assert.rejects(rpc(), /dostupný/)

@@ -108,7 +108,12 @@ export default function PaymentList<T>({
             </button>
             {visible && (
               <small>
-                {selection ? 'Vybráno' : checked ? 'Ve výběru' : 'Platné schválené'} {group.length}
+                {selection
+                  ? 'Vybráno'
+                  : checked || scope === '080.receipts'
+                    ? 'Ve výběru'
+                    : 'Platné schválené'}{' '}
+                {group.length}
               </small>
             )}
             {toolbarRightSlot}
@@ -123,7 +128,11 @@ export default function PaymentList<T>({
                   <option value="all">Filtrované</option>
                   {checked && <option value="checked">Pouze označené</option>}
                   {checked && <option value="auto">Automaticky</option>}
-                  {!checked && mode === 'auto' && <option value="auto">Platné schválené</option>}
+                  {!checked && mode === 'auto' && (
+                    <option value="auto">
+                      {scope === '080.receipts' ? 'Ve výběru' : 'Platné schválené'}
+                    </option>
+                  )}
                 </select>
                 {options
                   .filter((c) => sums[c.key])

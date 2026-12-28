@@ -26,6 +26,13 @@ Pravidla:
 | Mánesovka | 138 000 | 30 000 | 168 000 | 168 000 | 0 |
 | Celkem v Kč | 325 260 | 91 420 | 416 680 | 416 150 | 530 |
 
+### Potvrzení o úhradě • 130
+
+- [x] Uživatel potvrdil SQL 129. Implementováno vystavení PDF, jednotlivé a opakované ruční odeslání, historie, odkaz v přílohách a zneplatnění po opravě. [Postup a nastavení](modules/080-payments/README.md).
+- [ ] Spustit SQL 130, ověřit nastavení serveru, vazby PDF a ruční e-mail na kontrolní adresu. Ověřit více dílčích úhrad. Automatické odesílání potvrzení zůstává vypnuté.
+- [ ] Doplnit skutečného plátce u plateb třetí osobou, další účely plateb, ověření platnosti dokumentu, stav doručení a společný přehled komunikace. Zvážit samostatné šablony pronajímatelů.
+- [ ] U předpisů vyjasnit různé termíny ve smlouvách a přílohách, podmínky bonusů a pravidla pro dva QR kódy. Otestovat předpisy ručně před automatizací. Připravit číslované smlouvy a šablonu EL pro budoucí přílohu.
+
 ### Stav práce 28. 12. 2026 • společné formuláře
 
 - [x] Společný detail předpisu, tabulka úhrad, formulář opravy v Platbách, volitelné bankovní účty smlouvy, výběr sloupců a součtů v plánu EL a předpisech. Místní testy 101/101 a 12/12.

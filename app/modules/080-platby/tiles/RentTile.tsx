@@ -1,4 +1,5 @@
 'use client'
+import ReceiptDocument from './ReceiptDocument'
 import PaymentList from '@/app/UI/PaymentList'
 import BillForm from '../../060-smlouva/components/BillForm'
 import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
@@ -59,7 +60,7 @@ type Snapshot = Partial<Receipt> & {
   due?: string
   reason?: string
 }
-type Mode = 'view' | 'edit' | 'pay' | 'correct' | 'receipt' | 'create'
+type Mode = 'view' | 'edit' | 'pay' | 'correct' | 'receipt' | 'document' | 'create'
 const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', card: 'Karta', other: 'Jiné' }
 export type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 
@@ -336,6 +337,24 @@ export default function RentTile({
   const c = board?.contracts.find((x) => x.id === b?.contract_id)
   const chosen = bills.find((x) => x.id === selected)
   const receiptId = receipt ?? (!receiptQuery && b?.history?.length === 1 ? b.history[0].id : undefined)
+  const [docRevision, refreshDocs] = useState(0)
+  const [documentRows, documents] = useState<
+    { receipt: string; number: string; issued: string; last: string; sent: number; voided: string | null }[]
+  >([])
+  useEffect(() => {
+    let live = true
+    documents([])
+    if (opened && view === 'payments')
+      void supabase.rpc('receipt_files', { kind: 'rent_bill', entity: opened }).then(({ data }) => {
+        if (live && Array.isArray(data)) documents(data)
+      })
+    return () => {
+      live = false
+    }
+  }, [opened, docRevision, view, revision])
+  const activeDocs = new Map(documentRows.filter((r) => !r.voided).map((r) => [r.receipt, r]))
+  const docTime = (v?: string) =>
+    v ? new Date(v).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' }) : '—'
   const correction = mode === 'pay' ? undefined : b?.history?.find((h) => h.id === receiptId)
   const writable = !embedded && !unitId && board?.version === 124
   const editable = (item?: Bill) =>
@@ -570,6 +589,23 @@ export default function RentTile({
       </div>
     )
   }
+  const receiptRows = (b?.history || [])
+    .map((h) => ({
+      id: h.id,
+      raw: h,
+      data: {
+        Datum: fmt(h.date),
+        Částka: money(h.amount),
+        Potvrzení: activeDocs.get(h.id)?.number || 'Nevystaveno',
+        Odesláno: activeDocs.has(h.id) ? activeDocs.get(h.id)?.sent + '×' : '—',
+        'Poslední odeslání': docTime(activeDocs.get(h.id)?.last),
+        Vystaveno: docTime(activeDocs.get(h.id)?.issued),
+        Způsob: methods[h.method || ''] || 'Neuvedeno',
+        Poznámka:
+          h.note === 'HB128 · Excel plateb 2026 · způsob neuveden' ? 'Import z Excelu 2026' : h.note || '—',
+      },
+    }))
+    .filter((r) => Object.values(r.data).join(' ').toLowerCase().includes(receiptQuery.toLowerCase()))
   const content =
     mode === 'create' && writable && board ? (
       <section className="hb-rent detail-form">
@@ -667,7 +703,10 @@ export default function RentTile({
               c.vs && <PaymentQR account={c.iban} vs={c.vs} amount={b.balance} />
             }
             receipts={
-              <ListView
+              <PaymentList
+                scope="080.receipts"
+                amounts={receiptRows.map((r) => ({ rent: 0, services: 0, paid: r.raw.amount }))}
+                sums={{ Částka: 'paid' }}
                 filterValue={receiptQuery}
                 onFilterChange={(v) => {
                   findReceipt(v)
@@ -693,6 +732,14 @@ export default function RentTile({
                     />
                     {editable(b) && (
                       <RentIcon
+                        icon="file"
+                        label="Potvrzení o přijetí platby"
+                        disabled={!correction}
+                        onClick={() => setMode('document')}
+                      />
+                    )}
+                    {editable(b) && (
+                      <RentIcon
                         icon="edit"
                         label="Opravit úhradu"
                         disabled={!correction}
@@ -701,27 +748,21 @@ export default function RentTile({
                     )}
                   </div>
                 }
-                columns={['Datum', 'Částka', 'Způsob', 'Poznámka'].map((key) => ({
+                columns={[
+                  'Datum',
+                  'Částka',
+                  'Způsob',
+                  'Potvrzení',
+                  'Odesláno',
+                  'Poslední odeslání',
+                  'Vystaveno',
+                  'Poznámka',
+                ].map((key) => ({
                   key,
                   label: key,
                   width: key === 'Poznámka' ? 320 : 150,
                 }))}
-                rows={(b.history || [])
-                  .map((h) => ({
-                    id: h.id,
-                    data: {
-                      Datum: fmt(h.date),
-                      Částka: money(h.amount),
-                      Způsob: methods[h.method || ''] || 'Neuvedeno',
-                      Poznámka:
-                        h.note === 'HB128 · Excel plateb 2026 · způsob neuveden'
-                          ? 'Import z Excelu 2026'
-                          : h.note || '—',
-                    },
-                  }))
-                  .filter((r) =>
-                    Object.values(r.data).join(' ').toLowerCase().includes(receiptQuery.toLowerCase()),
-                  )}
+                rows={receiptRows}
                 emptyText="Žádné úhrady ve výběru."
               />
             }
@@ -751,9 +792,35 @@ export default function RentTile({
             }
           />
         )}
+        {mode === 'document' && correction && editable(b) && (
+          <>
+            <div className="common-actions">
+              <RentIcon
+                icon="close"
+                label="Zavřít potvrzení"
+                onClick={() => {
+                  showReceipts(true)
+                  setMode('view')
+                }}
+              />
+            </div>
+            <ReceiptDocument
+              key={correction.id}
+              id={correction.id}
+              changed={() => refreshDocs((n) => n + 1)}
+            />
+          </>
+        )}
         {mode === 'receipt' && correction && (
           <section className="detail-form__section">
             <div className="common-actions">
+              {editable(b) && (
+                <RentIcon
+                  icon="file"
+                  label="Potvrzení o přijetí platby"
+                  onClick={() => setMode('document')}
+                />
+              )}
               {editable(b) && (
                 <RentIcon icon="edit" label="Opravit úhradu" onClick={() => setMode('correct')} />
               )}
@@ -781,7 +848,7 @@ export default function RentTile({
             </div>
           </section>
         )}
-        {editable(b) && mode !== 'view' && mode !== 'receipt' && (
+        {editable(b) && mode !== 'view' && mode !== 'receipt' && mode !== 'document' && (
           <>
             <form
               className="detail-form__section detail-form__grid detail-form__grid--narrow"

@@ -601,3 +601,111 @@ test('060 • pokračování smlouvy a přehled EL za vybraný rok', async ({ pa
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await expect(page.locator('tbody')).toContainText('Archivovaný')
 })
+test('080 • vystavení potvrzení a ruční opakované odeslání bez sítě', async ({ page, request }) => {
+  expect((await request.post('/api/receipt-document')).status()).toBe(401)
+  await page.setContent('<main></main>')
+  for (const name of ['react', 'react-dom'])
+    await page.addScriptTag({
+      path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
+    })
+  await page.evaluate(() => {
+    const sample = {
+      payer: 'Eva Bílá',
+      recipient: 'Jan Novák',
+      date: '2026-05-28',
+      period: '2026-06-01',
+      amount: 100,
+      method: 'bank',
+      unit: 'Byt 1',
+      kind: 'Částečná úhrada',
+    }
+    const info = {
+      source: sample,
+      balance: 50,
+      due: '2026-05-25',
+      mail: true,
+      eligible: true,
+      history: [],
+      contact: 'test@example.invalid',
+      qr: true,
+      bank: { iban: 'test', vs: '001' },
+    }
+    window.mails = []
+    window.fetch = async (_, options) => {
+      const x = JSON.parse(options.body)
+      if (x.op === 'preview') return new Response('PDF')
+      if (x.op === 'issue')
+        Object.assign(info, {
+          current: 'doc',
+          filename: 'a.pdf',
+          number: 'P1',
+          issued: '2026-06-01',
+          snapshot: sample,
+        })
+      if (x.op === 'send') {
+        window.mails.push(x)
+        info.history.push({ id: 'doc', state: 'accepted', at: '2026-06-01' })
+        return Response.json({ state: 'accepted' })
+      }
+      return Response.json(info)
+    }
+    window.confirm = () => true
+    if (!crypto.randomUUID) crypto.randomUUID = () => String(window.mails.length)
+    window.require = (n) =>
+      n === 'react'
+        ? window.React
+        : n.includes('receiptText')
+          ? window.receiptText
+          : n.includes('ListView')
+            ? window.ListView
+            : {
+                getIcon: () => '*',
+                getAttachmentSignedUrl: async () => URL.createObjectURL(new Blob(['PDF'])),
+                supabase: {
+                  auth: { getSession: async () => ({ data: { session: { access_token: 'test' } } }) },
+                },
+              }
+  })
+  for (const [name, file] of [
+    ['receiptText', 'lib/receiptText'],
+    ['ListView', 'UI/ListView'],
+    ['ReceiptDocument', 'modules/080-platby/tiles/ReceiptDocument'],
+  ]) {
+    const code = ts.transpileModule(
+      fs.readFileSync(path.join(root, 'app', file + '.' + (name === 'receiptText' ? 'ts' : 'tsx')), 'utf8'),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          jsx: ts.JsxEmit.React,
+          esModuleInterop: true,
+          target: ts.ScriptTarget.ES2020,
+        },
+      },
+    ).outputText
+    await page.addScriptTag({
+      content: '(function(exports){' + code + '\nwindow.' + name + '=exports.default||exports;})({});',
+    })
+  }
+  await page.evaluate(() =>
+    window.ReactDOM.createRoot(document.querySelector('main')).render(
+      window.React.createElement(window.ReceiptDocument, { id: 'x', changed: () => {} }),
+    ),
+  )
+  await page.getByTitle('Vystavit a uložit PDF').click()
+  await page.getByTitle('Připravit e-mail').click()
+  await expect(page.getByLabel('Předmět')).toHaveValue(/částečné úhradě/)
+  await page.getByLabel('Přiložit QR na doplatek').check()
+  await expect(page.getByText(/po splatnosti/)).toHaveCount(0)
+  await page.getByLabel('Uvést opoždění').check()
+  expect(await page.evaluate(() => window.mails.length)).toBe(0)
+  await page.getByTitle('Odeslat e-mail').click()
+  await expect(page.getByTitle('Odeslat znovu')).toBeVisible()
+  await page.getByTitle('Odeslat znovu').click()
+  await page.getByTitle('Odeslat e-mail').click()
+  await expect(page.getByText(/Odesláno 2×/)).toBeVisible()
+  const mails = await page.evaluate(() => window.mails)
+  expect(mails.map((x) => x.doc)).toEqual(['doc', 'doc'])
+  expect(mails[0].body).toContain('po splatnosti')
+  expect(mails[0].qr).toBe(true)
+  expect(mails[1].qr).toBe(false)
+})
