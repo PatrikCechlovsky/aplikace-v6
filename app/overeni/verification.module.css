@@ -1,0 +1,98 @@
+.page {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: #edf4f3;
+  color: #172e3b;
+  font: 16px/1.5 system-ui;
+  padding: clamp(12px, 5vw, 56px) 12px;
+}
+.page article {
+  margin: auto;
+  max-width: 530px;
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 10px 40px #183a4612;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.page header,
+.page section,
+.page footer {
+  padding: 20px clamp(16px, 5vw, 32px);
+}
+.page header {
+  background: #104849;
+  color: white;
+  font-size: 20px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.page header span {
+  font-size: 13px;
+  font-weight: 400;
+}
+.page h1 {
+  font-size: 24px;
+  line-height: 1.25;
+  margin: 0 0 10px;
+}
+.page [data-tone='red'] {
+  color: #a52e19;
+}
+.page [data-tone='green'] {
+  color: #08685a;
+}
+.page dl,
+.page p {
+  margin: 12px 0 0;
+}
+.page dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #dfe9ea;
+}
+.page dd {
+  font-weight: 600;
+  text-align: right;
+  margin: 0;
+}
+.page dt,
+.page small {
+  color: #516470;
+}
+.page footer {
+  background: #f6faf9;
+}
+.page label,
+.page small,
+.page input {
+  display: block;
+}
+.page input {
+  margin: 12px 0;
+  width: 100%;
+}
+.page label {
+  font-weight: 600;
+}
+.page input::file-selector-button,
+.page button {
+  cursor: pointer;
+  background: #08685a;
+  color: white;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 8px;
+  margin-right: 8px;
+}
+.page button {
+  margin-top: 14px;
+  background: white;
+  color: #08685a;
+  border: 1px solid;
+}

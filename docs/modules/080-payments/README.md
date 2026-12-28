@@ -211,3 +211,16 @@ poštovní službou ještě nepotvrzuje doručení. Starší historii nedoplňuj
 Výběr kontaktu neuděluje oprávnění k účtům ani platbám a nezapíná automatickou rozesílku.
 
 Do budoucna zvážit výjimky pro nemovitost, jednotku a smlouvu a samostatná oprávnění správce.
+
+### Ověření pravosti potvrzení
+
+Po 131 spusťte 132_receipt_verification.sql. Ověření a omezení na server musí vrátit true.
+Nové doklady mají klikací QR na https://aplikace-v6.vercel.app/overeni s náhodným kódem za #.
+Tuto adresu zachovejte i po změně domény. Odkaz sdílejte pouze s příjemcem. Kdo ho má,
+vidí číslo, stav, datum vystavení a úhrady, období, druh úhrady a částku.
+
+Při porovnání původního PDF (i staršího bez QR) prohlížeč posílá jen SHA-256 souboru.
+Platnost odkazu sama nedokládá shodu PDF. Po přepsání nebo opětovném tisku do PDF se otisk změní.
+Zrušený doklad může být přesnou kopií původního PDF a přesto již neplatit. Oprava úhrady
+zneplatní doklad, další vystavení jej označí jako nahrazený. Ověření nenahrazuje elektronický podpis.
+Limit je 30 dotazů za kalendářní minutu na adresu. Kód není číslo dokladu.

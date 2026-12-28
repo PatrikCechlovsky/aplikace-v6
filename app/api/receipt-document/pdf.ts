@@ -1,8 +1,9 @@
 declare const HB_RECEIPT_FONT: string
-import { PDFDocument, rgb } from 'pdf-lib'
+import QRCode from 'qrcode'
+import { PDFName, PDFString, PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { czAmount, czDate, periodLabel, methodLabel, type ReceiptSource } from '../../lib/receiptText'
-export async function renderReceipt(s: ReceiptSource, num: string, issued: string) {
+export async function renderReceipt(s: ReceiptSource, num: string, issued: string, token?: string) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const bytes = Buffer.from(HB_RECEIPT_FONT, 'base64')
@@ -47,7 +48,25 @@ export async function renderReceipt(s: ReceiptSource, num: string, issued: strin
     })
   })
   text('Potvrzuji přijetí výše uvedené částky.', 48, 185, 13)
-  text('Vystaveno ' + issued, 48, 106, 11, grey)
+  text('Vystaveno ' + issued, 48, 162, 11, grey)
+  if (token) {
+    const link = 'https://aplikace-v6.vercel.app/overeni#' + token
+    const qr = await pdf.embedPng(
+      await QRCode.toBuffer(link, { width: 480, margin: 4, errorCorrectionLevel: 'M' }),
+    )
+    page.drawImage(qr, { x: 44, y: 58, width: 96, height: 96 })
+    text('Ověřit potvrzení', 148, 119, 13, accent)
+    text('Naskenujte QR nebo klikněte zde.', 148, 99, 10, grey, 180)
+    text('aplikace-v6.vercel.app/overeni', 148, 82, 9, grey)
+    const annotation = pdf.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [44, 58, 330, 154],
+      Border: [0, 0, 0],
+      A: { S: 'URI', URI: PDFString.of(link) },
+    })
+    page.node.set(PDFName.of('Annots'), pdf.context.obj([pdf.context.register(annotation)]))
+  } else text('Ověřovací QR kód bude na vystaveném PDF.', 48, 103, 10, grey, 280)
   page.drawLine({ start: { x: 343, y: 114 }, end: { x: 547, y: 114 }, thickness: 0.6, color: grey })
   text('Podpis příjemce', 392, 96, 10, grey)
   text('Homeberry   /   ' + num, 48, 46, 9, accent)

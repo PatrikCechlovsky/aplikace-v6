@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { paymentCode } from '../../lib/paymentCode'
 import { receiptFile, signedMessage } from '../../lib/receiptText'
@@ -72,9 +72,12 @@ export async function POST(req: Request) {
         x.op === 'issue'
           ? 'P' + date.slice(0, 4) + '-' + randomUUID().slice(0, 8).toUpperCase()
           : 'NÁHLED – NEVYSTAVENO'
+      if (x.op === 'issue' && !info.verification)
+        return fail('Pro vystavení ověřitelného PDF spusťte SQL 132.', 503)
+      const token = x.op === 'issue' ? randomBytes(32).toString('base64url') : undefined
       let pdf: Buffer
       try {
-        pdf = await renderReceipt(s, number, date.split('-').reverse().join('.'))
+        pdf = await renderReceipt(s, number, date.split('-').reverse().join('.'), token)
       } catch (error) {
         if (error instanceof Error && error.message === 'text-too-long')
           return fail('Některý údaj je příliš dlouhý pro potvrzení. Zkontrolujte názvy a jména.', 422)
@@ -89,6 +92,7 @@ export async function POST(req: Request) {
       await call('issue', {
         expected: s,
         number,
+        verification_hash: createHash('sha256').update(token!).digest('hex'),
         filename: receiptFile(s, number),
         pdf: pdf.toString('base64'),
       })

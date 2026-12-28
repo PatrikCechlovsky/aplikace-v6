@@ -710,3 +710,20 @@ test('080 • vystavení potvrzení a ruční opakované odeslání bez sítě',
   expect(mails[0].qr).toBe(true)
   expect(mails[1].qr).toBe(false)
 })
+
+test('080 • veřejný odkaz a místní porovnání souboru bez přihlášení', async ({page})=>{
+  const token='x'.repeat(43)
+  const calls=[]
+  await page.route('**/api/overeni',route=>{
+    const p=route.request().postDataJSON()
+    calls.push(p)
+    return route.fulfill({json:{state:'valid',number:'TEST',amount:123,issued:'2026-03-01',date:'2026-02-25',period:'2026-03-01',kind:'Doplatek',matches:p.file?false:null}})
+  })
+  await page.goto('/overeni#'+token)
+  await expect(page.getByRole('heading',{name:'Platné potvrzení'})).toBeVisible()
+  await page.locator('input[type=file]').setInputFiles({name:'test.pdf',mimeType:'application/pdf',buffer:Buffer.from('test')})
+  await expect(page.getByRole('heading',{name:/neshoduje/})).toBeVisible()
+  expect(calls.at(-1)).toEqual({token,file:require('node:crypto').createHash('sha256').update('test').digest('hex')})
+  await page.getByText('Ověřit jiný doklad').click()
+  await expect(page.getByRole('heading',{name:'Ověření potvrzení'})).toBeVisible()
+})

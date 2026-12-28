@@ -39,6 +39,9 @@ test('Potvrzení • české PDF, bezpečný název a předmět', async () => {
   assert.equal(text.receiptFile(sample, 'P2026-1'), '2026-06_Potvrzeni_CSA-1-2_Bila_P2026-1.pdf')
   assert.match(text.message(sample).subject, /částečné úhradě nájemného – červen 2026/)
   const bytes = await pdf.renderReceipt(sample, 'P1', '26.05.2026')
+  const signed=await pdf.renderReceipt(sample,'P1','26.05.2026','a'.repeat(43))
+  const parsed=await require('pdf-lib').PDFDocument.load(signed)
+  assert.equal(parsed.getPage(0).node.Annots().size(),1)
   assert.equal(bytes.slice(0, 4).toString(), '%PDF')
   assert.equal((await require('pdf-lib').PDFDocument.load(bytes)).getPageCount(), 1)
 })
@@ -61,7 +64,7 @@ test('Ruční potvrzení • bez odeslání při náhledu, výslovný souhlas, P
     rpc: async (_, x) => {
       events.push(x)
       if (x.op === 'read')
-        return { data: { reply:{name:"Agent",email:"agent@example.invalid"},source: sample, current, eligible: true, balance: 500, due: '2026-05-25', bank } }
+        return { data: { verification:true,reply:{name:"Agent",email:"agent@example.invalid"},source: sample, current, eligible: true, balance: 500, due: '2026-05-25', bank } }
       if (x.op === 'send') return { data: { pdf: 'YWJj', filename: 'a.pdf' } }
       return { data: true }
     },
@@ -137,4 +140,26 @@ test('Ruční potvrzení • bez odeslání při náhledu, výslovný souhlas, P
   await send('send', { ...data, qr: false })
   assert.equal(events.at(-1).p.state, 'failed')
   assert.equal(calls[1].attachments.length, 1)
+})
+
+test('Ověření • veřejná odpověď neobsahuje jména, adresu ani přístupový kód', async () => {
+  let payload
+  const mock = {rpc:async (_,p)=>{
+    payload=p
+    return {data:{...sample,state:'valid',number:'TEST'}}
+  }}
+  const api=load('app/api/overeni/route.ts',{
+    process:{env:{NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_PRODUCTION_ORIGIN:'https://test.invalid',SUPABASE_SECRET_KEY:'mock'}},
+    require:n=>n.includes('supabase')?{createClient:()=>mock}:require(n),
+  })
+  const check=token=>api.POST(new Request('https://test.invalid',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})}))
+  assert.equal((await check('TEST')).status,400)
+  assert.equal(payload,undefined)
+  const token='x'.repeat(43)
+  const result=await check(token)
+  assert.equal(result.headers.get('cache-control'),'private, no-store')
+  assert.equal(payload.key_hash,require('node:crypto').createHash('sha256').update(token).digest('hex'))
+  const data=await result.json()
+  assert.equal(data.number,'TEST')
+  for(const field of ['payer','recipient','property','unit','token'])assert.equal(data[field],undefined)
 })

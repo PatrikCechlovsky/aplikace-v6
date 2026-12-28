@@ -311,6 +311,10 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const contacts=readFileSync('supabase/migrations/131_payment_contacts.sql','utf8')
     await db.exec(contacts)
     await db.exec(contacts)
+    const checkSql=readFileSync('supabase/migrations/132_receipt_verification.sql','utf8')
+    await db.exec(checkSql)
+    await db.exec(checkSql)
+    const verify=async(key='a'.repeat(64),file=null)=>(await db.query('select verify_receipt($1,$2,$3) as v',['1'.repeat(64),key,file])).rows[0].v
     const receipt = (await one("select id from hb_rent.receipts where bill='" + ids[4] + "'")).id
     const command = async (op, p = {}, actor = uid(1)) =>
       (await db.query('select receipt_command($1,$2,$3,$4) as info', [actor, receipt, op, JSON.stringify(p)]))
@@ -328,12 +332,19 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await assert.rejects(command('read', {}, uid(2)), /Nedostupná/)
     const { source } = await command('read')
     const input = {
+      verification_hash:'a'.repeat(64),
       expected: source,
       pdf: Buffer.alloc(500).toString('base64'),
       number: 'P1',
       filename: 'a.pdf',
     }
     const doc = await command('issue', input)
+    const hash=require('node:crypto').createHash('sha256').update(Buffer.from(input.pdf,'base64')).digest('hex')
+    assert.equal((await verify()).state,'valid')
+    assert.equal((await verify(null,hash)).matches,true)
+    assert.equal((await verify(undefined,'f'.repeat(64))).matches,false)
+    assert.equal((await verify('e'.repeat(64),hash)).state,'unknown')
+    assert.equal((await verify()).payer,undefined)
     assert.equal(await command('issue', input), doc)
     const payload = {
       reply:(await command('read')).reply,sender:'Homeberry <test@example.invalid>',
@@ -360,9 +371,16 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     assert.equal((await one("select receipt_pdf('" + doc + "') as data")).data.replace(/\s/g, ''), input.pdf)
     await db.exec("reset role;update hb_rent.receipts set amount=900 where id='" + receipt + "'")
     assert.ok((await files())[0].voided)
+    assert.equal((await verify()).state,'void')
     await assert.rejects(command('issue', input), /změnila/)
-    const next = await command('issue', { ...input, expected: (await command('read')).source, number: 'P2' })
+    const next = await command('issue', { ...input, expected: (await command('read')).source, number: 'P2',verification_hash:'b'.repeat(64) })
     assert.notEqual(doc, next)
+    assert.equal((await verify()).state,'replaced')
+    for(let i=0;i<31;i++)await verify()
+    assert.equal((await verify()).state,'limited')
+    await db.exec('set role anon')
+    await assert.rejects(verify(),/permission denied/)
+    await db.exec('reset role')
     assert.equal(
       (await one("select previous from hb_rent.receipt_docs where id='" + next + "'")).previous,
       doc,
