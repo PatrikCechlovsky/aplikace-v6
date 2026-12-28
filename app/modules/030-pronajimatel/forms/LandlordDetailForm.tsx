@@ -60,6 +60,7 @@ export type LandlordFormValue = {
 }
 
 export type LandlordDetailFormProps = {
+  paymentContact?: React.ReactNode
   subjectType: string // 'osoba' | 'osvc' | 'firma' | 'spolek' | 'statni' | 'zastupce'
   landlord: Partial<LandlordFormValue>
   readOnly: boolean
@@ -1065,6 +1066,8 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
           )}
         </div>
       </div>
+
+      {props.paymentContact}
 
       {/* POZNÁMKA */}
       <div className="detail-form__section">

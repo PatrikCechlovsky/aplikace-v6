@@ -200,7 +200,7 @@ Nastavení sloupců a součtů pro běžný seznam a platební plán se v produk
 
 Po migraci 130 spusťte 131_payment_contacts.sql. Všechny tři kontroly mají vrátit true.
 V detailu pronajímatele dole vlastník vybere sebe nebo svého zástupce. E-mail a telefon
-lze přepsat pouze pro komunikaci k platbám a uložit samostatnou disketou. Prázdné pole přebírá
+lze přepsat pouze pro komunikaci k platbám a uložit hlavní disketou v záhlaví editace pronajímatele. Prázdné pole přebírá
 údaj z karty osoby. Před prvním odesláním zkontrolujte, zda se smí oba údaje sdílet s nájemníky.
 
 Odesílací adresa zůstává RENT_FROM. Náhled ukazuje jméno pronajímatele, adresu odesílatele,

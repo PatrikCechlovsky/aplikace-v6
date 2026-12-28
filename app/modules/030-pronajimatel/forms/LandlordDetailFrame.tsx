@@ -8,7 +8,7 @@ import { useSearchParams } from 'next/navigation'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import type { ViewMode } from '@/app/UI/CommonActions'
 
-import PaymentContact from './PaymentContact'
+import { usePaymentContact } from './PaymentContact'
 import LandlordDetailForm, { type LandlordFormValue } from './LandlordDetailForm'
 import { getLandlordDetail, saveLandlord, type SaveLandlordInput, getLandlordDelegates } from '@/app/lib/services/landlords'
 import { getUserDetail } from '@/app/lib/services/users'
@@ -436,10 +436,18 @@ export default function LandlordDetailFrame({
   // 4) ACTION HANDLERS
   // =====================
 
+  const payment = usePaymentContact(
+    viewMode === 'create' || resolvedLandlord.id === 'new' ? '' : resolvedLandlord.id || '',
+    viewMode === 'read',
+    changed => setDirtyAndNotify(changed || JSON.stringify(formValueRef.current) !== initialSnapshotRef.current)
+  )
+  const paymentRef = useRef(payment)
+  useEffect(() => { paymentRef.current = payment })
+
   const computeDirty = useCallback((nextFormSnap?: string) => {
     const formSnap = typeof nextFormSnap === 'string' ? nextFormSnap : JSON.stringify(formValue ?? {})
     const dirty = formSnap !== initialSnapshotRef.current
-    setDirtyAndNotify(dirty)
+    setDirtyAndNotify(dirty || paymentRef.current.changed)
   }, [formValue, setDirtyAndNotify])
 
   const markDirtyIfChanged = useCallback(
@@ -449,7 +457,7 @@ export default function LandlordDetailFrame({
         // První render - nastavit snapshot, ale neoznačovat jako dirty
         firstRenderRef.current = false
         initialSnapshotRef.current = snap
-        setDirtyAndNotify(false)
+        setDirtyAndNotify(paymentRef.current.changed)
         return
       }
       // Následující změny - zkontrolovat, jestli se skutečně změnilo
@@ -464,6 +472,20 @@ export default function LandlordDetailFrame({
 
     onRegisterSubmit(async () => {
       try {
+        const contact = paymentRef.current
+        contact.validate()
+        if (contact.changed && JSON.stringify(formValueRef.current) === initialSnapshotRef.current) {
+          try {
+            await contact.save()
+          } catch {
+            toast.showError('Kontakt pro platby se nepodařilo uložit.')
+            return null
+          }
+          setDirtyAndNotify(false)
+          toast.showSuccess('Kontakt pro platby byl uložen')
+          onSaved?.(resolvedLandlord)
+          return resolvedLandlord
+        }
         // Použít ref místo state pro získání aktuální hodnoty
         const v = formValueRef.current ?? buildInitialFormValue(resolvedLandlord)
         
@@ -555,6 +577,12 @@ export default function LandlordDetailFrame({
         }
 
         const saved = await saveLandlord(input)
+        try {
+          await contact.save()
+        } catch {
+          toast.showError('Pronajímatel byl uložen, kontakt pro platby se nepodařilo uložit. Zkontrolujte zástupce a zkuste uložení znovu.')
+          return null
+        }
         logger.log('Landlord saved', { id: saved.id })
 
         toast.showSuccess('Pronajímatel byl úspěšně uložen')
@@ -798,11 +826,12 @@ export default function LandlordDetailFrame({
           onCreateDelegateFromUser, // Předat do DelegatesSection přes ctx
           onOpenNewDelegateForm, // Předat do DelegatesSection přes ctx
 
-          detailContent: (<>
+          detailContent: (
             <LandlordDetailForm
               key={`form-${resolvedLandlord.id}-${subjectType}`}
               subjectType={subjectType}
               landlord={formValue}
+              paymentContact={payment.section}
               readOnly={readOnly}
               onDirtyChange={(dirty) => {
                 if (dirty) {
@@ -817,9 +846,7 @@ export default function LandlordDetailFrame({
                 markDirtyIfChanged(val)
               }}
             />
-            {resolvedLandlord.id && resolvedLandlord.id !== 'new' && viewMode !== 'create' &&
-              <PaymentContact key={resolvedLandlord.id} owner={resolvedLandlord.id} />}
-          </>),
+          ),
 
           systemBlocks,
         } as any
