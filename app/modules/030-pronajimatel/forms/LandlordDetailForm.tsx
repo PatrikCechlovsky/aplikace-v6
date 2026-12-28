@@ -947,6 +947,8 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
         </div>
       </div>
 
+      {props.paymentContact}
+
       {/* PŘIŘAZENÍ SUBJEKTU */}
       <div className="detail-form__section">
         <div className="detail-form__section-title">Přiřazení subjektu jako:</div>
@@ -1066,8 +1068,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
           )}
         </div>
       </div>
-
-      {props.paymentContact}
 
       {/* POZNÁMKA */}
       <div className="detail-form__section">

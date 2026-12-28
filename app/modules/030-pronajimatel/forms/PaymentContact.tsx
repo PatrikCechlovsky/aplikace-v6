@@ -70,7 +70,7 @@ export function usePaymentContact(owner: string, readOnly: boolean, onChange: (c
     ) : null
   ) : (
     <div className="detail-form__section">
-      <div className="detail-form__section-title">Kontakt pro platby</div>
+      <div className="detail-form__section-title">Kontaktní údaje pro platby</div>
       <div className="detail-form__grid detail-form__grid--narrow">
         <label className="detail-form__field">
           <span className="detail-form__label">Kontaktní osoba</span>
