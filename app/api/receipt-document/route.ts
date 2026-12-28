@@ -10,11 +10,15 @@ const fail = (error: string, status = 400) => Response.json({ error }, { status,
 export async function POST(req: Request) {
   const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
   if (!token) return fail('Přihlaste se.', 401)
-  const env = process.env,
-    url = env.NEXT_PUBLIC_SUPABASE_URL
-  if (!url || !env.SUPABASE_SERVICE_ROLE_KEY || url !== env.SUPABASE_PRODUCTION_ORIGIN)
-    return fail('Chybí nastavení serveru pro potvrzení.', 503)
-  const db = createClient(url, env.SUPABASE_SERVICE_ROLE_KEY, {
+  const env = process.env
+  const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '')
+  const production = env.SUPABASE_PRODUCTION_ORIGIN?.trim().replace(/\/$/, '')
+  if (!url || !production || url !== production || !/^https:\/\/[a-z0-9.-]+$/i.test(url))
+    return fail('Adresa produkční databáze nesouhlasí. Ve Vercelu zkontrolujte SUPABASE_PRODUCTION_ORIGIN a NEXT_PUBLIC_SUPABASE_URL.', 503)
+  const key = env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  if (!key || key.startsWith('sb_publishable_') || key === env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    return fail('Chybí tajný klíč Supabase pro potvrzení. Ve Vercelu nastavte SUPABASE_SECRET_KEY pro Production a proveďte nové nasazení.', 503)
+  const db = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   try {

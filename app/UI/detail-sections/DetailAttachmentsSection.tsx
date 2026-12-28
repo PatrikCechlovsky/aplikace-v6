@@ -1351,7 +1351,13 @@ export default function DetailAttachmentsSection({
           {managerUiState.mode === 'list' && (
             <>
               {loading && <div className="detail-form__hint">Načítám přílohy…</div>}
-              {!loading && managerRows.length === 0 && <div className="detail-form__hint">Zatím žádné přílohy.</div>}
+              {!loading && !errorText && managerRows.length === 0 && (
+                <div className="detail-form__hint">
+                  {filterText ? 'Filtru neodpovídá žádná příloha.' : entityType === 'rent_bill'
+                    ? 'Zatím žádné přílohy. PDF se sem přidá po vystavení potvrzení v záložce Úhrady.'
+                    : 'Zatím žádné přílohy.'}
+                </div>
+              )}
 
               <div className="detail-attachments__manager-layout">
                 {/* Hlavní tabulka: flex 1 + scroll uvnitř ListView */}

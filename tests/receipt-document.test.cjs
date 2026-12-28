@@ -88,7 +88,22 @@ test('Ruční potvrzení • bez odeslání při náhledu, výslovný souhlas, P
       }),
     )
   assert.equal((await api.POST(new Request('https://mock.invalid'))).status, 401)
+  env.SUPABASE_PRODUCTION_ORIGIN='https://other.invalid'
+  const mismatch=await send('preview')
+  assert.equal(mismatch.status,503)
+  assert.match((await mismatch.json()).error,/PRODUCTION_ORIGIN/)
+  env.SUPABASE_PRODUCTION_ORIGIN='https://mock.invalid/'
+  delete env.SUPABASE_SERVICE_ROLE_KEY
+  const missing=await send('preview')
+  assert.equal(missing.status,503)
+  assert.match((await missing.json()).error,/SECRET_KEY/)
+  env.SUPABASE_SECRET_KEY='sb_publishable_test'
+  assert.equal((await send('preview')).status,503)
+  assert.equal(events.length,0)
+  env.SUPABASE_SECRET_KEY='sb_secret_test'
   assert.equal((await send('preview')).status, 200)
+  delete env.SUPABASE_SECRET_KEY
+  env.SUPABASE_SERVICE_ROLE_KEY='server'
   assert.equal((await send('issue', { expected: sample })).status, 200)
   current = 'doc'
   const data = {

@@ -379,7 +379,8 @@ export async function listAttachments(args: ListAttachmentsArgs): Promise<Attach
   }
 
   if (['rent_bill','contracts','contract_evidence_sheets','subject','unit','units'].includes(entityType)) {
-    const {data: files} = await supabase.rpc('receipt_files',{kind: entityType, entity:args.entityId})
+    const {data: files, error: filesError} = await supabase.rpc('receipt_files',{kind: entityType, entity:args.entityId})
+    if (filesError && entityType === 'rent_bill') throw new Error('Potvrzení se nepodařilo načíst. Obnovte seznam příloh a zkontrolujte přístup.')
     if (Array.isArray(files)) for (const f of files) {
       if(f.voided && !args.includeArchived) continue
       rows.push({

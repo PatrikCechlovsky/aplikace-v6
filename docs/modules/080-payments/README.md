@@ -193,5 +193,5 @@ Nastavení sloupců a součtů pro běžný seznam a platební plán se v produk
 #### Nasazení
 
 - Po migracích 127 a 129 spustit celý soubor 130_receipt_documents.sql. Import 128 neopakovat. Migrace nemění přijaté částky. Při prvním testu zvolit vlastní kontrolní adresu, ověřit náhled, uložení a odeslání samostatně.
-- API /api/receipt-document ověří přihlášení a vlastnictví úhrady. Pro čtení historie a vystavení potřebuje na serveru SUPABASE_SERVICE_ROLE_KEY a SUPABASE_PRODUCTION_ORIGIN přesně shodné s NEXT_PUBLIC_SUPABASE_URL. Klíč nepoužívat v klientu, chatu ani v Gitu. Pro ruční e-mail na produkci nastavit RESEND_API_KEY a RENT_FROM pro ověřeného odesílatele. Po změně konfigurace provést nové nasazení.
+- API /api/receipt-document ověří přihlášení a vlastnictví úhrady. Pro čtení historie a vystavení potřebuje na serveru SUPABASE_SECRET_KEY (případně starší SUPABASE_SERVICE_ROLE_KEY) a SUPABASE_PRODUCTION_ORIGIN přesně shodné s NEXT_PUBLIC_SUPABASE_URL. Klíč nepoužívat v klientu, chatu ani v Gitu. Pro ruční e-mail na produkci nastavit RESEND_API_KEY a RENT_FROM pro ověřeného odesílatele. Po změně konfigurace provést nové nasazení.
 - RENT_SEND_ENABLED patří samostatné měsíční rozesílce. Pro ruční potvrzení ho nezapínat. Postup vystavení nevolá žádnou naplánovanou rozesílku.
