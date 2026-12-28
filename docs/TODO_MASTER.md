@@ -9,18 +9,69 @@ Pravidla:
 
 ---
 
-## 27. 12. 2026 • Vazby a ekonomika
+## 28. 12. 2026 • Homeberry – pořadí dalších prací
+
+**Začít detailem předpisu a opravou úhrady v 060 a 080.** Na obou obrazovkách ověřit společné řešení. Ostatní moduly převádět při jejich dalších úpravách. Starší plány níže jsou podklady, při rozporu platí tento seznam.
+
+### Ověřený výchozí stav
+
+- [x] Nasazené pokračování smluv, přehled EL, změny schválení a roční podklady po smlouvách (5bbd395, ef70ba3). Viz [smlouvy](modules/060-contracts/README.md) a [platby](modules/080-payments/README.md).
+- [x] Uživatel potvrdil SQL 127. Před importem úhrad bylo v roce 2026 celkem 133 předpisů, 12 schválených a 0 neplatných. Přečíslování ani import neopakovat kvůli starším úkolům.
+- [x] Výsledek importu 128 v2 potvrzen uživatelem. Dvě jednotky, 24 měsíců dohromady, 23 plných úhrad a jedna částečná. Způsob úhrady neuveden. Výsledky nelze zobecnit na další nemovitosti.
+- [ ] Při kontrole porovnat přes dvě navazující smlouvy na každé jednotce součty v EL, Platbách a ročním přehledu. Zařadit i prosincovou úhradu za leden podle období předpisu. Zkontrolovat proti hodnotám níže.
+
+| Kontrolní vzorek 2026 | Nájemné | Zálohy | Předepsáno | Uhrazeno | Zbývá |
+|---|---:|---:|---:|---:|---:|
+| ČSA | 187 260 | 61 420 | 248 680 | 248 150 | 530 |
+| Mánesovka | 138 000 | 30 000 | 168 000 | 168 000 | 0 |
+| Celkem v Kč | 325 260 | 91 420 | 416 680 | 416 150 | 530 |
+
+### 1. Nyní – předpis a úhrada
+
+- [ ] Použít jeden formulář předpisu pro Platby, EL, smlouvu i Vazby. Oko otevře detail, tužka úpravu, zavření vrátí původní filtr, řádek a pozici. Ověřit i přidání a kopírování EL.
+- [ ] Použít standardní záhlaví, pole a akce formuláře. Ikony bez textu na obvyklých místech s nápovědou a přístupným názvem. Odstranit duplicitní lišty, šipky, křížky a volné texty nad i pod formulářem.
+- [ ] Záložky Detail, Služby, Úhrady, Přílohy, Vazby a Systém. V detailu oddělit stav předpisu od stavu úhrady. Úhrady jako tabulka s datem, částkou, způsobem a poznámkou. Identifikátory a historii přesunout do Systému, import označit čitelně.
+- [ ] Nová úhrada a oprava v samostatném formuláři. Upravovat pouze datum, částku, způsob a poznámku. Důvod opravy dobrovolný. Zachovat původní i nové hodnoty, čas a autora automaticky. Ověřit opravu importované úhrady bez známého způsobu.
+- [ ] Prověřit povinná pole ve formulářích, API a databázi. Umožnit uložit změnu nájemníka bez účtu. Účet vyžádat při vrácení přeplatku převodem, účet příjemce pro QR, kontakt při odesílání. U úhrady vyžadovat datum a částku. Pravidla odschválení a zrušení posoudit samostatně.
+- [ ] Platební plán přímo jako seznam. Filtr, výběr všech viditelných návrhů a akce uvnitř tabulky nahoře. Sloupce pro schválení, úhradu, zůstatek, datum a autora schválení. Chybějící měsíc označit ikonou s dostupným vysvětlením. Hromadné potvrzení ukázat v tabulce.
+
+### 2. Nyní – společné tabulky nejprve v platbách a EL
+
+- [ ] Navázat na ListView, ColumnPicker a CommonActions. Nabídnout dostupná pole detailu, vazeb i vypočtené hodnoty podle oprávnění. Volit viditelnost, pořadí, šířku, připnutí a obnovu výchozího nastavení.
+- [ ] Filtry ve sloupcích jako v Google Sheets. Výběr více hodnot, prázdné a vyplněné hodnoty, datum a částka od–do, vymazání filtrů. Později pojmenované pohledy.
+- [ ] Ověřit návrh Σ nad hlavičkami uvnitř tabulky. Souhrn zůstane vidět při rolování, zarovnaný se sloupci. Volit sčítané sloupce a režim vypnuto, filtrované, pouze označené nebo automaticky. Vždy ukázat rozsah a počet, při filtrování vyloučit skrytý výběr.
+- [ ] Otestovat více stran, prázdný výběr, dlouhé seznamy a odlišné jednotky. Nesčítat nesrovnatelné hodnoty. Výchozí součty ověřit u plateb, plánů, služeb a vyúčtování, v běžných evidencích ponechat vypnuté.
+- [ ] Ukládat preference zvlášť podle uživatele, místa otevření a mobilu či počítače. V EL skrýt opakující se údaje, ve všech platbách nabídnout celý řetězec vazeb. Po odebrání oprávnění znovu ověřit dostupnost sloupců.
+
+### 3. Dokončit platby a návaznosti
+
+- [ ] Prověřit pokračování smlouvy s konceptem EL1, službami a volitelnými odkazy na přílohy. Bez přenosu úhrad a souhlasů. Zkontrolovat zkratku nemovitosti, čísla, podpisy, varování při překryvu, předání, obsazenou jednotku bez smlouvy a nevypořádané smlouvy.
+- [ ] Ve stávajících Vazbách ověřit oběma směry pronajímatele, nemovitost, jednotku, službu, nájemníka, smlouvu, EL, předpis a úhrady. Historii přepínat v konkrétní záložce. Ověřit přístup k přílohám položek i skupin.
+- [ ] Prověřit plán na 12 měsíců nebo platnost EL, hromadné i jednotlivé schválení, změnu EL s kontrolou dopadů, první a poslední neúplný měsíc. Chránit zaplacené řádky, zabránit duplicitám a ztrátě historie.
+- [ ] Ověřit všechny platby, příjmy i výdaje podle nemovitosti, jednotky a nájemníka. Filtrovat historické, aktivní, budoucí, archivní a stav úhrady. Doplnit mimořádný předpis, více úhrad a doplatek pouze na zůstatek.
+- [ ] Ověřit výdajové plány pronajímatele ze služeb a skupin, dodavatele, období, doklady, ceny a sloučení bez dvojího započítání.
+- [ ] Ověřit QR na zbývající částku, potvrzení i dílčí úhrady a jeho webové ověření včetně opravy. Rozesílku testovat bez ostrého odesílání. První den připomenout další měsíc po dvou opožděných platbách ze tří, se souhlasem a ověřeným kontaktem pro e-mail nebo WhatsApp.
+
+### 4. Vyúčtování 2026 a následné vypořádání
+
+- [ ] Před rozdělením částečné úhrady potvrdit s vlastníkem, kam přiřadit chybějících 530 Kč za květen u ČSA. Předepsáno 20 900 Kč, přijato 20 370 Kč. Do rozhodnutí ponechat rozdíl otevřený.
+- [ ] Rozpad podle služeb a platnosti EL. Zobrazit předepsané a skutečně přiřazené zálohy, doložené náklady, pravidlo rozúčtování a rozdíl. Oddělit nájemné a náklady vlastníka. Zkontrolovat měsíční částky proti EL a dokladům, nespoléhat na roční vzorce v CSV.
+- [ ] Začít dvěma ověřenými jednotkami. Pro další jednotky zvlášť ověřit skutečné úhrady, změny nájemníků, příspěvky zaměstnavatele, slevy za včasné placení, kauce a neúplné měsíce. U apartmánu 2 vynechat úklid.
+- [ ] Oddělit konec smlouvy, předání a termín vypořádání. Počítat s lednem pro Hněvice a dubnem pro ostatní byty. Připravit kontrolu, schválení, výstup pro nájemníka a jediný navazující doplatek nebo vratku.
+- [ ] Finance stavět jako přehledy a grafy nad stejnými záznamy. Poté banka, párování a další automatizace.
+
+### 5. Průběžná kontrola a další moduly
+
+- [ ] U každé etapy rozlišit stav kódu, testů, nasazení aplikace a skutečně provedeného SQL. Zkontrolovat oprávnění dvou vlastníků, omezeného i odvolaného zástupce a později účetní, administrátora a nájemníka. Ověřit také export, přílohy a součty.
+- [ ] Prověřit mobilní ovládání, klávesnici, návrat z detailu, souběžnou úpravu a opakovaný import. Zapsat pravidla do dokumentace, vytvořit commit, ověřit produkční verzi a zaznamenat zbývající kroky.
+- [ ] Při úpravách dalších modulů postupně sjednotit seznamy, formuláře a povinná pole. Navázat na níže uvedené kontroly zabezpečení, DEV a archivace. Soukromé soubory ponechat mimo Git.
+
+### Historie z 27. 12. 2026
 
 [Pravidla, role a příklady](modules/VAZBY-A-PLATBY.md) · [Ukázka pro společnou kontrolu](modules/vazby-platby.html)
 
 - [x] 040/080 Skupiny, verze, jednořádkové položky, filtr archivu a společný přehled příloh. Podrobnosti v [návodu 080](modules/080-payments/README.md).
 - [x] 060 Uživatel ohlásil úspěšné spuštění zkoušky i zápisu HB26 v2. Import řešil smlouvy a EL. Předpisy a úhrady nevytvářel.
-- [ ] 01 Před přečíslováním získat výsledek kontroly po importu (8 smluv, 26 EL, 133 období, 1 oprava konce). Prověřit koncepty a staré aktivní stavy, data podpisů, splatnosti, kauce, počty osob a vazby služeb na katalog. Technická čísla IMP a HB26 zatím zachovat. Soukromé soubory ponechat mimo Git.
-- [ ] 02 Projít ukázku, potom ve stávajících Vazbách jednotky naplnit Smlouvy a Platby, přidat historii nájemníků a návrat do původního výběru. Bez nových záložek v detailu jednotky.
-- [ ] 03 Číslování a návaznosti smluv, upozornění na souběh, předání, ochrana účinnosti EL. Samostatně vyřešit evidenci obsazené jednotky bez smlouvy.
-- [ ] 04 Předpisy, přiřazení a dílčí úhrady. Automatizace výdajů ze služeb a skupin, příjmů z EL, individuální první a poslední měsíc.
-- [ ] 05 Přehledy a filtry, roční tabulka, kalendář, vyúčtování, slevy, kauce, vypořádání. Poté banka, párování, QR a upomínky.
-- [ ] Při každé etapě testovat oddělení dvou vlastníků, omezené a odvolané pověření, historii a součty. U dalších rolí ověřit účetní, administrátora a nájemníka. Mobilní ovládání zkontrolovat napříč moduly.
 
 ## Pronajímatel v6 / Homeberry – hlavní přehled k 22. 12. 2026
 
