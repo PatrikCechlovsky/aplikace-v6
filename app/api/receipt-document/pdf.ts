@@ -1,15 +1,12 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
+declare const HB_RECEIPT_FONT: string
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { czAmount, czDate, periodLabel, methodLabel, type ReceiptSource } from '../../lib/receiptText'
 export async function renderReceipt(s: ReceiptSource, num: string, issued: string) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
-  const font = await pdf.embedFont(
-    await readFile(path.join(process.cwd(), 'node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf')),
-    { subset: true },
-  )
+  const bytes = Buffer.from(HB_RECEIPT_FONT, 'base64')
+  const font = await pdf.embedFont(bytes, { subset: true })
   const page = pdf.addPage([595, 842])
   const ink = rgb(0.08, 0.15, 0.25),
     accent = rgb(0.02, 0.39, 0.37),

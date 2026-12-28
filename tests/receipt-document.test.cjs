@@ -12,7 +12,9 @@ function load(file, extra = {}) {
       target: ts.ScriptTarget.ES2022,
     },
   }).outputText
-  if (file.endsWith('pdf.ts')) vm.compileFunction(js, ['exports', 'require'])(exports, extra.require)
+  if (file.endsWith('pdf.ts')) vm.compileFunction(js, ['exports', 'require', 'HB_RECEIPT_FONT'])(
+    exports, extra.require, fs.readFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')).toString('base64'),
+  )
   else vm.runInNewContext(js, { exports, Buffer, Response, AbortSignal, process, require, ...extra })
   return exports
 }

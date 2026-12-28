@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { checkEnvironment } from './scripts/environment-guard.mjs'
 
 checkEnvironment(process.env)
@@ -5,6 +6,16 @@ checkEnvironment(process.env)
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Keep the PDF font in the server bundle even when deployment tracing omits node_modules assets.
+  webpack(config, { isServer, webpack }) {
+    if (isServer) {
+      const file = new URL('./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf', import.meta.url)
+      config.plugins.push(new webpack.DefinePlugin({
+        HB_RECEIPT_FONT: JSON.stringify(readFileSync(file).toString('base64')),
+      }))
+    }
+    return config
+  },
   // Zamezit výpisům dat z aplikačních komponent i v lokálním Next.js.
   compiler: { removeConsole: true },
   

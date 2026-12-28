@@ -50,7 +50,14 @@ export async function POST(req: Request) {
         x.op === 'issue'
           ? 'P' + date.slice(0, 4) + '-' + randomUUID().slice(0, 8).toUpperCase()
           : 'NÁHLED – NEVYSTAVENO'
-      const pdf = await renderReceipt(s, number, date.split('-').reverse().join('.'))
+      let pdf: Buffer
+      try {
+        pdf = await renderReceipt(s, number, date.split('-').reverse().join('.'))
+      } catch (error) {
+        if (error instanceof Error && error.message === 'text-too-long')
+          return fail('Některý údaj je příliš dlouhý pro potvrzení. Zkontrolujte názvy a jména.', 422)
+        return fail('Nepodařilo se vytvořit PDF potvrzení. Zkuste obnovit náhled.', 500)
+      }
       if (x.op === 'preview')
         return new Response(new Uint8Array(pdf), {
           headers: { ...headers, 'Content-Type': 'application/pdf' },
