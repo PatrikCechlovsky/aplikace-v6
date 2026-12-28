@@ -87,6 +87,66 @@ function RentIcon({
   )
 }
 const money = (n: number) => n.toLocaleString('cs-CZ', { style: 'currency', currency: 'CZK' })
+
+function SettlementPreview({ bills, year }: { bills: Bill[]; year: string }) {
+  const groups = new Map<string, Bill[]>()
+  for (const bill of bills) {
+    const group = groups.get(bill.contract_id) ?? []
+    group.push(bill)
+    groups.set(bill.contract_id, group)
+  }
+
+  function totals(rows: Bill[]) {
+    const approved = rows.filter((row) => row.confirmed && row.valid)
+    const sum = (field: 'rent' | 'services' | 'paid') => approved.reduce((a, row) => a + row[field], 0)
+    const rent = sum('rent')
+    const services = sum('services')
+    const paid = sum('paid')
+    return (
+      <>
+        <td>{approved.length} / {rows.length}</td>
+        <td>{money(rent)}</td>
+        <td>{money(services)}</td>
+        <td>{money(rent + services)}</td>
+        <td>{money(paid)}</td>
+        <td>{money(approved.reduce((a, row) => a + Math.max(row.balance, 0), 0))}</td>
+        <td>{money(approved.reduce((a, row) => a + Math.max(-row.balance, 0), 0))}</td>
+        <td>{money(approved.reduce((a, row) => a + (row.balance <= 0 ? row.services : 0), 0))}</td>
+      </>
+    )
+  }
+  if (!bills.length) return null
+  return (
+    <section>
+      <h3>Podklady pro vyúčtování {year} · aktuální výběr</h3>
+      <div className="hb-scroll">
+        <table aria-label="Podklady pro vyúčtování">
+          <thead>
+            <tr>
+              {['Jednotka', 'Nájemník', 'Smlouva', 'Schváleno / ve výběru', 'Nájemné', 'Zálohy',
+                'Předepsáno', 'Uhrazeno', 'Chybí', 'Přeplatek', 'Zálohy z plně uhrazených předpisů']
+                .map((label) => <th key={label}>{label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from(groups, ([id, rows]) => (
+              <tr key={id}>
+                <td>{rows[0].unit_name}</td>
+                <td>{rows[0].tenant_name}</td>
+                <td>{rows[0].cislo_smlouvy}</td>
+                {totals(rows)}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th colSpan={3}>Celkem</th>{totals(bills)}</tr></tfoot>
+        </table>
+      </div>
+      <p>Částky zahrnují platné schválené předpisy za vybrané období bez ohledu na datum úhrady.
+        Částečné úhrady zatím nejsou rozdělené mezi nájemné a služby.</p>
+    </section>
+  )
+}
+
 const fmt = (s: string | null) => (s ? s.split('-').reverse().join('.') : '—')
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' })
 const current = (c: Contract) => c.start <= today() && (!c.end || c.end >= today())
@@ -941,9 +1001,10 @@ export default function RentTile({
                 výběru · přijato <b>{sum('paid')}</b> · zbývá <b>{sum('balance')}</b>
               </p>
             )}
+            {view === 'payments' && annual && <SettlementPreview bills={bills} year={year} />}
             {view === 'payments' && annual && (
               <div className="hb-scroll">
-                <table>
+                <table aria-label="Měsíční přehled">
                   <thead>
                     <tr>
                       {['Jednotka · nájemník', ...Array.from({ length: 12 }, (_, i) => String(i + 1))].map(

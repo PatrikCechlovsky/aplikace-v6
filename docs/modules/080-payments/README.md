@@ -168,3 +168,7 @@ V EL → Platební plán otevřete měsíc klepnutím na období, dvojklikem neb
 U aktivního EL lze schválený platný předpis bez úhrady a bez záznamu o rozesílce vrátit mezi návrhy ikonou Odschválit. Po úpravě ho znovu schvalte. Pro hromadnou změnu vyberte stav Schválené a zaškrtněte řádky v záhlaví. Ve výchozím zobrazení hromadný výběr označuje návrhy.
 
 Zrušení a odschválení vyžadují důvod a kontrolu výběru. Pokud jeden řádek nevyhovuje, neprovede se žádná změna. Zrušený předpis se uvolní pro nové vystavení a zůstane ve filtru Zrušené s původní částkou, datem a důvodem. Zrušené záznamy se do součtů nezahrnují. Přijatou úhradu opravujte v Platbách.
+
+### Podklady pro vyúčtování
+
+V ročním přehledu se před měsíční tabulkou zobrazují součty po smlouvách podle aktuálních filtrů. Rok určuje období předpisu, takže lednová úhrada přijatá v prosinci předchozího roku patří k lednu. Částky zahrnují jen platné schválené předpisy. Přeplatky a nedoplatky se neslučují. Poslední sloupec zahrnuje jen zálohy z plně pokrytých předpisů. U částečných úhrad je před konečným vyúčtováním nutné určit rozdělení mezi nájemné a jednotlivé služby. Skutečné náklady se v tomto přehledu zatím neodečítají.

@@ -135,7 +135,12 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.locator('output')).toHaveText('6000 001')
   await page.getByRole('button', { name: 'Zpět' }).click()
   await page.getByRole('button', { name: 'Roční přehled' }).click()
-  await expect(page.locator('thead th')).toHaveCount(13)
+  await expect(page.getByRole('table', { name: 'Měsíční přehled' }).locator('thead th')).toHaveCount(13)
+  const summary = page.getByRole('table', { name: 'Podklady pro vyúčtování' })
+  await expect(summary.locator('tbody tr')).toHaveCount(1)
+  await expect(summary.locator('tfoot td').nth(4)).toContainText('15 000')
+  await expect(summary.locator('tfoot td').nth(5)).toContainText('6 000')
+  await expect(summary.locator('tfoot td').last()).toHaveText('0,00 Kč')
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
 
   await page.evaluate(() => window.mount('main'))
