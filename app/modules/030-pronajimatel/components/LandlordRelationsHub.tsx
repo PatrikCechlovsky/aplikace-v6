@@ -3,6 +3,7 @@
 // NOTES: Otevírá se z CommonActions akce „Vazby“.
 
 'use client'
+import EvidenceIndex from '@/app/modules/060-smlouva/tiles/EvidenceIndex'
 
 import PaymentOverview from '@/app/modules/080-platby/tiles/PaymentOverview'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -41,7 +42,7 @@ import '@/app/styles/components/CommonActions.css'
 
 const logger = createLogger('LandlordRelationsHub')
 
-type RelationsTabId = 'landlord' | 'properties' | 'units' | 'tenants' | 'contracts' | 'energy' | 'payments'
+type RelationsTabId = 'landlord' | 'properties' | 'units' | 'tenants' | 'contracts' | 'energy' | 'evidence' | 'payments'
 
 type Props = {
   landlordId: string
@@ -1029,6 +1030,7 @@ export default function LandlordRelationsHub({ landlordId, landlordLabel }: Prop
       { id: 'units', label: `Jednotky (${unitRows.length})` },
       { id: 'tenants', label: `Nájemníci (${tenantRows.length})` },
       { id: 'contracts', label: `Smlouvy (${contractRows.length})` },
+      { id: 'evidence', label: 'Evidenční listy' },
       { id: 'payments', label: 'Platby' },
       { id: 'energy', label: 'Energie (0)' },
     ]
@@ -1419,6 +1421,7 @@ export default function LandlordRelationsHub({ landlordId, landlordLabel }: Prop
           </div>
         )}
 
+        {activeTab === 'evidence' && <EvidenceIndex key={landlordId} owner={landlordId} />}
         {activeTab === 'payments' && <PaymentOverview key={landlordId} ownerId={landlordId} />}
       </div>
     </div>

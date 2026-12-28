@@ -12,6 +12,7 @@ import createLogger from '@/app/lib/logger'
 import { formatDateTime } from '@/app/lib/formatters/formatDateTime'
 import { listAttachments } from '@/app/lib/attachments'
 import { listUnits } from '@/app/lib/services/units'
+import {ContractChain,type Continuation} from '../components/ContinueContract'
 import RentTile from '@/app/modules/080-platby/tiles/RentTile'
 import { listProperties, listContractPrefixes } from '@/app/lib/services/properties'
 import { listLandlords } from '@/app/lib/services/landlords'
@@ -76,6 +77,7 @@ export type UiContract = {
 
 type Props = {
   contract: UiContract
+  continuation?:Continuation
   viewMode: ViewMode
   embedded?: boolean
   initialSectionId?: DetailSectionId
@@ -139,7 +141,7 @@ function resolveMonthlyRentPeriodId(items: Array<{ id: string; label: string }>)
 }
 
 export default function ContractDetailFrame({
-  contract,
+  contract,continuation,
   viewMode,
   embedded = false,
   initialSectionId,
@@ -218,7 +220,7 @@ export default function ContractDetailFrame({
     }
 
     try {
-      const rows = await listAttachments({ entityType: 'contracts', entityId: resolvedContract.id, includeArchived: false })
+      const rows = await listAttachments({ entityType: 'contracts', entityId: resolvedContract.id, includeArchived: false, includeGroupLinks:true })
       setAttachmentsCount(rows.length)
     } catch (err) {
       logger.error('Failed to load contract attachments count', err)
@@ -548,7 +550,13 @@ export default function ContractDetailFrame({
         is_archived: current.stav === 'archivovana',
       }
 
-      const savedRow = await saveContract(input)
+      if(continuation&&isNewId(resolvedContract.id)){
+        if(!input.datum_podpisu){toast.showWarning('Doplňte datum podpisu.');return null}
+        if(input.unit_id!==contract.unitId||input.tenant_id!==contract.tenantId||input.landlord_id!==contract.landlordId||input.property_id!==contract.propertyId){
+          toast.showWarning('Pokračování vyžaduje stejnou jednotku a smluvní strany.');return null
+        }
+      }
+      const savedRow = await saveContract(input,continuation)
 
       const saved: UiContract = {
         id: savedRow.id,
@@ -601,7 +609,7 @@ export default function ContractDetailFrame({
       toast.showError(err instanceof Error ? err.message : 'Chyba při ukládání smlouvy')
       return null
     }
-  }, [contract.id, resolvedContract, toast, onDirtyChange, onSaved, tenantSubjectType, landlordSubjectType,overlap,agreed,explanation])
+  }, [contract,continuation, resolvedContract, toast, onDirtyChange, onSaved, tenantSubjectType, landlordSubjectType,overlap,agreed,explanation])
 
   useEffect(() => {
     onRegisterSubmit?.(handleSubmit)
@@ -669,6 +677,7 @@ export default function ContractDetailFrame({
         },
         detailContent: (
           <>
+          {continuation&&<p>Pokračování smlouvy. Po uložení zkontrolujte účty, termíny a případný koncept EL1.</p>}
           {overlap && !readOnly && <div role="alert" className="detail-form__section">
             <b>{overlap}</b>
             <label>Důvod souběhu<input className="detail-form__input" value={explanation} onChange={e=>explain(e.target.value)}/></label>
@@ -732,7 +741,7 @@ export default function ContractDetailFrame({
             }}
           />
         ),
-        relationsContent: !isNewId(resolvedContract.id) && <><h3>Platby smlouvy</h3><RentTile key={resolvedContract.id} contractId={resolvedContract.id} embedded /></>,
+        relationsContent: !isNewId(resolvedContract.id) && <><ContractChain key={resolvedContract.id} id={resolvedContract.id}/><h3>Platby smlouvy</h3><RentTile key={resolvedContract.id} contractId={resolvedContract.id} embedded /></>,
         accountsContent: (<>
 
           <ContractAccountsTab

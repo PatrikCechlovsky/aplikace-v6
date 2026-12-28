@@ -160,3 +160,11 @@ V Platebním plánu vyberete všechny viditelné návrhy zaškrtávacím políč
 Po migraci 125 spusťte v Supabase SQL Editoru celý soubor `supabase/migrations/126_bill_links.sql`. Čas schválení se ukládá u předpisu při jednotlivém i hromadném schválení. U dřívějších schválení se doplní z doložené události pro tentýž předpis a pronajímatele. Při změně EL zůstává čas původního schválení. Historie změn zůstává v databázi.
 
 Sloupec Schváleno ukazuje datum a čas v pražském pásmu. Pomlčka označuje návrh nebo výdaj bez schválení nájemního předpisu. Nezjištěno znamená potvrzený předpis bez doloženého času. Sloupce vpravo zobrazují smlouvu, EL, nájemníka, jednotku, nemovitost a pronajímatele podle kontextu přehledu. Vazby používají identifikátory záznamů, takže shodné názvy nebo čísla EL u různých smluv nepropojí nesouvisející předpisy.
+
+### Detail a oprava předpisu od migrace 127
+
+V EL → Platební plán otevřete měsíc klepnutím na období, dvojklikem nebo ikonou oka. Formulář má základní údaje, rozpis podle EL, úhrady, přílohy, vazby a systém. Při ruční opravě výše služeb se může částka předpisu lišit od rozpisu zdrojového EL.
+
+U aktivního EL lze schválený platný předpis bez úhrady a bez záznamu o rozesílce vrátit mezi návrhy ikonou Odschválit. Po úpravě ho znovu schvalte. Pro hromadnou změnu vyberte stav Schválené a zaškrtněte řádky v záhlaví. Ve výchozím zobrazení hromadný výběr označuje návrhy.
+
+Zrušení a odschválení vyžadují důvod a kontrolu výběru. Pokud jeden řádek nevyhovuje, neprovede se žádná změna. Zrušený předpis se uvolní pro nové vystavení a zůstane ve filtru Zrušené s původní částkou, datem a důvodem. Zrušené záznamy se do součtů nezahrnují. Přijatou úhradu opravujte v Platbách.

@@ -21,6 +21,7 @@ import AttachmentsManagerFrame, { type AttachmentsManagerApi, type AttachmentsMa
 import { getContractDetail, listContracts, type ContractsListRow } from '@/app/lib/services/contracts'
 import { listTenants } from '@/app/lib/services/tenants'
 import { formatDate } from '@/app/lib/formatters/formatDateTime'
+import ContinueContract,{type Continuation} from '../components/ContinueContract'
 import ContractDetailFrame, { type UiContract as DetailUiContract } from '../forms/ContractDetailFrame'
 import EvidenceSheetModal from '../components/EvidenceSheetModal'
 import { CONTRACTS_BASE_COLUMNS } from '../contractsColumns'
@@ -309,6 +310,10 @@ export default function ContractsTile({
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const [viewMode, setViewMode] = useState<LocalViewMode>('list')
+  const [copySource,prepareCopy]=useState<DetailUiContract|null>(null)
+  const [continuation,link]=useState<Continuation>()
+  const saving=useRef(false)
+  const [revision,reload]=useState(0)
   const [detailContract, setDetailContract] = useState<DetailUiContract | null>(null)
   const [detailInitialSectionId, setDetailInitialSectionId] = useState<any>('detail')
   const [isDirty, setIsDirty] = useState(false)
@@ -390,7 +395,7 @@ export default function ContractsTile({
     return () => {
       mounted = false
     }
-  }, [showArchived, filterText])
+  }, [showArchived, filterText,revision])
 
   const filteredContracts = useMemo(() => {
     const q = normalizeString(filterText)
@@ -453,19 +458,20 @@ export default function ContractsTile({
 
     const actions: CommonActionId[] = []
 
-    if (viewMode === 'attachments-manager') {
+    if (copySource) actions.push('close')
+    else if (viewMode === 'attachments-manager') {
       const mode = attachmentsManagerUi.mode ?? 'list'
       actions.push(...getAttachmentsManagerActions(mode, !!attachmentsManagerUi.hasSelection))
     } else if (viewMode === 'list') {
       actions.push('add')
-      if (selectedId) actions.push('view', 'edit', 'attachments')
+      if (selectedId) actions.push('view', 'edit', 'duplicate', 'attachments')
       actions.push('close')
     } else if (viewMode === 'edit' || viewMode === 'create') {
       actions.push('save')
       if (viewMode === 'edit') actions.push('attachments')
       actions.push('close')
     } else if (viewMode === 'read') {
-      actions.push('edit', 'attachments', 'close')
+      actions.push('edit', 'duplicate', 'attachments', 'close')
     }
 
     onRegisterCommonActions(actions)
@@ -479,9 +485,10 @@ export default function ContractsTile({
       hasSelection: mappedHasSelection,
       isDirty: mappedIsDirty,
     })
-  }, [evidenceSheetId, viewMode, selectedId, isDirty, attachmentsManagerUi.mode, attachmentsManagerUi.hasSelection, attachmentsManagerUi.isDirty])
+  }, [copySource,evidenceSheetId, viewMode, selectedId, isDirty, attachmentsManagerUi.mode, attachmentsManagerUi.hasSelection, attachmentsManagerUi.isDirty])
 
   const closeToList = useCallback(() => {
+    prepareCopy(null);link(undefined)
     setDetailContract(null)
     setDetailInitialSectionId('detail')
     submitRef.current = null
@@ -497,7 +504,7 @@ export default function ContractsTile({
   }, [router])
 
   const openDetail = useCallback(
-    async (c: UiContractRow, vm: 'read' | 'edit', sectionId: DetailSectionId = 'detail') => {
+    async (c: Pick<UiContractRow,'id'>, vm: 'read' | 'edit', sectionId: DetailSectionId = 'detail',copy=false) => {
       try {
         const [detail, tenantsData] = await Promise.all([
           getContractDetail(c.id),
@@ -543,6 +550,11 @@ export default function ContractsTile({
           unit_name: d.unit_name || null,
         }
 
+        if(copy){
+          if(resolved.isArchived){toast.showWarning('Archivovanou smlouvu nelze kopírovat.');return}
+          prepareCopy(resolved)
+          return
+        }
         setSelectedId(resolved.id)
         setDetailContract(resolved)
         setTenants(tenantsData.map((t) => ({
@@ -564,10 +576,9 @@ export default function ContractsTile({
   // Reloading a link to an EL must load its parent contract before mounting the sheet.
   useEffect(() => {
     const id = searchParams?.get('id')
-    if (!id || !searchParams?.get('es') || detailContract || loading) return
-    const row = contracts.find(c => c.id === id)
-    if (row) void openDetail(row, searchParams.get('vm') === 'edit' ? 'edit' : 'read', 'evidence')
-  }, [searchParams, contracts, detailContract, loading, openDetail])
+    if (!id || viewMode==='list' || detailContract || loading || !['read','edit'].includes(searchParams?.get('vm')||'')) return
+    void openDetail({id}, searchParams.get('vm') === 'edit' ? 'edit' : 'read', searchParams?.get('es')?'evidence':'detail')
+  }, [searchParams, viewMode, detailContract, loading, openDetail])
 
   const openCreate = useCallback(() => {
     setDetailContract(createEmptyContract())
@@ -634,6 +645,11 @@ export default function ContractsTile({
         return
       }
 
+      if(copySource){if(id==='close')prepareCopy(null);return}
+      if(id==='duplicate'&&selectedId){
+        await openDetail({id:selectedId},'read','detail',true)
+        return
+      }
       if (id === 'close') {
         if (viewMode === 'list') {
           closeListToModule()
@@ -659,8 +675,7 @@ export default function ContractsTile({
       }
 
       if (id === 'edit' && selectedId) {
-        const row = contracts.find((c) => c.id === selectedId)
-        if (row) await openDetail(row, 'edit')
+        await openDetail({id:selectedId}, 'edit',viewMode==='list'?'detail':detailInitialSectionId)
         return
       }
 
@@ -671,17 +686,24 @@ export default function ContractsTile({
       }
 
       if (id === 'save') {
-        if (submitRef.current) {
+        if (submitRef.current&&!saving.current) {
+          saving.current=true
+          try{
           const saved = await submitRef.current()
           if (saved) {
-            toast.showSuccess('Smlouva byla uložena')
-            closeToList()
+            reload(n=>n+1)
+            if(continuation){
+              link(undefined);setViewMode('edit');setDetailInitialSectionId('evidence')
+              router.replace(pathname+'?t=contracts-list&id='+saved.id+'&vm=edit')
+            }else closeToList()
           }
+          }finally{saving.current=false}
         }
       }
     })
   }, [
     onRegisterCommonActionHandler,
+    copySource,continuation,detailInitialSectionId,
     evidenceSheetId,
     viewMode,
     isDirty,
@@ -716,6 +738,10 @@ export default function ContractsTile({
     )
   }
 
+  if(copySource)return <ContinueContract source={copySource} onStart={(value,options)=>{
+    prepareCopy(null);link(options);setDetailContract(value);setDetailInitialSectionId('detail')
+    setViewMode('create');setIsDirty(true)
+  }}/>
   // Evidence sheet view
   if (evidenceSheetId && selectedId && detailContract) {
     const tenantLabel = tenants.find((t) => t.id === detailContract.tenantId)?.label ?? null
@@ -785,6 +811,7 @@ export default function ContractsTile({
       <ContractDetailFrame
         key={`${detailContract.id}-${viewMode}`}
         contract={detailContract}
+        continuation={continuation}
         viewMode={viewMode}
         initialSectionId={detailInitialSectionId}
         onActiveSectionChange={setDetailInitialSectionId}
@@ -794,7 +821,7 @@ export default function ContractsTile({
           setDetailContract(saved)
           setIsDirty(false)
           setSelectedId(saved.id)
-          router.push(`${pathname}?t=contracts-list&id=${saved.id}&vm=read`)
+          if(!continuation)router.push(`${pathname}?t=contracts-list&id=${saved.id}&vm=read`)
         }}
         onNavigateToEvidenceSheet={(sheetId, mode = 'read') => {
           const params = new URLSearchParams(searchKey)

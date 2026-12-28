@@ -318,6 +318,20 @@ export async function listAttachments(args: ListAttachmentsArgs): Promise<Attach
     }
   }
 
+  // Linked documents stay on the predecessor. Only expose links in the read list.
+  if(entityType==='contracts' && args.includeGroupLinks===true){
+    const {data:contract}=await supabase.from('contracts').select('previous_contract_id,continuation_options').eq('id',args.entityId).maybeSingle()
+    const ids=contract?.continuation_options?.documents
+    if(contract?.previous_contract_id && Array.isArray(ids)&&ids.length){
+      const {data:source}=await supabase.from('contracts').select('id').eq('id',contract.previous_contract_id).maybeSingle()
+      if(source){
+        const {data:docs,error:docError}=await supabase.from('v_document_latest_version').select('*').eq('entity_type','contracts').eq('entity_id',source.id).eq('is_archived',false).in('id',ids)
+        if(docError)throw new Error(normalizeAuthError(docError.message))
+        for(const doc of docs||[])rows.push({...doc,title:'Předchozí smlouva · '+doc.title})
+      }
+    }
+  }
+
   const group = entityType === 'service_group'
   const parent = ['unit', 'units', 'property', 'properties'].includes(entityType)
   if (parent || (group && args.includeGroupLinks !== false)) {

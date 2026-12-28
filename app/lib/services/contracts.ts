@@ -362,7 +362,7 @@ export type SaveContractInput = {
   is_archived?: boolean | null
 }
 
-export async function saveContract(input: SaveContractInput): Promise<ContractDetailRow> {
+export async function saveContract(input: SaveContractInput, continuation?:{previous_contract_id:string;continuation_options:object}): Promise<ContractDetailRow> {
   const payload = {
     cislo_smlouvy: input.cislo_smlouvy?.trim() || null,
     stav: input.stav?.trim() || null,
@@ -408,7 +408,7 @@ export async function saveContract(input: SaveContractInput): Promise<ContractDe
 
   const { data, error } = await supabase
     .from('contracts')
-    .insert({ ...payload, created_at: new Date().toISOString() })
+    .insert({ ...payload,...continuation, created_at: new Date().toISOString() })
     .select('*')
     .single()
 

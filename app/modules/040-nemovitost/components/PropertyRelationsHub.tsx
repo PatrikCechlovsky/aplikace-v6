@@ -3,6 +3,7 @@
 // NOTES: Otevírá se z CommonActions akce „Vazby“.
 
 'use client'
+import EvidenceIndex from '@/app/modules/060-smlouva/tiles/EvidenceIndex'
 
 import PaymentOverview from '@/app/modules/080-platby/tiles/PaymentOverview'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -36,7 +37,7 @@ import '@/app/styles/components/CommonActions.css'
 
 const logger = createLogger('PropertyRelationsHub')
 
-type RelationsTabId = 'property' | 'units' | 'tenants' | 'landlord' | 'contracts' | 'energy' | 'payments'
+type RelationsTabId = 'property' | 'units' | 'tenants' | 'landlord' | 'contracts' | 'energy' | 'evidence' | 'payments'
 
 type Props = {
   propertyId: string
@@ -802,6 +803,7 @@ export default function PropertyRelationsHub({ propertyId, propertyLabel }: Prop
       { id: 'units', label: `Jednotky (${unitsRows.length})` },
       { id: 'tenants', label: `Nájemníci (${tenantsRows.length})` },
       { id: 'contracts', label: 'Smlouvy (0)' },
+      { id: 'evidence', label: 'Evidenční listy' },
       { id: 'payments', label: 'Platby' },
       { id: 'energy', label: 'Energie (0)' },
     ]
@@ -1144,6 +1146,7 @@ export default function PropertyRelationsHub({ propertyId, propertyLabel }: Prop
           </div>
         )}
 
+        {activeTab === 'evidence' && <EvidenceIndex key={propertyId} property={propertyId} />}
         {activeTab === 'payments' && <PaymentOverview key={propertyId} propertyId={propertyId} units={units.map(u=>u.id)} />}
       </div>
     </div>

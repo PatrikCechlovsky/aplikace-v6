@@ -3,10 +3,15 @@ import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { getIcon, type IconKey } from '@/app/UI/icons'
+import BillForm from './BillForm'
 import ListView from '@/app/UI/ListView'
 import './sheet-plan.css'
 
 type Row = BillLinks & {
+  cancelled?: string
+  change_reason?: string
+  sheet?: string
+  delivery?: string | null
   id: string
   period: string
   rent: number
@@ -38,7 +43,8 @@ const shift = (ym: string, n: number) =>
   new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1)).toISOString().slice(0, 7)
 const names: Record<string, string> = {
   approve: 'Schválit vybrané',
-  cancel: 'Zrušit návrhy',
+  cancel: 'Zrušit předpisy',
+  reopen: 'Odschválit',
   recalculate: 'Přepočítat podle EL',
   edit: 'Upravit návrh',
   generate: 'Vytvořit plán',
@@ -133,14 +139,23 @@ export default function SheetPlan({
     year: [anchor, limit(shift(anchor, 11))],
     dec: [anchor, limit(anchor.slice(0, 4) + '-12')],
   }
-  const available = p.rows.filter(
+  const cancelled: Row[] = p.events.flatMap((ev) =>
+    ev.op === 'cancel' && ev.before
+      ? [{ ...ev.before, paid: 0, sheet: p.sheet, valid: false, full: true, cancelled: ev.date }]
+      : [],
+  )
+  const available = (status === 'cancelled' ? cancelled : p.rows).filter(
     (r) =>
-      (!status || status === (r.confirmed ? 'approved' : 'draft')) &&
+      (!status || status === 'cancelled' || status === (r.confirmed ? 'approved' : 'draft')) &&
       [month(r.period), r.period, fmt(r.due), r.reason].join(' ').toLowerCase().includes(query.toLowerCase()),
   )
-  const candidates = available.filter((x) => !x.confirmed && x.valid)
-  const selected = candidates.filter((r) => ids.includes(r.id))
-  const row = p.rows.find((x) => x.id === focus)
+  const eligible = (x: Row) => x.valid && !x.delivery && !x.paid && p.status === 'active'
+  const candidates = available.filter((x) => eligible(x) && x.confirmed === (status === 'approved'))
+  const selected = available.filter((r) => eligible(r) && ids.includes(r.id))
+  const draftsOnly = selected.length > 0 && selected.every((r) => !r.confirmed)
+  const approvedOnly = selected.length > 0 && selected.every((r) => r.confirmed)
+  const allChecked = candidates.length > 0 && candidates.every((r) => ids.includes(r.id))
+  const row = available.find((x) => x.id === focus)
   const review =
     action === 'activate' ? p.rows : action === 'detail' || action === 'edit' ? (row ? [row] : []) : selected
   const changed = action === 'activate'
@@ -160,20 +175,23 @@ export default function SheetPlan({
     lock(true)
     warn('')
     try {
-      const { data: count, error } = await supabase.rpc('sheet_plan', {
-        p_sheet: id,
-        p_op: action,
-        p: {
-          ...Object.fromEntries(data),
-          expected: p,
-          ids: action === 'edit' ? [focus] : selected.map((x) => x.id),
-          from,
-          to,
-          day: Number(day),
-          reviewed: changed,
-          partial: selected.length === 1 && !selected[0].full,
+      const { data: count, error } = await supabase.rpc(
+        action === 'reopen' || action === 'cancel' ? 'revise_sheet_bills' : 'sheet_plan',
+        {
+          p_sheet: id,
+          p_op: action,
+          p: {
+            ...Object.fromEntries(data),
+            expected: p,
+            ids: action === 'edit' ? [focus] : selected.map((x) => x.id),
+            from,
+            to,
+            day: Number(day),
+            reviewed: changed,
+            partial: selected.length === 1 && !selected[0].full,
+          },
         },
-      })
+      )
       if (error) {
         warn(error.message)
         return
@@ -201,7 +219,12 @@ export default function SheetPlan({
   }
   const days = Math.ceil((Date.parse(gap + '-01T00:00:00') - Date.now()) / 86400000)
   const cells = (r: Row) => linkCells({ ...links, cislo_smlouvy: p.contract, ...r })
-  const approvals = new Map(p.events.filter((ev) => ev.op === 'approve').map((ev) => [ev.after?.id, ev.date]))
+  const approvals = new Map(
+    [...p.events]
+      .reverse()
+      .filter((ev) => ev.op === 'approve')
+      .map((ev) => [ev.after?.id, ev.date]),
+  )
   const approved = (r: Row) => approvalTime(r, approvals.get(r.id))
   const back = <Icon title="Zpět" icon="chevron-left" click={() => enter('')} disabled={busy} />
   const tools = (
@@ -213,24 +236,20 @@ export default function SheetPlan({
           <Icon
             icon="edit"
             title="Upravit návrh"
-            disabled={!row || row.confirmed || !row.valid}
+            disabled={!row || row.confirmed || !eligible(row)}
             click={() => enter('edit')}
           />
-          <Icon
-            icon="check"
-            title="Schválit vybrané"
-            disabled={!selected.length}
-            click={() => enter('approve')}
-          />
+          <Icon icon="check" title="Schválit vybrané" disabled={!draftsOnly} click={() => enter('approve')} />
           <Icon
             icon="sync"
             title="Přepočítat návrhy"
-            disabled={!selected.length}
+            disabled={!draftsOnly}
             click={() => enter('recalculate')}
           />
+          <Icon icon="undo" title="Odschválit" disabled={!approvedOnly} click={() => enter('reopen')} />
           <Icon
             icon="close"
-            title="Zrušit návrhy"
+            title="Zrušit předpisy"
             disabled={!selected.length}
             click={() => enter('cancel')}
           />
@@ -273,7 +292,15 @@ export default function SheetPlan({
   ]
   const statusBadge = (r: Row) => (
     <span className={r.confirmed && r.valid ? 'approved' : 'proposal'}>
-      {!r.valid ? 'Zkontrolovat EL' : r.confirmed ? 'Schváleno' : !r.full ? 'Neúplný měsíc' : 'Návrh'}
+      {r.cancelled
+        ? 'Zrušeno'
+        : !r.valid
+          ? 'Zkontrolovat EL'
+          : r.confirmed
+            ? 'Schváleno'
+            : !r.full
+              ? 'Neúplný měsíc'
+              : 'Návrh'}
     </span>
   )
   return (
@@ -294,7 +321,18 @@ export default function SheetPlan({
       {readOnly && <p>Plán je otevřený jen pro čtení. Pokud máte oprávnění, zvolte tužku v záhlaví EL.</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {action ? (
+      {action === 'detail' && row ? (
+        <BillForm
+          bill={row}
+          links={cells(row)}
+          approved={approved(row)}
+          readOnly={readOnly || draft || !!row.cancelled || p.status !== 'active'}
+          onAction={(op) => {
+            pick([row.id])
+            enter(op)
+          }}
+        />
+      ) : action ? (
         <form
           className="detail-form"
           onSubmit={(e) => {
@@ -402,14 +440,23 @@ export default function SheetPlan({
                   />
                 </label>
               )}
+              {(action === 'reopen' || action === 'cancel') && (
+                <label className="detail-form__field">
+                  Důvod změny
+                  <input className="detail-form__input" name="reason" required maxLength={500} />
+                </label>
+              )}
+              {action === 'reopen' && (
+                <p>Vybrané předpisy se vrátí mezi návrhy. Před evidencí úhrady je znovu schvalte.</p>
+              )}
               {action === 'cancel' && (
-                <p>Vybrané návrhy zmizí z plateb. Záznam o zrušení zůstane v historii plánu.</p>
+                <p>Vybrané předpisy budou odstraněny z plánu. Důvod i původní hodnoty zůstanou v historii.</p>
               )}
               {action === 'approve' && <p>Schválením umožníte evidenci úhrad. Teď se nikomu nic neodešle.</p>}
               {action === 'recalculate' && (
                 <p>Nájemné a služby se převezmou z EL, splatnost ze smlouvy. Ruční úpravy se nepřepíšou.</p>
               )}
-              {!!review.length && (
+              {action !== 'edit' && !!review.length && (
                 <ListView
                   filterValue=""
                   onFilterChange={() => {}}
@@ -467,6 +514,10 @@ export default function SheetPlan({
               )}
               {action === 'edit' && row && (
                 <div className="detail-form__grid detail-form__grid--narrow">
+                  <label>
+                    Období
+                    <input className="detail-form__input" readOnly value={month(row.period)} />
+                  </label>
                   <label>
                     Splatnost
                     <input
@@ -529,17 +580,22 @@ export default function SheetPlan({
               <option value="">Všechny</option>
               <option value="draft">Návrhy</option>
               <option value="approved">Schválené</option>
+              {!!cancelled.length && <option value="cancelled">Zrušené</option>}
             </select>
-            <span>
-              Vybráno {selected.length} · {total(selected)}
-            </span>
+            {status === 'cancelled' ? (
+              <span>Zrušené předpisy nejsou započtené do plánu.</span>
+            ) : (
+              <span>
+                Vybráno {selected.length} · {total(selected)}
+              </span>
+            )}
             <b>
               Celý plán {p.rows.length} · {total(p.rows)}
             </b>
           </div>
           <ListView
             columns={[
-              ...(!draft && !readOnly && candidates.length
+              ...(!draft && !readOnly && available.some(eligible)
                 ? [
                     {
                       key: 'select',
@@ -548,13 +604,22 @@ export default function SheetPlan({
                       headerContent: (
                         <input
                           type="checkbox"
-                          title="Vybrat všechny viditelné návrhy"
-                          aria-label="Všechny viditelné návrhy"
+                          disabled={!candidates.length}
+                          title={
+                            status === 'approved'
+                              ? 'Vybrat schválené bez úhrady'
+                              : 'Vybrat všechny viditelné návrhy'
+                          }
+                          aria-label={
+                            status === 'approved'
+                              ? 'Všechny schválené bez úhrady'
+                              : 'Všechny viditelné návrhy'
+                          }
                           ref={(node) => {
                             if (node)
-                              node.indeterminate = selected.length > 0 && selected.length < candidates.length
+                              node.indeterminate = !allChecked && candidates.some((r) => ids.includes(r.id))
                           }}
-                          checked={selected.length === candidates.length}
+                          checked={allChecked}
                           onChange={(e) => pick(e.target.checked ? candidates.map((r) => r.id) : [])}
                         />
                       ),
@@ -567,6 +632,7 @@ export default function SheetPlan({
                 'Celkem',
                 'Uhrazeno',
                 'Stav',
+                ...(status === 'cancelled' ? ['Zrušeno dne', 'Důvod zrušení'] : []),
                 'Schváleno',
                 'Smlouva',
                 'EL',
@@ -598,17 +664,18 @@ export default function SheetPlan({
               data: {
                 ...cells(r),
                 Schváleno: approved(r),
-                select:
-                  !r.confirmed && r.valid ? (
-                    <input
-                      type="checkbox"
-                      aria-label={'Vybrat ' + month(r.period)}
-                      checked={ids.includes(r.id)}
-                      onChange={(e) =>
-                        pick(e.target.checked ? [...ids, r.id] : ids.filter((x) => x !== r.id))
-                      }
-                    />
-                  ) : null,
+                'Zrušeno dne': r.cancelled
+                  ? new Date(r.cancelled).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })
+                  : '—',
+                'Důvod zrušení': r.change_reason || '—',
+                select: eligible(r) ? (
+                  <input
+                    type="checkbox"
+                    aria-label={'Vybrat ' + month(r.period)}
+                    checked={ids.includes(r.id)}
+                    onChange={(e) => pick(e.target.checked ? [...ids, r.id] : ids.filter((x) => x !== r.id))}
+                  />
+                ) : null,
                 Období: (
                   <button
                     type="button"

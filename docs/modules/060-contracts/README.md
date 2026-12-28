@@ -74,3 +74,21 @@ Poznámka: Periodicita nájmu používá `service_periodicities` (shodné s peri
 - V detailu smlouvy jsou readonly pole **Celkem za služby (Kč)** a **Měsíční předpis celkem (Kč)**. Hodnoty se načítají z aktivního evidenčního listu podle aktuálního data; pokud není aktivní, použije se poslední publikovaný list (fallback na výši nájmu).
 - V seznamu evidenčních listů lze ve výběru sloupců nově zapnout i položky z formuláře: **Nájemné (Kč), Popis, Poznámka**.
 - Výpočty plateb a stavů budou napojeny na modul Plateb.
+
+## Pokračování smlouvy a přehled EL od migrace 127
+
+Po migraci 126 spusťte v Supabase SQL Editoru celý soubor `supabase/migrations/127_contract_continuation.sql`. Migrace nepřevádí existující smlouvy do řetězců podle shody jmen či čísel. Novou vazbu vytvoří uživatel při kopírování.
+
+### Kopírování
+
+1. V Přehledu smluv vyberte smlouvu a použijte Duplikovat. Ověřte jednotku, smluvní strany, platební údaje, zdrojový EL, uživatele a služby. Odkazy na přílohy jsou volitelné. Čtení odkazů vyžaduje přístup i k původním dokumentům.
+2. Pokud ponecháte stejnou jednotku a smluvní strany, vznikne pokračování. Vypnutím převzetí místa nebo stran připravíte samostatnou smlouvu bez přenosu EL a dokumentů. Pro předchozí smlouvu s koncem se nabídne následující den.
+3. Ve formuláři doplňte datum podpisu, nové číslo, stav a konec nebo dobu neurčitou. Zkontrolujte účty, splatnost a kauci. Případný souběh vyžaduje zdůvodnění.
+4. Uložení pokračování a zvolených položek EL probíhá v jedné transakci. Pokud zdroj nesouhlasí s posledním vydaným listem pro nové období, vraťte se k výběru. Nový EL1 je koncept. Zkontrolujte osoby, ceny a množství zejména při změně počtu osob. Rozesílka je vypnutá. Ověřte převzatý IBAN a variabilní symbol. Aktivace a schválení plánu jsou samostatné kroky.
+5. Ve Vazbách smlouvy jsou odkazy na předchozí a následující smlouvy. Původní úhrady, stav kauce, vyúčtování ani historie schvalování se nepřenášejí.
+
+### Evidence
+
+Smlouvy → Přehled evidenčních listů zobrazuje listy vlastníka. Ve Vazbách nemovitosti, jednotky, pronajímatele nebo nájemníka je stejný seznam omezený na zvolený záznam a slouží ke čtení. U smlouvy se zobrazují i ukončené a nahrazené EL. Přepínač Zobrazit archivní zahrne i skutečně archivované záznamy.
+
+Plán zobrazuje počet platných schválených měsíců vůči měsícům společné platnosti EL a smlouvy. Volba roku omezí obě hodnoty na daný rok. Koncept nemá plán ke schválení. U neurčitého konce vyberte rok pro kontrolu úplnosti.

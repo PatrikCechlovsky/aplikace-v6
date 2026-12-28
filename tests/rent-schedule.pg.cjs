@@ -130,7 +130,7 @@ test('121 • splatnosti, historie, izolace vlastníků, dvě pozdní úhrady, d
     const after = (await board()).bills.at(-1)
     assert.equal(after.balance, 500)
     assert.equal(after.history[0].method, 'bank')
-    assert.ok(after.changes.some(x=>x.before.method==='cash'))
+    assert.ok(after.changes.some((x) => x.before.method === 'cash'))
     await db.exec(`set test.uid='${uid(2)}'`)
     await assert.rejects(create(), /Nedostupná/)
     assert.equal((await board()).bills.length, 0)
@@ -187,8 +187,8 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     assert.equal(params.expected.rows[2].due, '2025-02-28')
     await assert.rejects(rpc('approve', { ...params, ids: [ids[0], uid(8)] }), /výběr/i)
     await rpc('recalculate', { ...params, ids: [ids[1]] })
-    assert.equal(await rpc('cancel', { expected:await rpc(), ids: [ids[1]] }), 1)
-    assert.equal((await rpc()).events.find(e=>e.op==='cancel').before.adjustments.length,1)
+    assert.equal(await rpc('cancel', { expected: await rpc(), ids: [ids[1]] }), 1)
+    assert.equal((await rpc()).events.find((e) => e.op === 'cancel').before.adjustments.length, 1)
     await rpc('generate', { ...params, expected: await rpc() })
     await rpc('edit', {
       expected: await rpc(),
@@ -200,25 +200,28 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     })
     await assert.rejects(rpc('recalculate', { expected: await rpc(), ids: [ids[0]] }), /Ruční/)
     assert.equal(await rpc('approve', { expected: await rpc(), ids: [ids[0], ids[4]] }), 2)
-    const migration=readFileSync('supabase/migrations/126_bill_links.sql','utf8')
+    const migration = readFileSync('supabase/migrations/126_bill_links.sql', 'utf8')
     await db.exec(`reset role;create table properties(id uuid primary key,landlord_id uuid,display_name text);
       insert into properties values('${uid(4)}','${uid(1)}','Home');`)
     await db.exec(migration)
     await db.exec(migration)
     await db.exec('set role authenticated')
-    const linked=await rpc()
-    const stamp=linked.rows[4].approved_at
+    const linked = await rpc()
+    const stamp = linked.rows[4].approved_at
     assert.ok(stamp)
-    assert.equal(stamp,linked.events.find(ev=>ev.op==='approve'&&ev.after.id===ids[4]).date)
-    assert.equal(linked.rows[1].approved_at,null)
-    assert.equal(linked.rows[4].property_name,'Home')
-    assert.equal(linked.rows[4].tenant_name,'T')
-    assert.equal(linked.rows[4].owner_name,'O')
-    assert.equal(linked.rows[4].sheet_number,1)
-    await db.query("select rent_action($1,'confirm',$2)",[ids[2],JSON.stringify({rent:900,services:100,due:'2025-02-28'})])
-    const board=(await db.query('select rent_board() as b')).rows[0].b
-    assert.ok(board.bills.find(r=>r.id===ids[2]).approved_at)
-    assert.equal(board.bills.find(r=>r.id===ids[4]).approved_at,stamp)
+    assert.equal(stamp, linked.events.find((ev) => ev.op === 'approve' && ev.after.id === ids[4]).date)
+    assert.equal(linked.rows[1].approved_at, null)
+    assert.equal(linked.rows[4].property_name, 'Home')
+    assert.equal(linked.rows[4].tenant_name, 'T')
+    assert.equal(linked.rows[4].owner_name, 'O')
+    assert.equal(linked.rows[4].sheet_number, 1)
+    await db.query("select rent_action($1,'confirm',$2)", [
+      ids[2],
+      JSON.stringify({ rent: 900, services: 100, due: '2025-02-28' }),
+    ])
+    const board = (await db.query('select rent_board() as b')).rows[0].b
+    assert.ok(board.bills.find((r) => r.id === ids[2]).approved_at)
+    assert.equal(board.bills.find((r) => r.id === ids[4]).approved_at, stamp)
     await db.query("select rent_action($1,'pay',$2)", [
       ids[4],
       JSON.stringify({ key: uid(8), amount: 950, date: '2025-03-01' }),
@@ -228,15 +231,72 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     )
     const expected = await rpc('read', {}, uid(7))
     await assert.rejects(rpc('activate', { expected }, uid(7)), /Potvrďte/)
-    assert.equal(await rpc('activate', { expected, reviewed: true, generate:'on', day:25 }, uid(7)), 2)
+    assert.equal(await rpc('activate', { expected, reviewed: true, generate: 'on', day: 25 }, uid(7)), 2)
     const result = await rpc('read', {}, uid(7))
-    assert.equal(result.rows[1].approved_at,stamp)
-    assert.equal(result.rows[1].sheet_number,2)
+    assert.equal(result.rows[1].approved_at, stamp)
+    assert.equal(result.rows[1].sheet_number, 2)
     assert.equal(result.rows[1].paid, 950)
     assert.equal(result.rows[1].id, ids[4])
     assert.equal(result.rows[1].rent, 800)
     assert.equal(result.rows[1].confirmed, true)
+    await db.exec(`reset role;
+      alter table contracts add column datum_podpisu date,add column najem_vyse numeric;
+      alter table contract_evidence_sheets add column total_persons int,alter column id set default gen_random_uuid();
+      create table contract_evidence_sheet_users(sheet_id uuid,tenant_user_id uuid,first_name text,last_name text,birth_date date,note text,is_archived boolean default false);
+      create table contract_evidence_sheet_services(sheet_id uuid,service_id uuid,service_name text,unit_type text,unit_price numeric,quantity numeric,total_amount numeric,order_index int,is_archived boolean default false);
+      insert into contract_evidence_sheet_services values('${uid(7)}',null,'Water','flat',100,1,100,1,false);
+      insert into contract_evidence_sheet_users values('${uid(7)}',null,'Test','A',null,null,false);
+    `)
+    const migration127 = readFileSync('supabase/migrations/127_contract_continuation.sql', 'utf8')
+    await db.exec(migration127)
+    await db.exec(migration127)
+    const copy = (key, src) =>
+      db.query(
+        `insert into contracts(id,landlord_id,tenant_id,unit_id,property_id,datum_zacatek,datum_konec,datum_podpisu,cislo_smlouvy,previous_contract_id,continuation_options,najem_vyse)
+      values($1,'${uid(1)}','${uid(2)}','${uid(3)}','${uid(4)}','2025-06-01','2026-05-31','2025-05-20','NEXT','${uid(5)}',$2,900)`,
+        [key, JSON.stringify({ sheet: true, sourceSheet: src, people: true, services: true })],
+      )
+    await assert.rejects(copy(uid(9), uid(6)), /vydaný/)
+    await copy(uid(9), uid(7))
+    const copied = await one(
+      `select sheet_number,status,total_persons,total_amount,(select count(*)::int from contract_evidence_sheet_services where sheet_id=e.id) items from contract_evidence_sheets e where contract_id='${uid(9)}'`,
+    )
+    assert.equal(copied.status, 'draft')
+    assert.equal(copied.sheet_number, 1)
+    assert.equal(copied.total_persons, 2)
+    assert.equal(Number(copied.total_amount), 1000)
+    assert.equal(copied.items, 1)
+    assert.equal((await one(`select count(*)::int n from hb_rent.bills where contract_id='${uid(9)}'`)).n, 0)
+    await db.exec('set role authenticated')
+    const revise = async (op, ids, reason = 'test') =>
+      db.query('select revise_sheet_bills($1,$2,$3)', [
+        uid(7),
+        op,
+        JSON.stringify({ expected: await rpc('read', {}, uid(7)), ids, reason }),
+      ])
+    await rpc('approve', { expected: await rpc('read', {}, uid(7)), ids: [ids[3]] }, uid(7))
+    await assert.rejects(revise('reopen', [ids[3]], ''), /důvod/)
+    await assert.rejects(revise('cancel', [ids[3], ids[4]]), /úhrady/)
+    await assert.rejects(revise('reopen', [ids[4]]), /úhrady/)
+    await revise('reopen', [ids[3]])
+    const reopened = await rpc('read', {}, uid(7))
+    assert.equal(reopened.rows[0].confirmed, false)
+    assert.equal(reopened.rows[0].approved_at, null)
+    await rpc('approve', { expected: reopened, ids: [ids[3]] }, uid(7))
+    await revise('cancel', [ids[3]])
+    const cancelled = await rpc('read', {}, uid(7))
+    assert.equal(cancelled.rows.length, 1)
+    assert.equal(cancelled.events.find((x) => x.op === 'cancel').before.change_reason, 'test')
+    assert.equal(cancelled.rows[0].paid, 950)
+    const overview = async (scope = {}) =>
+      (await db.query('select evidence_index($1) as entries', [JSON.stringify(scope)])).rows[0].entries
+    assert.equal((await overview()).length, 3)
+    assert.equal((await overview({ unit: uid(8) })).length, 0)
+    assert.equal((await overview({ tenant: uid(2) })).find((r) => r.id === uid(7)).months.length, 1)
+    assert.equal((await one("select bill_info('" + ids[4] + "') as b")).b.history.length, 1)
     await db.exec(`set test.uid='${uid(2)}'`)
+    assert.equal((await overview()).length, 0)
+    assert.equal((await one("select bill_info('" + ids[4] + "') as b")).b, null)
     await assert.rejects(rpc(), /dostupný/)
   } finally {
     await db.close()

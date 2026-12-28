@@ -4,6 +4,7 @@
 
 'use client'
 
+import {evidenceStatus} from '@/app/lib/evidenceStatus'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
 import ListViewColumnsDrawer from '@/app/UI/ListViewColumnsDrawer'
@@ -42,25 +43,6 @@ type Props = {
   readOnly?: boolean
   onCountChange?: (count: number) => void
   onNavigateToSheet?: (sheetId: string, mode?: 'read' | 'edit') => void
-}
-
-function isActiveSheet(row: EvidenceSheetRow): boolean {
-  const today = new Date().toISOString().split('T')[0]
-  const validFrom = row.valid_from
-  const validTo = row.valid_to
-  return !!validFrom && validFrom <= today && (!validTo || validTo >= today)
-}
-
-function getSheetBadge(row: EvidenceSheetRow): string | undefined {
-  if (row.status === 'draft') return 'KONCEPT'
-  if (row.status === 'archived') return 'ARCHIV'
-
-  const today = new Date().toISOString().split('T')[0]
-  if (row.valid_to && row.valid_to < today) return 'UKONČENÝ'
-  if (row.valid_from && row.valid_from > today) return `AKTIVNÍ OD ${row.valid_from}`
-  if (isActiveSheet(row)) return 'AKTIVNÍ'
-
-  return undefined
 }
 
 type EvidenceSheetListItem = {
@@ -141,6 +123,7 @@ function SavedContractEvidenceSheets({
   onNavigateToSheet,
 }: Props) {
   const toast = useToast()
+  const [archive,include]=useState(false)
   const [rows, setRows] = useState<EvidenceSheetRow[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<'list' | 'detail'>('list')
@@ -150,16 +133,16 @@ function SavedContractEvidenceSheets({
   const [loading, setLoading] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
 
-  const hasDraft = rows.some((row) => row.status === 'draft')
+  const hasDraft = rows.some((row) => !row.is_archived && row.status === 'draft')
   const latestDraftId = rows.reduce<string | null>((current, next) => {
-    if (next.status !== 'draft') return current
+    if (next.is_archived || next.status !== 'draft') return current
     if (!current) return next.id
     const currentSheet = rows.find((row) => row.id === current)
     if (!currentSheet) return next.id
     return next.sheet_number > currentSheet.sheet_number ? next.id : current
   }, null)
   const selectedSheet = selectedId ? rows.find((row) => row.id === selectedId) ?? null : null
-  const selectedIsLastDraft = selectedSheet?.status === 'draft' && selectedSheet.id === latestDraftId
+  const selectedIsLastDraft = !selectedSheet?.is_archived && selectedSheet?.status === 'draft' && selectedSheet.id === latestDraftId
   const [colPrefs, setColPrefs] = useState<Pick<ViewPrefs, 'colWidths' | 'colOrder' | 'colHidden'>>({
     colWidths: {},
     colOrder: [],
@@ -169,7 +152,7 @@ function SavedContractEvidenceSheets({
   const load = useCallback(async () => {
     try {
       setLoading(true)
-      const data = await listEvidenceSheets(contractId, false)
+      const data = await listEvidenceSheets(contractId, archive)
       setRows(data)
       onCountChange?.(data.length)
     } catch (err: any) {
@@ -178,7 +161,7 @@ function SavedContractEvidenceSheets({
     } finally {
       setLoading(false)
     }
-  }, [contractId, toast, onCountChange])
+  }, [contractId, archive, toast, onCountChange])
 
   useEffect(() => {
     void load()
@@ -352,7 +335,7 @@ function SavedContractEvidenceSheets({
       rows.map((row) => ({
         id: row.id,
         sheetNumber: row.sheet_number,
-        statusLabel: getSheetBadge(row) ?? row.status ?? '—',
+        statusLabel: evidenceStatus(row),
         validFrom: row.valid_from ?? '',
         validTo: row.valid_to ?? '',
         rentAmount: row.rent_amount ?? 0,
@@ -475,13 +458,13 @@ function SavedContractEvidenceSheets({
                       <span className="common-actions__label">Editovat</span>
                     </button>
                   )}
-                  {selectedSheet?.status === 'active' && !readOnly && (
+                  {!selectedSheet?.is_archived && selectedSheet?.status === 'active' && !readOnly && (
                     <button type="button" className="common-actions__btn" title="Kopírovat EL" aria-label="Kopírovat EL" disabled={hasDraft || isProcessing} onClick={handleCopySheet}>
                       <span className="common-actions__icon">{getIcon('duplicate')}</span>
                       <span className="common-actions__label">Kopírovat EL</span>
                     </button>
                   )}
-                  {selectedSheet?.status === 'draft' && !readOnly && (
+                  {!selectedSheet?.is_archived && selectedSheet?.status === 'draft' && !readOnly && (
                     <button type="button" className="common-actions__btn" onClick={handleReleaseFromList}>
                       <span className="common-actions__icon">{getIcon('approve' as IconKey)}</span>
                       <span className="common-actions__label">Uvolnit</span>
@@ -500,12 +483,14 @@ function SavedContractEvidenceSheets({
 
           {loading ? (
             <div className="detail-form__hint">Načítám evidenční listy...</div>
-          ) : rows.length === 0 ? (
-            <div className="detail-form__hint">Smlouva zatím nemá žádné evidenční listy.</div>
+
           ) : (
             <ListView
               columns={columns}
               rows={listRows}
+              showArchived={archive}
+              showArchivedLabel="Zobrazit archivní"
+              onShowArchivedChange={next=>{setSelectedId(null);include(next)}}
               filterValue={searchText}
               onFilterChange={setSearchText}
               selectedId={selectedId}
@@ -570,7 +555,7 @@ function SavedContractEvidenceSheets({
               Detail evidenčního listu
             </h3>
             <div style={{ display: 'flex', gap: 8 }}>
-              {selectedSheet?.status === 'active' && !readOnly && (
+              {!selectedSheet?.is_archived && selectedSheet?.status === 'active' && !readOnly && (
                 <button
                   type="button"
                   className="common-actions__btn common-actions__btn--icon-only"
@@ -581,7 +566,7 @@ function SavedContractEvidenceSheets({
                   <span className="common-actions__label">Kopírovat</span>
                 </button>
               )}
-              {selectedSheet?.status === 'draft' && !readOnly && (
+              {!selectedSheet?.is_archived && selectedSheet?.status === 'draft' && !readOnly && (
                 <button
                   type="button"
                   className="common-actions__btn common-actions__btn--icon-only"
@@ -629,7 +614,7 @@ function SavedContractEvidenceSheets({
               contractNumber={contractNumber}
               contractSignedAt={contractSignedAt}
               contractValidTo={contractValidTo}
-              readOnly={readOnly}
+              readOnly={readOnly||!!selectedSheet?.is_archived}
               onSheetUpdated={load}
             />
           </div>

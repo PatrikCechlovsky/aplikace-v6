@@ -207,6 +207,7 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
     }))
     const supabase = {
       rpc: async (_, args) => {
+        if (_ === 'bill_info') return { data: { actor: 'Tester', history: [] } }
         if (args.p_op === 'read')
           return {
             data: {
@@ -235,9 +236,18 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
           ? window.React
           : n.includes('ListView')
             ? window.ListView
-            : { supabase, getIcon: () => '◆' }
+            : n.includes('DetailTabs')
+              ? window.DetailTabs
+              : n.includes('BillForm')
+                ? window.BillForm
+                : { supabase, getIcon: () => '◆' }
   })
-  for (const file of ['UI/ListView.tsx', 'modules/060-smlouva/components/SheetPlan.tsx']) {
+  for (const file of [
+    'UI/ListView.tsx',
+    'UI/DetailTabs.tsx',
+    'modules/060-smlouva/components/BillForm.tsx',
+    'modules/060-smlouva/components/SheetPlan.tsx',
+  ]) {
     await page.evaluate(() => {
       window.exports = {}
     })
@@ -254,6 +264,14 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
         }).outputText +
         '\n})();',
     })
+    if (file.includes('DetailTabs'))
+      await page.evaluate(() => {
+        window.DetailTabs = window.exports.default
+      })
+    if (file.includes('BillForm'))
+      await page.evaluate(() => {
+        window.BillForm = window.exports.default
+      })
     if (file.includes('ListView'))
       await page.evaluate(() => {
         window.ListView = window.exports.default
@@ -267,7 +285,13 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
   await expect(page.locator('tbody tr')).toHaveCount(3)
   await expect(page.getByText('Historie předpisu')).toHaveCount(0)
   await page.getByText('03/2026', { exact: true }).click()
-  await expect(page.locator('form')).toContainText('11:00:00')
+  await expect(page.getByLabel('Schváleno dne')).toHaveValue(/11:00:00/)
+  await expect(page.getByLabel('Schválil')).toHaveValue('Tester')
+  await page.getByText('Vazby', { exact: true }).click()
+  await expect(page.getByLabel('Nájemník')).toHaveValue('Eva')
+  await page.getByText('Základní údaje', { exact: true }).click()
+  await page.getByTitle('Odschválit').click()
+  await expect(page.getByLabel('Důvod změny')).toHaveAttribute('required', '')
   await expect(page.getByTitle('Historie plánu')).toHaveCount(0)
   await page.getByTitle('Zpět').click()
   const approvedRow = page.locator('tbody tr').last()
@@ -343,7 +367,13 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
               ? (p) => el('output', {}, p.readOnly ? 'read' : 'edit')
               : n.startsWith('.')
                 ? () => null
-                : { ...api, getIcon: () => '*', useToast: () => toast, formatDateTime: () => '' }
+                : {
+                    ...api,
+                    evidenceStatus: () => 'Aktivní',
+                    getIcon: () => '*',
+                    useToast: () => toast,
+                    formatDateTime: () => '',
+                  }
   })
   await page.addScriptTag({
     content:
@@ -399,4 +429,108 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
   await page.getByTitle('Zavřít').click()
   await page.evaluate(() => window.invoke('close'))
   expect(await page.evaluate(() => window.closedCount)).toBe(2)
+})
+
+test('060 • pokračování smlouvy a přehled EL za vybraný rok', async ({ page }) => {
+  await page.setContent('<main></main>')
+  for (const name of ['react', 'react-dom'])
+    await page.addScriptTag({
+      path: path.join(root, 'node_modules', name, 'umd', name + '.production.min.js'),
+    })
+  await page.evaluate(() => {
+    const row = {
+      id: 'a',
+      number: 'S1',
+      status: 'active',
+      valid_from: '2025-03-01',
+      valid_to: '2026-04-30',
+      start: '2025-03-01',
+      end: '2026-04-30',
+      sheet_number: 2,
+      rent_amount: 20000,
+      months: ['01', '02', '03', '04'].map((x) => '2026-' + x + '-01'),
+    }
+    const supabase = {
+      auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
+      rpc: async (_, args) => ({
+        data: args.scope.archive ? [row, { ...row, id: 'b', sheet_number: 1, is_archived: true }] : [row],
+      }),
+    }
+    window.require = (n) =>
+      n === 'react'
+        ? window.React
+        : n.endsWith('ListView')
+          ? window.ListView
+          : n.includes('evidenceStatus')
+            ? window.evidenceStatus
+            : n.includes('Drawer')
+              ? () => null
+              : {
+                  getIcon: () => '*',
+                  supabase,
+                  listEvidenceSheets: async () => [
+                    row,
+                    { ...row, id: 'draft', status: 'draft', sheet_number: 3 },
+                  ],
+                  loadViewPrefs: async () => ({}),
+                  applyColumnPrefs: (c) => c,
+                }
+    window.app = window.ReactDOM.createRoot(document.querySelector('main'))
+  })
+  for (const file of [
+    'UI/ListView.tsx',
+    'lib/evidenceStatus.ts',
+    'modules/060-smlouva/components/ContinueContract.tsx',
+    'modules/060-smlouva/tiles/EvidenceIndex.tsx',
+  ]) {
+    await page.evaluate(() => {
+      window.exports = {}
+    })
+    await page.addScriptTag({
+      content:
+        '(function(){' +
+        ts.transpileModule(fs.readFileSync(path.join(root, 'app', file), 'utf8'), {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            jsx: ts.JsxEmit.React,
+            esModuleInterop: true,
+            target: ts.ScriptTarget.ES2020,
+          },
+        }).outputText +
+        '\n})();',
+    })
+    await page.evaluate((file) => {
+      if (file.includes('ListView')) window.ListView = window.exports.default
+      if (file.includes('evidenceStatus')) window.evidenceStatus = window.exports
+      if (file.includes('ContinueContract')) window.Continue = window.exports.default
+    }, file)
+  }
+  await page.evaluate(() =>
+    window.app.render(
+      window.React.createElement(window.Continue, {
+        source: { id: 's', datumKonec: '2026-04-30', cisloSmlouvy: 'S1' },
+        onStart: (next, meta) => {
+          window.result = { next, meta }
+        },
+      }),
+    ),
+  )
+  await expect(page.getByLabel('Převzít EL2 jako koncept EL1')).toBeChecked()
+  await page.getByTitle('Připravit smlouvu').click()
+  const result = await page.evaluate(() => window.result)
+  expect(result.next.datumZacatek).toBe('2026-05-01')
+  expect(result.next.cisloSmlouvy).toBe('')
+  expect(result.meta.continuation_options).toMatchObject({
+    sourceSheet: 'a',
+    services: true,
+    people: true,
+    documents: [],
+  })
+  await page.evaluate(() => window.app.render(window.React.createElement(window.exports.default)))
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await page.getByLabel('Rok plánu').selectOption('2026')
+  await expect(page.locator('tbody')).toContainText('4 / 4')
+  await page.getByLabel('Zobrazit archivní').check()
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await expect(page.locator('tbody')).toContainText('Archivovaný')
 })

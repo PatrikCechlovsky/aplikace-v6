@@ -4,6 +4,7 @@
 
 'use client'
 
+import {evidenceStatus} from '@/app/lib/evidenceStatus'
 import React, { useEffect, useState } from 'react'
 import SheetPlan from './SheetPlan'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
@@ -322,7 +323,7 @@ export default function EvidenceSheetModal({
         <div>
           <h2 style={{ margin: 0 }}>Evidenční list č. {sheet.sheet_number}</h2>
           <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem' }}>
-            Stav: <strong>{sheet.status === 'draft' ? 'Rozpracovaná' : sheet.status === 'active' ? 'Aktivní' : 'Archivovaná'}</strong>
+            Stav: <strong>{evidenceStatus(sheet)}</strong>
           </div>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
