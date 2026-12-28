@@ -243,6 +243,39 @@ export default function SheetPlan({
       <Icon icon="refresh" title="Obnovit" click={() => load((v) => v + 1)} />
     </div>
   )
+  const submit = (
+    <div className="common-actions">
+      <button
+        className="common-actions__btn"
+        type="submit"
+        title={names[action]}
+        aria-label={names[action]}
+        disabled={busy || (action === 'generate' && !missing)}
+      >
+        {getIcon('check')}
+        <span className="common-actions__label">{names[action]}</span>
+      </button>
+    </div>
+  )
+  const reviewColumns = [
+    'Období',
+    'Splatnost',
+    'Nájemné',
+    'Služby',
+    'Celkem',
+    ...(changed ? ['Nově', 'Rozdíl po úhradách'] : []),
+    'Uhrazeno',
+    'Stav',
+    ...(review.some((r) => r.reason) ? ['Důvod'] : []),
+    ...(action === 'detail'
+      ? ['Schváleno', 'Smlouva', 'EL', 'Nájemník', 'Jednotka', 'Nemovitost', 'Pronajímatel']
+      : []),
+  ]
+  const statusBadge = (r: Row) => (
+    <span className={r.confirmed && r.valid ? 'approved' : 'proposal'}>
+      {!r.valid ? 'Zkontrolovat EL' : r.confirmed ? 'Schváleno' : !r.full ? 'Neúplný měsíc' : 'Návrh'}
+    </span>
+  )
   return (
     <section className="sheet-plan">
       <header>
@@ -252,7 +285,7 @@ export default function SheetPlan({
           {fmt(p.start)} – {p.end ? fmt(p.end) : 'bez konce'} · {money(p.rent + p.services)} měsíčně
         </span>
       </header>
-      {p.status === 'active' && (!high || gap <= high) && days <= 60 && (
+      {!action && p.status === 'active' && (!high || gap <= high) && days <= 60 && (
         <p role="status" className={days <= 7 ? 'plan-urgent' : days <= 30 ? 'plan-soon' : ''}>
           První měsíc bez platného schváleného předpisu je {gap.slice(5)}/{gap.slice(0, 4)}
           {days > 0 ? ' · začíná za ' + days + ' dní' : ''}.
@@ -376,20 +409,62 @@ export default function SheetPlan({
               {action === 'recalculate' && (
                 <p>Nájemné a služby se převezmou z EL, splatnost ze smlouvy. Ruční úpravy se nepřepíšou.</p>
               )}
-              {review.map((r) => (
-                <p key={r.id}>
-                  <b>{month(r.period)}</b> · {fmt(r.due)} · {money(r.rent)} + {money(r.services)} ={' '}
-                  {money(r.rent + r.services)} · {r.confirmed ? 'Schváleno' : 'Návrh'} · uhrazeno{' '}
-                  {money(r.paid)} {r.reason} {!r.full && ' · Neúplný měsíc'}
-                  {changed && (
-                    <b>
-                      {' '}
-                      → {money(p.rent + p.services)} · rozdíl po úhradách{' '}
-                      {money(p.rent + p.services - r.paid)}
-                    </b>
-                  )}
-                </p>
-              ))}
+              {!!review.length && (
+                <ListView
+                  filterValue=""
+                  onFilterChange={() => {}}
+                  toolbarLeftSlot={
+                    <strong>
+                      {action === 'approve' ? 'Ke schválení' : changed ? 'Původní předpisy' : 'Předpisy'} (
+                      {review.length}) · {total(review)}
+                    </strong>
+                  }
+                  toolbarRightSlot={action === 'approve' ? submit : null}
+                  tableWrapperMaxHeight="45vh"
+                  columns={reviewColumns.map((key) => ({
+                    key,
+                    label: key,
+                    width:
+                      (
+                        {
+                          Období: 88,
+                          Splatnost: 114,
+                          Nájemné: 126,
+                          Služby: 116,
+                          Celkem: 126,
+                          Uhrazeno: 116,
+                          Stav: review.some((r) => !r.full || !r.valid) ? 176 : 114,
+                          Nově: 126,
+                          EL: 72,
+                          Důvod: 260,
+                        } as Record<string, number>
+                      )[key] || 220,
+                    align: ['Nájemné', 'Služby', 'Celkem', 'Nově', 'Rozdíl po úhradách', 'Uhrazeno'].includes(
+                      key,
+                    )
+                      ? 'right'
+                      : 'left',
+                  }))}
+                  rows={review.map((r) => ({
+                    id: r.id,
+                    raw: r,
+                    data: {
+                      ...cells(r),
+                      Období: month(r.period),
+                      Splatnost: fmt(r.due),
+                      Nájemné: money(r.rent),
+                      Služby: money(r.services),
+                      Celkem: <b>{money(r.rent + r.services)}</b>,
+                      Uhrazeno: money(r.paid),
+                      Stav: statusBadge(r),
+                      Schváleno: approved(r),
+                      Důvod: r.reason ? <span title={r.reason}>{r.reason}</span> : '—',
+                      Nově: money(p.rent + p.services),
+                      'Rozdíl po úhradách': money(p.rent + p.services - r.paid),
+                    },
+                  }))}
+                />
+              )}
               {action === 'edit' && row && (
                 <div className="detail-form__grid detail-form__grid--narrow">
                   <label>
@@ -432,29 +507,9 @@ export default function SheetPlan({
                   </label>
                 </div>
               )}
-              {action === 'detail' && row ? (
-                <p>
-                  {Object.values(cells(row)).join(' · ')} · Schváleno {approved(row)}
-                </p>
-              ) : (
-                review.length > 0 && <b>Celkem {total(review)}</b>
-              )}
             </>
           )}
-          {action !== 'detail' && (
-            <div className="common-actions">
-              <button
-                className="common-actions__btn"
-                type="submit"
-                title={names[action]}
-                aria-label={names[action]}
-                disabled={busy || (action === 'generate' && !missing)}
-              >
-                {getIcon('check')}
-                <span className="common-actions__label">{names[action]}</span>
-              </button>
-            </div>
-          )}
+          {action !== 'detail' && action !== 'approve' && submit}
         </form>
       ) : (
         <>
@@ -570,17 +625,7 @@ export default function SheetPlan({
                 Splatnost: fmt(r.due),
                 Celkem: money(r.rent + r.services),
                 Uhrazeno: money(r.paid),
-                Stav: (
-                  <span className={r.confirmed ? 'approved' : 'proposal'}>
-                    {!r.valid
-                      ? 'Zkontrolovat EL'
-                      : r.confirmed
-                        ? 'Schváleno'
-                        : !r.full
-                          ? 'Neúplný měsíc'
-                          : 'Návrh'}
-                  </span>
-                ),
+                Stav: statusBadge(r),
               },
             }))}
             filterValue={query}

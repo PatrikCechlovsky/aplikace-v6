@@ -46,6 +46,7 @@ export type ListViewProps<TData = any> = {
   filterValue: string
   onFilterChange: (value: string) => void
   filterPlaceholder?: string
+  toolbarLeftSlot?: React.ReactNode
 
   showArchived?: boolean
   onShowArchivedChange?: (value: boolean) => void
@@ -129,6 +130,7 @@ export default function ListView<TData = any>({
   onColumnResize,
   onColumnSettings,
   columnSettingsAriaLabel = 'Nastavit sloupce',
+  toolbarLeftSlot,
   toolbarRightSlot,
   tableWrapperMaxHeight,
 }: ListViewProps<TData>) {
@@ -183,13 +185,13 @@ export default function ListView<TData = any>({
     <div className={listViewClassName}>
       <div className="listview__toolbar">
         <div className="listview__toolbar-left">
-          <input
+          {toolbarLeftSlot ?? <input
             type="text"
             className="generic-type__filter-input"
             placeholder={filterPlaceholder}
             value={filterValue}
             onChange={(e) => onFilterChange(e.target.value)}
-          />
+          />}
           {typeof onColumnSettings === 'function' && (
             <button
               type="button"
