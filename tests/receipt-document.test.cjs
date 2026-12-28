@@ -61,7 +61,7 @@ test('Ruční potvrzení • bez odeslání při náhledu, výslovný souhlas, P
     rpc: async (_, x) => {
       events.push(x)
       if (x.op === 'read')
-        return { data: { source: sample, current, eligible: true, balance: 500, due: '2026-05-25', bank } }
+        return { data: { reply:{name:"Agent",email:"agent@example.invalid"},source: sample, current, eligible: true, balance: 500, due: '2026-05-25', bank } }
       if (x.op === 'send') return { data: { pdf: 'YWJj', filename: 'a.pdf' } }
       return { data: true }
     },
@@ -109,6 +109,7 @@ test('Ruční potvrzení • bez odeslání při náhledu, výslovný souhlas, P
   assert.equal((await send('issue', { expected: sample })).status, 200)
   current = 'doc'
   const data = {
+    sender:'Jiří Žák – Homeberry <owner@example.invalid>',reply:{name:'Agent',email:'agent@example.invalid'},
     doc: current,
     to: 'user@example.invalid',
     body: 'Test',
@@ -121,10 +122,15 @@ test('Ruční potvrzení • bez odeslání při náhledu, výslovný souhlas, P
   }
   assert.equal((await send('send', data)).status, 400)
   data.confirm = true
+  assert.equal((await send('send',{...data,reply:{email:'other@example.invalid'}})).status,400)
   assert.equal((await send('send', { ...data, balance: 300 })).status, 400)
   assert.equal((await send('send', { ...data, to: 'a@example.invalid,b@example.invalid' })).status, 400)
   assert.equal(calls.length, 0)
   assert.equal((await (await send('send', data)).json()).state, 'accepted')
+  assert.equal(calls[0].reply_to,data.reply.email)
+  assert.equal(calls[0].from,data.sender)
+  assert.match(calls[0].text,/Kontakt pro platby/)
+  assert.match(text.signedMessage('Test',{name:'Agent'}),/neodpovídejte/)
   assert.equal(calls[0].attachments.length, 2)
   assert.equal(calls[0].attachments[0].content, 'YWJj')
   result = 422

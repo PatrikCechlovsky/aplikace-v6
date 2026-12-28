@@ -623,7 +623,7 @@ test('080 • vystavení potvrzení a ruční opakované odeslání bez sítě',
       source: sample,
       balance: 50,
       due: '2026-05-25',
-      mail: true,
+      mail: true,sender:'Owner <owner@example.invalid>',reply:{name:'Agent',email:'agent@example.invalid'},
       eligible: true,
       history: [],
       contact: 'test@example.invalid',
@@ -694,6 +694,7 @@ test('080 • vystavení potvrzení a ruční opakované odeslání bez sítě',
   await page.getByTitle('Vystavit a uložit PDF').click()
   await page.getByTitle('Připravit e-mail').click()
   await expect(page.getByLabel('Předmět')).toHaveValue(/částečné úhradě/)
+  await expect(page.getByLabel('Odpovědi na')).toHaveValue('agent@example.invalid')
   await page.getByLabel('Přiložit QR na doplatek').check()
   await expect(page.getByText(/po splatnosti/)).toHaveCount(0)
   await page.getByLabel('Uvést opoždění').check()

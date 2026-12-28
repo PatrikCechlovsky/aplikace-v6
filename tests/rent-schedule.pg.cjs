@@ -307,11 +307,22 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const migration130 = readFileSync('supabase/migrations/130_receipt_documents.sql', 'utf8')
     await db.exec(migration130)
     await db.exec(migration130)
+    await db.exec('create table subject_delegates(subject_id uuid,delegate_subject_id uuid)')
+    const contacts=readFileSync('supabase/migrations/131_payment_contacts.sql','utf8')
+    await db.exec(contacts)
+    await db.exec(contacts)
     const receipt = (await one("select id from hb_rent.receipts where bill='" + ids[4] + "'")).id
     const command = async (op, p = {}, actor = uid(1)) =>
       (await db.query('select receipt_command($1,$2,$3,$4) as info', [actor, receipt, op, JSON.stringify(p)]))
         .rows[0].info
     await db.exec('set role authenticated')
+    const contact=async (owner,settings=null)=>(await db.query('select payment_contact($1,$2) as c',[owner,settings])).rows[0].c
+    await assert.rejects(contact(uid(2)))
+    await assert.rejects(contact(uid(1),{person:uid(2)}))
+    await db.exec(`reset role;insert into subject_delegates values('${uid(1)}','${uid(2)}');set role authenticated`)
+    assert.equal((await contact(uid(1),{person:uid(2),email:'agent@example.invalid'})).reply.email,'agent@example.invalid')
+    await db.exec('reset role;delete from subject_delegates;set role authenticated')
+    assert.equal((await contact(uid(1))).reply.person,uid(1))
     await assert.rejects(command('read'), /permission denied/)
     await db.exec('reset role;set role service_role')
     await assert.rejects(command('read', {}, uid(2)), /Nedostupná/)
@@ -325,6 +336,7 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const doc = await command('issue', input)
     assert.equal(await command('issue', input), doc)
     const payload = {
+      reply:(await command('read')).reply,sender:'Homeberry <test@example.invalid>',
       expected: source,
       doc,
       balance: (await command('read')).balance,
@@ -340,6 +352,8 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
       await command('finish', { ticket, state: n === 3 ? 'failed' : 'accepted' })
     }
     assert.equal((await command('read')).history.length, 4)
+    assert.equal((await command('read')).history.find(x=>x.state==='accepted').sender,payload.sender)
+    await assert.rejects(command('send',{...payload,reply:{},ticket:uid(6)}),/Kontakt/)
     await db.exec('reset role;set role authenticated')
     const files = async () => (await one("select receipt_files('rent_bill','" + ids[4] + "') as f")).f
     assert.equal((await files())[0].sent, 2)

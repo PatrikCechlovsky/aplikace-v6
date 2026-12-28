@@ -4,8 +4,17 @@ import { supabase } from '@/app/lib/supabaseClient'
 import { getAttachmentSignedUrl } from '@/app/lib/attachments'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import ListView from '@/app/UI/ListView'
-import { message, czAmount, czDate, type ReceiptSource } from '@/app/lib/receiptText'
+import {
+  signedMessage,
+  type PaymentReply,
+  message,
+  czAmount,
+  czDate,
+  type ReceiptSource,
+} from '@/app/lib/receiptText'
 type EventRow = {
+  sender?: string
+  reply_to?: string
   id: string
   number: string
   at: string
@@ -16,6 +25,8 @@ type EventRow = {
   actor: string
 }
 type Info = {
+  sender: string
+  reply?: PaymentReply
   account: string
   source: ReceiptSource
   current: string | null
@@ -170,6 +181,8 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
       to,
       subject,
       body: text,
+      sender: i.sender,
+      reply: i.reply,
       balance: i.balance,
       due: i.due,
       qr,
@@ -283,6 +296,13 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
           {event && (
             <>
               <b>{event.subject}</b>
+              {event.sender && (
+                <div>
+                  Odesílatel · {event.sender}
+                  <br />
+                  Odpovědi · {event.reply_to || 'Bez adresy pro odpovědi'}
+                </div>
+              )}
               <p style={{ whiteSpace: 'pre-wrap' }}>{event.body}</p>
               {event.id !== i.current &&
                 action(
@@ -307,6 +327,18 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
             void run(send)
           }}
         >
+          <label className="detail-form__field">
+            Odesílatel
+            <input className="detail-form__input" readOnly value={i.sender || ''} />
+          </label>
+          <label className="detail-form__field">
+            Odpovědi na
+            <input
+              className="detail-form__input"
+              readOnly
+              value={i.reply?.email || 'Bez adresy pro odpovědi'}
+            />
+          </label>
           <label className="detail-form__field">
             Adresát
             <input
@@ -373,9 +405,16 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
           )}
           <div style={{ gridColumn: '1/-1', overflowWrap: 'anywhere' }}>
             <b>Náhled zprávy</b>
-            <p style={{ whiteSpace: 'pre-wrap' }}>{text}</p>📎 {i.filename}
+            <p style={{ whiteSpace: 'pre-wrap' }}>{i.reply ? signedMessage(text, i.reply) : text}</p>📎{' '}
+            {i.filename}
             {qr ? ' + QR-doplatek.png' : ''}
-            {!i.mail && <p role="alert">Odesílání není nastaveno. Ověřte Resend a adresu odesílatele.</p>}
+            {!i.mail && (
+              <p role="alert">
+                {!i.reply
+                  ? 'Pro odesílání spusťte SQL 131 pro kontakty plateb.'
+                  : 'Zkontrolujte kontakt u pronajímatele a nastavení odesílatele v Resend.'}
+              </p>
+            )}
             <div className="common-actions">
               <button
                 type="submit"

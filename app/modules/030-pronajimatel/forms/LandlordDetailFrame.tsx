@@ -8,6 +8,7 @@ import { useSearchParams } from 'next/navigation'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import type { ViewMode } from '@/app/UI/CommonActions'
 
+import PaymentContact from './PaymentContact'
 import LandlordDetailForm, { type LandlordFormValue } from './LandlordDetailForm'
 import { getLandlordDetail, saveLandlord, type SaveLandlordInput, getLandlordDelegates } from '@/app/lib/services/landlords'
 import { getUserDetail } from '@/app/lib/services/users'
@@ -797,7 +798,7 @@ export default function LandlordDetailFrame({
           onCreateDelegateFromUser, // Předat do DelegatesSection přes ctx
           onOpenNewDelegateForm, // Předat do DelegatesSection přes ctx
 
-          detailContent: (
+          detailContent: (<>
             <LandlordDetailForm
               key={`form-${resolvedLandlord.id}-${subjectType}`}
               subjectType={subjectType}
@@ -816,7 +817,9 @@ export default function LandlordDetailFrame({
                 markDirtyIfChanged(val)
               }}
             />
-          ),
+            {resolvedLandlord.id && resolvedLandlord.id !== 'new' && viewMode !== 'create' &&
+              <PaymentContact key={resolvedLandlord.id} owner={resolvedLandlord.id} />}
+          </>),
 
           systemBlocks,
         } as any

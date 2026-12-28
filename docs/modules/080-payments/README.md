@@ -195,3 +195,19 @@ Nastavení sloupců a součtů pro běžný seznam a platební plán se v produk
 - Po migracích 127 a 129 spustit celý soubor 130_receipt_documents.sql. Import 128 neopakovat. Migrace nemění přijaté částky. Při prvním testu zvolit vlastní kontrolní adresu, ověřit náhled, uložení a odeslání samostatně.
 - API /api/receipt-document ověří přihlášení a vlastnictví úhrady. Pro čtení historie a vystavení potřebuje na serveru SUPABASE_SECRET_KEY (případně starší SUPABASE_SERVICE_ROLE_KEY) a SUPABASE_PRODUCTION_ORIGIN přesně shodné s NEXT_PUBLIC_SUPABASE_URL. Klíč nepoužívat v klientu, chatu ani v Gitu. Pro ruční e-mail na produkci nastavit RESEND_API_KEY a RENT_FROM pro ověřeného odesílatele. Po změně konfigurace provést nové nasazení.
 - RENT_SEND_ENABLED patří samostatné měsíční rozesílce. Pro ruční potvrzení ho nezapínat. Postup vystavení nevolá žádnou naplánovanou rozesílku.
+
+### Kontakt pro ruční potvrzení úhrady
+
+Po migraci 130 spusťte 131_payment_contacts.sql. Všechny tři kontroly mají vrátit true.
+V detailu pronajímatele dole vlastník vybere sebe nebo svého zástupce. E-mail a telefon
+lze přepsat pouze pro komunikaci k platbám a uložit samostatnou disketou. Prázdné pole přebírá
+údaj z karty osoby. Před prvním odesláním zkontrolujte, zda se smí oba údaje sdílet s nájemníky.
+
+Odesílací adresa zůstává RENT_FROM. Náhled ukazuje jméno pronajímatele, adresu odesílatele,
+adresu pro odpovědi a celý podpis. Bez kontaktní adresy se zobrazí výzva neodpovídat.
+Odebraného zástupce nahradí pronajímatel. Při změně údajů obnovte náhled.
+Nové pokusy o odeslání uchovávají tehdejší kontakt, odesílatele a text. Převzetí zprávy
+poštovní službou ještě nepotvrzuje doručení. Starší historii nedoplňujeme zpětně.
+Výběr kontaktu neuděluje oprávnění k účtům ani platbám a nezapíná automatickou rozesílku.
+
+Do budoucna zvážit výjimky pro nemovitost, jednotku a smlouvu a samostatná oprávnění správce.

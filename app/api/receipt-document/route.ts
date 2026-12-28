@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { paymentCode } from '../../lib/paymentCode'
-import { receiptFile } from '../../lib/receiptText'
+import { receiptFile, signedMessage } from '../../lib/receiptText'
 import { renderReceipt } from './pdf'
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -14,10 +14,16 @@ export async function POST(req: Request) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '')
   const production = env.SUPABASE_PRODUCTION_ORIGIN?.trim().replace(/\/$/, '')
   if (!url || !production || url !== production || !/^https:\/\/[a-z0-9.-]+$/i.test(url))
-    return fail('Adresa produkční databáze nesouhlasí. Ve Vercelu zkontrolujte SUPABASE_PRODUCTION_ORIGIN a NEXT_PUBLIC_SUPABASE_URL.', 503)
+    return fail(
+      'Adresa produkční databáze nesouhlasí. Ve Vercelu zkontrolujte SUPABASE_PRODUCTION_ORIGIN a NEXT_PUBLIC_SUPABASE_URL.',
+      503,
+    )
   const key = env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   if (!key || key.startsWith('sb_publishable_') || key === env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
-    return fail('Chybí tajný klíč Supabase pro potvrzení. Ve Vercelu nastavte SUPABASE_SECRET_KEY pro Production a proveďte nové nasazení.', 503)
+    return fail(
+      'Chybí tajný klíč Supabase pro potvrzení. Ve Vercelu nastavte SUPABASE_SECRET_KEY pro Production a proveďte nové nasazení.',
+      503,
+    )
   const db = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
@@ -39,8 +45,24 @@ export async function POST(req: Request) {
     const s = info.source
     const code =
       info.bank?.vs && paymentCode(info.bank?.iban || '', Number(info.balance), info.bank?.vs || '')
-    const mail = !!(env.VERCEL_ENV === 'production' && env.RESEND_API_KEY && env.RENT_FROM)
-    if (x.op === 'read') return Response.json({ ...info, account:user.id, mail, qr: !!code }, { headers })
+    const from = (env.RENT_FROM || '').trim()
+    const address = from.match(/^[^<>\r\n]*<([^<>]+)>$/)?.[1] || from
+    const valid = (a: string) => a.length <= 254 && /^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(a)
+    const name = String(s.recipient || '')
+      .replace(/[^a-zA-Z0-9À-ž .-]/g, ' ')
+      .trim()
+      .slice(0, 100)
+    const sender = valid(address) ? (name ? name + ' – Homeberry' : 'Homeberry') + ' <' + address + '>' : ''
+    const reply = info.reply
+    const mail = !!(
+      env.VERCEL_ENV === 'production' &&
+      env.RESEND_API_KEY &&
+      sender &&
+      reply &&
+      (!reply.email || valid(reply.email))
+    )
+    if (x.op === 'read')
+      return Response.json({ ...info, sender, account: user.id, mail, qr: !!code }, { headers })
     if (!info.eligible || !s.payer || !s.recipient)
       return fail('Ověřte platnost předpisu a jména obou stran.')
     if (x.op === 'preview' || x.op === 'issue') {
@@ -72,6 +94,13 @@ export async function POST(req: Request) {
       })
       return Response.json({ ok: true }, { headers })
     }
+    if (!reply) return fail('Nejdříve spusťte SQL 131 pro kontakty plateb.', 503)
+    if (
+      x.sender !== sender ||
+      !x.reply ||
+      ['email', 'phone', 'person', 'name'].some((k) => reply[k] !== x.reply[k])
+    )
+      return fail('Kontakt nebo odesílatel se změnil. Obnovte náhled.')
     if (!mail) return fail('Ruční odesílání není nakonfigurováno.', 503)
     if (
       !info.current ||
@@ -97,6 +126,7 @@ export async function POST(req: Request) {
       x.body.length > 6000
     )
       return fail('Ověřte adresáta, předmět a text.')
+    const body = signedMessage(x.body, reply)
     const png = x.qr ? await QRCode.toBuffer(code, { width: 440 }) : null
     const file = await call('send', {
       expected: s,
@@ -105,7 +135,9 @@ export async function POST(req: Request) {
       balance: info.balance,
       to: x.to,
       subject: x.subject,
-      body: x.body,
+      body,
+      sender,
+      reply,
       qr: x.qr,
     })
     let state = 'unknown',
@@ -120,10 +152,11 @@ export async function POST(req: Request) {
           'Idempotency-Key': 'receipt-' + x.ticket,
         },
         body: JSON.stringify({
-          from: env.RENT_FROM,
+          from: sender,
+          reply_to: reply.email || undefined,
           to: [x.to],
           subject: x.subject,
-          text: x.body,
+          text: body,
           attachments: [
             { filename: file.filename, content: file.pdf.replace(/\s/g, '') },
             ...(png ? [{ filename: 'QR-doplatek.png', content: png.toString('base64') }] : []),

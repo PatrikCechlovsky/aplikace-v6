@@ -57,3 +57,15 @@ export function message(r: ReceiptSource) {
     ].join('\n'),
   }
 }
+
+export type PaymentReply = { person: string; name: string; email: string | null; phone: string | null }
+export function signedMessage(body: string, contact: PaymentReply) {
+  return [
+    body.trim(),
+    contact.email
+      ? 'V případě dotazů k platbě můžete odpovědět na tento e-mail.'
+      : 'Na tento e-mail prosím neodpovídejte.',
+    ['Kontakt pro platby', contact.name, contact.email, contact.phone].filter(Boolean).join('\n'),
+    'Tento e-mail byl vytvořen prostřednictvím systému Homeberry.',
+  ].join('\n\n')
+}
