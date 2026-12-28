@@ -64,6 +64,7 @@ const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', car
 export type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 
 type Props = {
+  planBill?: { id: string; sheet: string; receipts?: boolean; close: () => void }
   tenantId?: string
   embedded?: boolean
   contractId?: string
@@ -201,6 +202,7 @@ function phase(c: Contract) {
   return c.status === 'aktivni' ? 'Aktivní' : 'Neaktivní'
 }
 export default function RentTile({
+  planBill,
   embedded,
   contractId,
   settings,
@@ -211,12 +213,13 @@ export default function RentTile({
   onRegisterCommonActionsState,
   onRegisterCommonActionHandler,
 }: Props) {
-  const [opened, open] = useState<string | null>(null)
+  const [opened, open] = useState<string | null>(planBill?.id ?? null)
   const [selected, select] = useState<string | null>(null)
   const [sort, sortBy] = useState<ListViewSortState>(null)
 
   const [mode, setMode] = useState<Mode>('view')
-  const [returnReceipts, showReceipts] = useState(false)
+  const [receiptVisit, visit] = useState(0)
+  const [returnReceipts, showReceipts] = useState(!!planBill?.receipts)
   const [receiptQuery, findReceipt] = useState('')
   const [receipt, setReceipt] = useState<string>()
   const [archive, setArchive] = useState(false)
@@ -332,7 +335,8 @@ export default function RentTile({
 
   const c = board?.contracts.find((x) => x.id === b?.contract_id)
   const chosen = bills.find((x) => x.id === selected)
-  const correction = b?.history?.find((h) => h.id === receipt)
+  const receiptId = receipt ?? (!receiptQuery && b?.history?.length === 1 ? b.history[0].id : undefined)
+  const correction = mode === 'pay' ? undefined : b?.history?.find((h) => h.id === receiptId)
   const writable = !embedded && !unitId && board?.version === 124
   const editable = (item?: Bill) =>
     writable && item?.valid && !board?.contracts.find((x) => x.id === item.contract_id)?.archived
@@ -383,6 +387,7 @@ export default function RentTile({
   const canPay = !!(editable(active) && active?.confirmed && active.balance > 0)
   const draft = mode === 'edit' && !b?.confirmed
   function back() {
+    if (planBill) return planBill.close()
     open(null)
     setMode('view')
     setReceipt(undefined)
@@ -555,6 +560,16 @@ export default function RentTile({
       )}
     </div>
   )
+  if (planBill && (!b || !c || b.id !== planBill.id || b.sheet_id !== planBill.sheet || !b.confirmed)) {
+    return (
+      <div className="common-actions">
+        <span role="status">
+          {error || (board ? 'Předpis se změnil nebo již není dostupný.' : 'Načítám předpis…')}
+        </span>
+        <RentIcon icon="close" label="Zpět" onClick={back} />
+      </div>
+    )
+  }
   const content =
     mode === 'create' && writable && board ? (
       <section className="hb-rent detail-form">
@@ -611,6 +626,7 @@ export default function RentTile({
         {error && <p role="alert">{error}</p>}
         {mode === 'view' && (
           <BillForm
+            key={receiptVisit}
             startReceipts={returnReceipts}
             bill={{ ...b, sheet: b.sheet_id, reason: b.reason || null }}
             links={{ ...linkCells(b), 'Stav smlouvy': phase(c) }}
@@ -619,12 +635,26 @@ export default function RentTile({
             onAction={() => {}}
             actions={
               <div className="common-actions">
-                {editable(b) && (
+                {editable(b) && !planBill && (
                   <RentIcon icon="edit" label="Upravit" onClick={() => inspect(b.id, 'edit')} />
                 )}
-                {canPay && (
-                  <RentIcon icon="payments" label="Zapsat úhradu" onClick={() => inspect(b.id, 'pay')} />
+                {editable(b) && b.confirmed && !!b.history?.length && (
+                  <RentIcon
+                    icon="payments"
+                    label={b.history.length === 1 ? 'Upravit přijatou platbu' : 'Vybrat úhradu k opravě'}
+                    onClick={() => {
+                      if (b.history?.length === 1) {
+                        setReceipt(b.history[0].id)
+                        setMode('correct')
+                      } else {
+                        findReceipt('')
+                        visit((v) => v + 1)
+                        showReceipts(true)
+                      }
+                    }}
+                  />
                 )}
+                {canPay && <RentIcon icon="add" label="Zapsat úhradu" onClick={() => inspect(b.id, 'pay')} />}
                 <RentIcon icon="close" label="Zpět" disabled={busy} onClick={back} />
               </div>
             }
@@ -644,7 +674,7 @@ export default function RentTile({
                   setReceipt(undefined)
                 }}
                 filterPlaceholder="Hledat úhradu"
-                selectedId={receipt}
+                selectedId={receiptId}
                 onRowClick={(r) => setReceipt(String(r.id))}
                 onRowDoubleClick={(r) => {
                   setReceipt(String(r.id))
@@ -764,13 +794,13 @@ export default function RentTile({
                   !window.confirm('Zapsat skutečně přijatou úhradu ' + p.amount + ' Kč pro ' + c.number + '?')
                 )
                   return
-                if (!form.dataset.key) form.dataset.key = crypto.randomUUID()
+                if (mode === 'pay' && !form.dataset.key) form.dataset.key = crypto.randomUUID()
 
                 const saveDraft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
                 void act(b.id, mode === 'edit' && !b.confirmed ? (saveDraft ? 'draft' : 'confirm') : mode, {
                   revision: b.changes?.length || 0,
                   expectedPaid: b.paid,
-                  receipt,
+                  receipt: mode === 'correct' ? receiptId : undefined,
                   ...p,
                   key: form.dataset.key,
                 })
@@ -1139,7 +1169,7 @@ export default function RentTile({
         )}
       </div>
     )
-  return embedded || unitId ? (
+  return planBill || embedded || unitId ? (
     content
   ) : (
     <div className="tile-layout">

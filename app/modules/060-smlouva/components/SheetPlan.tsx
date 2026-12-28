@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import PaymentList from '@/app/UI/PaymentList'
+import RentTile from '../../080-platby/tiles/RentTile'
 import BillForm from './BillForm'
 import ListView from '@/app/UI/ListView'
 import './sheet-plan.css'
@@ -234,12 +235,16 @@ export default function SheetPlan({
       <Icon icon="eye" title="Zobrazit předpis" disabled={!row} click={() => enter('detail')} />
       {!readOnly && !draft && (
         <>
-          <Icon
-            icon="edit"
-            title="Upravit návrh"
-            disabled={!row || row.confirmed || !eligible(row)}
-            click={() => enter('edit')}
-          />
+          {row?.confirmed && row.paid > 0 && row.valid && !row.cancelled && p.status === 'active' ? (
+            <Icon icon="payments" title="Upravit úhrady předpisu" click={() => enter('receipts')} />
+          ) : (
+            <Icon
+              icon="edit"
+              title="Upravit návrh"
+              disabled={!row || row.confirmed || !eligible(row)}
+              click={() => enter('edit')}
+            />
+          )}
           <Icon icon="check" title="Schválit vybrané" disabled={!draftsOnly} click={() => enter('approve')} />
           <Icon
             icon="sync"
@@ -304,6 +309,27 @@ export default function SheetPlan({
               : 'Návrh'}
     </span>
   )
+  if (
+    (action === 'detail' || action === 'receipts') &&
+    row?.confirmed &&
+    row.valid &&
+    row.paid > 0 &&
+    !readOnly &&
+    !row.cancelled &&
+    p.status === 'active'
+  ) {
+    return (
+      <RentTile
+        key={row.id}
+        planBill={{
+          id: row.id,
+          sheet: p.sheet,
+          receipts: action === 'receipts',
+          close: () => load((v) => v + 1),
+        }}
+      />
+    )
+  }
   return (
     <section className="sheet-plan">
       {action && (

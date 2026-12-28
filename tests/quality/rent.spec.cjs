@@ -70,6 +70,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       vs: '001',
     }))
     const bills = contracts.map((c, i) => ({
+      sheet_id: 'el',
       contract_id: c.id,
       id: i,
       confirmed: !i,
@@ -85,7 +86,14 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       due: '2020-01-01',
     }))
     const supabase = {
-      rpc: async () => ({ data: { contracts, bills, version: 124 } }),
+      rpc: async (name, args) => {
+        if (name === 'rent_write') {
+          window.savedReceipt = args
+          return { data: args.p_id }
+        }
+        if (name === 'bill_info') return { data: { actor: 'Tester' } }
+        return { data: { contracts, bills, version: 124 } }
+      },
       auth: {
         onAuthStateChange: () => ({
           data: { subscription: { unsubscribe() {} } },
@@ -114,8 +122,9 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
           onRegisterCommonActionHandler: (fn) => {
             window.invoke = fn
           },
-          unitId: key === 'main' ? undefined : 'unit',
-          view: key === 'main' ? 'payments' : key,
+          unitId: key === 'main' || key === 'plan' ? undefined : 'unit',
+          planBill: key === 'plan' ? { id: 0, sheet: 'el', close: () => window.mount('main') } : undefined,
+          view: key === 'main' || key === 'plan' ? 'payments' : key,
         }),
       )
   })
@@ -191,7 +200,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
   await page.getByRole('button', { name: 'Zrušit změny' }).click()
   await page.getByText('Úhrady', { exact: true }).click()
-  await page.locator('tbody tr').getByText('Hotovost').click()
+  await expect(page.getByTitle('Opravit úhradu')).toBeEnabled()
   await page.getByRole('button', { name: 'Opravit úhradu' }).click()
   await expect(page.getByLabel('Důvod opravy')).not.toHaveAttribute('required', '')
   await expect(page.getByLabel('Způsob úhrady')).not.toHaveAttribute('required', '')
@@ -213,6 +222,17 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByRole('button', { name: 'Zpět' }).click()
   await expect(search).toHaveValue('Jan')
   await expect(page.locator('tbody tr')).toHaveCount(1)
+  await page.evaluate(() => window.mount('plan'))
+  await page.getByTitle('Upravit přijatou platbu').click()
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('15000')
+  await page.getByLabel('Částka v Kč').fill('14000')
+  await page.getByTitle('Uložit opravu').click()
+  await expect
+    .poll(() => page.evaluate(() => window.savedReceipt))
+    .toMatchObject({ p_op: 'correct', p: { receipt: 'test', amount: '14000', expectedPaid: 15000 } })
+  await expect(page.getByTitle('Opravit úhradu')).toBeEnabled()
+  await page.getByTitle('Nová úhrada').click()
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('')
 })
 
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {

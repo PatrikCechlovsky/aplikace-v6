@@ -175,7 +175,7 @@ V ročním přehledu se před měsíční tabulkou zobrazují součty po smlouv�
 
 ### Detail a oprava úhrady • 28. 12. 2026
 
-V Předpisech nájemníků otevřít předpis, přepnout na Úhrady a vybrat řádek. Oko zobrazí detail, tužka umožní opravit datum, částku, způsob a poznámku. Historie změn je v záložce Systém. V EL se úhrady prohlížejí, zápis a oprava probíhají v Platbách.
+V Předpisech nájemníků otevřít předpis, přepnout na Úhrady a vybrat řádek. Oko zobrazí detail, tužka umožní opravit datum, částku, způsob a poznámku. Historie změn je v záložce Systém. V režimu úprav aktivního EL lze u platného předpisu s úhradou otevřít stejnou opravu i z platebního plánu. Jediná úhrada se vybere automaticky. Při více úhradách vybrat konkrétní řádek. Po návratu se plán znovu načte.
 
 Migrace 129 upravuje funkci rent_write. Při opravě bez vlastního důvodu se do historie automaticky uloží „Oprava úhrady“. Neznámý způsob platby zůstane prázdný. Před nasazením SQL původní databázová kontrola prázdné hodnoty odmítne. Důvody změn předpisů a jejich rušení mají samostatná pravidla. Migrace nemění uložené částky ani znovu nespouští import.
 
