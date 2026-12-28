@@ -1,10 +1,9 @@
 // FILE: app/modules/060-smlouva/components/ContractAccountsTab.tsx
 // PURPOSE: Záložka účtů ve smlouvě – výběr účtu nájemníka a pronajímatele
-// NOTES: Oba účty jsou povinné pro aktivaci smlouvy
 
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { listBankAccounts, type BankAccountWithBank } from '@/app/lib/services/bankAccounts'
 import { useToast } from '@/app/UI/Toast'
 import createLogger from '@/app/lib/logger'
@@ -73,8 +72,6 @@ export default function ContractAccountsTab({
     }
   }, [tenantId, landlordId, toast])
 
-  const tenantRequired = useMemo(() => true, [])
-  const landlordRequired = useMemo(() => true, [])
 
   return (
     <div className="detail-form">
@@ -83,14 +80,14 @@ export default function ContractAccountsTab({
 
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
-            <label className="detail-form__label">Účet nájemníka{tenantRequired ? ' *' : ''}</label>
+            <label className="detail-form__label">Účet nájemníka</label>
             <select
               className={readOnly ? 'detail-form__input detail-form__input--readonly' : 'detail-form__input'}
               value={tenantAccountId ?? ''}
               onChange={(e) => onChangeTenantAccount(e.target.value || null)}
               disabled={readOnly}
             >
-              <option value="">— vyberte účet —</option>
+              <option value="">— neuvedeno —</option>
               {tenantAccounts.map((opt) => (
                 <option key={opt.id} value={opt.id}>
                   {opt.label}
@@ -100,14 +97,14 @@ export default function ContractAccountsTab({
           </div>
 
           <div className="detail-form__field">
-            <label className="detail-form__label">Účet pronajímatele{landlordRequired ? ' *' : ''}</label>
+            <label className="detail-form__label">Účet pronajímatele</label>
             <select
               className={readOnly ? 'detail-form__input detail-form__input--readonly' : 'detail-form__input'}
               value={landlordAccountId ?? ''}
               onChange={(e) => onChangeLandlordAccount(e.target.value || null)}
               disabled={readOnly}
             >
-              <option value="">— vyberte účet —</option>
+              <option value="">— neuvedeno —</option>
               {landlordAccounts.map((opt) => (
                 <option key={opt.id} value={opt.id}>
                   {opt.label}
@@ -117,9 +114,6 @@ export default function ContractAccountsTab({
           </div>
         </div>
 
-        <div className="detail-form__hint" style={{ marginTop: 8 }}>
-          Účty jsou povinné pro aktivaci smlouvy.
-        </div>
       </section>
     </div>
   )

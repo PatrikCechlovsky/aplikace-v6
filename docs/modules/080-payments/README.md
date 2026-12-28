@@ -172,3 +172,11 @@ Zrušení a odschválení vyžadují důvod a kontrolu výběru. Pokud jeden ř�
 ### Podklady pro vyúčtování
 
 V ročním přehledu se před měsíční tabulkou zobrazují součty po smlouvách podle aktuálních filtrů. Rok určuje období předpisu, takže lednová úhrada přijatá v prosinci předchozího roku patří k lednu. Částky zahrnují jen platné schválené předpisy. Přeplatky a nedoplatky se neslučují. Poslední sloupec zahrnuje jen zálohy z plně pokrytých předpisů. U částečných úhrad je před konečným vyúčtováním nutné určit rozdělení mezi nájemné a jednotlivé služby. Skutečné náklady se v tomto přehledu zatím neodečítají.
+
+### Detail a oprava úhrady • 28. 12. 2026
+
+V Předpisech nájemníků otevřít předpis, přepnout na Úhrady a vybrat řádek. Oko zobrazí detail, tužka umožní opravit datum, částku, způsob a poznámku. Historie změn je v záložce Systém. V EL se úhrady prohlížejí, zápis a oprava probíhají v Platbách.
+
+Migrace 129 upravuje funkci rent_write. Při opravě bez vlastního důvodu se do historie automaticky uloží „Oprava úhrady“. Neznámý způsob platby zůstane prázdný. Před nasazením SQL původní databázová kontrola prázdné hodnoty odmítne. Důvody změn předpisů a jejich rušení mají samostatná pravidla. Migrace nemění uložené částky ani znovu nespouští import.
+
+Nastavení sloupců a součtů pro běžný seznam a platební plán se v produkci ukládá v prohlížeči podle účtu, kontextu a velikosti obrazovky. Součty v Platbách zahrnují platné schválené předpisy v aktuálním filtru. Zůstatek je čistý rozdíl předpisů a úhrad. Roční přehled vykazuje přeplatky a nedoplatky odděleně.

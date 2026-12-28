@@ -29,6 +29,11 @@ type Props = {
     valid: boolean
     delivery?: string | null
   }
+  startReceipts?: boolean
+  actions?: React.ReactNode
+  receipts?: React.ReactNode
+  system?: React.ReactNode
+  qr?: React.ReactNode
   links: Record<string, string>
   approved: string
   readOnly: boolean
@@ -89,12 +94,24 @@ function BillAttachments({ id, readOnly }: { id: string; readOnly: boolean }) {
     </>
   )
 }
-export default function BillForm({ bill: b, links, approved, readOnly, onAction }: Props) {
-  const [tab, go] = useState(tabs[0])
+export default function BillForm({
+  bill: b,
+  links,
+  approved,
+  readOnly,
+  onAction,
+  startReceipts,
+  actions,
+  receipts,
+  system,
+  qr,
+}: Props) {
+  const [tab, go] = useState(tabs[startReceipts ? 2 : 0])
   const [actor, setActor] = useState('Nezjištěno')
   const [records, set] = useState<Record<string, string>[]>([])
   const [error, warn] = useState('')
   const [loading, wait] = useState(false)
+  const customReceipts = !!receipts
   useEffect(() => {
     let live = true
     async function load() {
@@ -117,7 +134,7 @@ export default function BillForm({ bill: b, links, approved, readOnly, onAction 
             )
         } else if (b.cancelled) {
           return
-        } else if (tab === tabs[2] || (tab === tabs[0] && b.confirmed)) {
+        } else if ((tab === tabs[2] && !customReceipts) || (tab === tabs[0] && b.confirmed)) {
           const { data, error } = await supabase.rpc('bill_info', { p_bill: b.id })
           if (!live) return
           if (error) throw error
@@ -133,8 +150,11 @@ export default function BillForm({ bill: b, links, approved, readOnly, onAction 
                       string,
                       string
                     >
-                  )[x.method] || '—',
-                Poznámka: x.note || '—',
+                  )[x.method] || 'Neuvedeno',
+                Poznámka:
+                  x.note === 'HB128 · Excel plateb 2026 · způsob neuveden'
+                    ? 'Import z Excelu 2026'
+                    : x.note || '—',
               })),
             )
         }
@@ -148,9 +168,20 @@ export default function BillForm({ bill: b, links, approved, readOnly, onAction 
     return () => {
       live = false
     }
-  }, [tab, b.id, b.sheet, b.confirmed, b.cancelled])
+  }, [tab, customReceipts, b.id, b.sheet, b.confirmed, b.cancelled])
   const balance = b.rent + b.services - b.paid
   const fields = {
+    ...links,
+    'Stav úhrady':
+      b.cancelled || !b.confirmed || !b.valid
+        ? '—'
+        : balance < 0
+          ? 'Přeplatek'
+          : balance === 0
+            ? 'Uhrazeno'
+            : b.paid
+              ? 'Částečně'
+              : 'Neuhrazeno',
     Období: b.period.slice(5, 7) + '/' + b.period.slice(0, 4),
     Splatnost: date(b.due || ''),
     Nájemné: money(b.rent),
@@ -164,18 +195,25 @@ export default function BillForm({ bill: b, links, approved, readOnly, onAction 
           'Důvod zrušení': b.change_reason || '—',
         }
       : {}),
-    Stav: b.cancelled ? 'Zrušeno' : !b.valid ? 'Zkontrolovat EL' : b.confirmed ? 'Schváleno' : 'Návrh',
+    'Stav předpisu': b.cancelled
+      ? 'Zrušeno'
+      : !b.valid
+        ? 'Zkontrolovat EL'
+        : b.confirmed
+          ? 'Schváleno'
+          : 'Návrh',
     'Schváleno dne': approved,
     Schválil: b.confirmed ? actor : '—',
     Důvod: b.reason || '—',
   }
   return (
     <section className="detail-form" aria-label="Formulář předpisu">
+      {actions}
       <DetailTabs items={tabs.map((id) => ({ id, label: id }))} activeId={tab} onChange={go} />
       {error && <p role="alert">{error}</p>}
       {tab === tabs[0] && (
         <>
-          {!readOnly && b.valid && !b.paid && !b.delivery && (
+          {!actions && !readOnly && b.valid && !b.paid && !b.delivery && (
             <div className="common-actions">
               {[
                 ...(b.confirmed
@@ -200,10 +238,14 @@ export default function BillForm({ bill: b, links, approved, readOnly, onAction 
               ))}
             </div>
           )}
-          <Fields items={fields} />
+          <div className="detail-form__section">
+            <Fields items={fields} />
+            {qr}
+          </div>
         </>
       )}
-      {(tab === tabs[1] || tab === tabs[2]) &&
+      {tab === tabs[2] && receipts}
+      {(tab === tabs[1] || (tab === tabs[2] && !customReceipts)) &&
         (loading
           ? 'Načítám…'
           : !error && (
@@ -222,6 +264,7 @@ export default function BillForm({ bill: b, links, approved, readOnly, onAction 
             ))}
       {tab === tabs[3] && <BillAttachments id={b.id} readOnly={readOnly} />}
       {tab === tabs[4] && <Fields items={links} />}
+      {tab === tabs[5] && system}
       {tab === tabs[5] && (
         <Fields
           items={{

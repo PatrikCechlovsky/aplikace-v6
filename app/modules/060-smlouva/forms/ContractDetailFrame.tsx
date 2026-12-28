@@ -463,16 +463,6 @@ export default function ContractDetailFrame({
       return null
     }
 
-    if (!current.tenantAccountId?.trim()) {
-      toast.showWarning('Účet nájemníka je povinný.')
-      return null
-    }
-
-    if (!current.landlordAccountId?.trim()) {
-      toast.showWarning('Účet pronajímatele je povinný.')
-      return null
-    }
-
     if (current.stav === 'aktivni') {
       const tenantRequiresDelegate = ['firma', 'spolek'].includes(String(tenantSubjectType || ''))
       const landlordRequiresDelegate = ['firma', 'spolek'].includes(String(landlordSubjectType || ''))

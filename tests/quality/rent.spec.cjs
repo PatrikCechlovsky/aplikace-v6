@@ -12,6 +12,35 @@ async function loadLinks(page) {
     content: 'window.billLinks={};(function(exports){' + code + '\n})(window.billLinks);',
   })
 }
+async function loadPaymentUI(page) {
+  await page.evaluate(() => {
+    const original = window.require
+    window.require = (n) => {
+      if (n.includes('PaymentList')) return window.PaymentList
+      if (n.includes('viewPrefs'))
+        return {
+          applyColumnPrefs: (columns, prefs) => columns.filter((c) => !prefs.colHidden?.includes(c.key)),
+        }
+      if (n.includes('DetailTabs')) return window.DetailTabs
+      if (n.includes('BillForm')) return window.BillForm
+      return original(n)
+    }
+  })
+  for (const file of ['UI/PaymentList', 'UI/DetailTabs', 'modules/060-smlouva/components/BillForm']) {
+    const code = ts.transpileModule(fs.readFileSync(path.join(root, 'app', file + '.tsx'), 'utf8'), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.React,
+        esModuleInterop: true,
+        target: ts.ScriptTarget.ES2020,
+      },
+    }).outputText
+    await page.addScriptTag({
+      content:
+        '(function(exports){' + code + '\nwindow.' + file.split('/').pop() + '=exports.default;})({});',
+    })
+  }
+}
 test('080 • bez tajného klíče se rozesílka nespustí', async ({ request }) => {
   expect((await request.get('/api/rent-reminders')).status()).toBe(401)
 })
@@ -110,6 +139,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     window.ListView = window.exports.default
     window.exports = {}
   })
+  await loadPaymentUI(page)
   await page.addScriptTag({
     content:
       '(function(){' +
@@ -160,8 +190,14 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await pay.click()
   await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
   await page.getByRole('button', { name: 'Zrušit změny' }).click()
+  await page.getByText('Úhrady', { exact: true }).click()
+  await page.locator('tbody tr').getByText('Hotovost').click()
   await page.getByRole('button', { name: 'Opravit úhradu' }).click()
+  await expect(page.getByLabel('Důvod opravy')).not.toHaveAttribute('required', '')
+  await expect(page.getByLabel('Způsob úhrady')).not.toHaveAttribute('required', '')
+  await expect(page.getByLabel('Nájemné')).toHaveCount(0)
   await expect(page.getByLabel('Způsob úhrady')).toHaveValue('cash')
+  await page.getByRole('button', { name: 'Zrušit změny' }).click()
   await page.getByRole('button', { name: 'Zpět' }).click()
   await page.getByLabel('Stav', { exact: true }).selectOption('')
   await page.getByRole('button', { name: 'Přidat předpis' }).click()
@@ -173,6 +209,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByRole('button', { name: 'Upravit' }).click()
   await expect(page.getByRole('button', { name: 'Potvrdit předpis' })).toBeVisible()
   await expect(page.locator('table')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Zrušit změny' }).click()
   await page.getByRole('button', { name: 'Zpět' }).click()
   await expect(search).toHaveValue('Jan')
   await expect(page.locator('tbody tr')).toHaveCount(1)
@@ -281,6 +318,7 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
       await page.evaluate(() => {
         window.ListView = window.exports.default
       })
+    if (file.includes('ListView.tsx')) await loadPaymentUI(page)
   }
   await page.evaluate(() =>
     window.ReactDOM.createRoot(document.querySelector('main')).render(
@@ -305,6 +343,10 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
   await expect(page.locator('tbody tr').first()).not.toContainText('11:00:00')
   await page.locator('thead').getByLabel('Všechny viditelné návrhy').check()
   await expect(page.locator('tbody :checked')).toHaveCount(2)
+  await expect(page.getByText('Vybráno 2', { exact: true })).toBeVisible()
+  await page.getByTitle('Nastavit součty').click()
+  await page.getByLabel('Součty', { exact: true }).selectOption('off')
+  await expect(page.getByText('Vybráno 2', { exact: true })).toHaveCount(0)
   await page.getByTitle('Schválit vybrané').click()
   const review = page.locator('form')
   await expect(review.locator('tbody tr')).toHaveCount(2)

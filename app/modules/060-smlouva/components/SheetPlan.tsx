@@ -3,6 +3,7 @@ import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { getIcon, type IconKey } from '@/app/UI/icons'
+import PaymentList from '@/app/UI/PaymentList'
 import BillForm from './BillForm'
 import ListView from '@/app/UI/ListView'
 import './sheet-plan.css'
@@ -305,20 +306,12 @@ export default function SheetPlan({
   )
   return (
     <section className="sheet-plan">
-      <header>
-        {action && back}
-        <b>{action ? names[action] : p.contract}</b>
-        <span>
-          {fmt(p.start)} – {p.end ? fmt(p.end) : 'bez konce'} · {money(p.rent + p.services)} měsíčně
-        </span>
-      </header>
-      {!action && p.status === 'active' && (!high || gap <= high) && days <= 60 && (
-        <p role="status" className={days <= 7 ? 'plan-urgent' : days <= 30 ? 'plan-soon' : ''}>
-          První měsíc bez platného schváleného předpisu je {gap.slice(5)}/{gap.slice(0, 4)}
-          {days > 0 ? ' · začíná za ' + days + ' dní' : ''}.
-        </p>
+      {action && (
+        <header>
+          <b>{names[action]}</b>
+          <div className="common-actions">{back}</div>
+        </header>
       )}
-      {readOnly && <p>Plán je otevřený jen pro čtení. Pokud máte oprávnění, zvolte tužku v záhlaví EL.</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {action === 'detail' && row ? (
@@ -564,36 +557,47 @@ export default function SheetPlan({
         </form>
       ) : (
         <>
-          {draft && (
-            <p>Koncept EL. Níže jsou předpisy, které by změna ovlivnila. Před aktivací uložte úpravy EL.</p>
-          )}
-          <div className="plan-summary">
-            <select
-              aria-label="Stav plánu"
-              value={status}
-              onChange={(e) => {
-                filter(e.target.value)
-                show('')
-                pick([])
-              }}
-            >
-              <option value="">Všechny</option>
-              <option value="draft">Návrhy</option>
-              <option value="approved">Schválené</option>
-              {!!cancelled.length && <option value="cancelled">Zrušené</option>}
-            </select>
-            {status === 'cancelled' ? (
-              <span>Zrušené předpisy nejsou započtené do plánu.</span>
-            ) : (
-              <span>
-                Vybráno {selected.length} · {total(selected)}
-              </span>
-            )}
-            <b>
-              Celý plán {p.rows.length} · {total(p.rows)}
-            </b>
-          </div>
-          <ListView
+          <PaymentList
+            scope="060.plan"
+            amounts={status === 'cancelled' ? [] : available}
+            checked={selected}
+            sums={{
+              Nájemné: 'rent',
+              Služby: 'services',
+              Celkem: 'total',
+              Uhrazeno: 'paid',
+              Zbývá: 'balance',
+            }}
+            toolbarRightSlot={
+              <>
+                {draft && <span title="Koncept EL. Před aktivací uložte úpravy EL.">⚠️</span>}
+                {p.status === 'active' && (!high || gap <= high) && days <= 60 && (
+                  <span
+                    role="img"
+                    tabIndex={0}
+                    aria-label={'Chybí schválený předpis ' + gap}
+                    title={'První měsíc bez schváleného předpisu ' + gap.slice(5) + '/' + gap.slice(0, 4)}
+                  >
+                    ⚠️
+                  </span>
+                )}
+                <select
+                  aria-label="Stav plánu"
+                  value={status}
+                  onChange={(e) => {
+                    filter(e.target.value)
+                    show('')
+                    pick([])
+                  }}
+                >
+                  <option value="">Všechny</option>
+                  <option value="draft">Návrhy</option>
+                  <option value="approved">Schválené</option>
+                  {!!cancelled.length && <option value="cancelled">Zrušené</option>}
+                </select>
+                {tools}
+              </>
+            }
             columns={[
               ...(!draft && !readOnly && available.some(eligible)
                 ? [
@@ -631,6 +635,8 @@ export default function SheetPlan({
                 'Splatnost',
                 'Celkem',
                 'Uhrazeno',
+                'Zbývá',
+                'Stav úhrady',
                 'Stav',
                 ...(status === 'cancelled' ? ['Zrušeno dne', 'Důvod zrušení'] : []),
                 'Schváleno',
@@ -640,6 +646,8 @@ export default function SheetPlan({
                 'Jednotka',
                 'Nemovitost',
                 'Pronajímatel',
+                'Nájemné',
+                'Služby',
               ].map((key) => ({
                 key,
                 label: key,
@@ -692,6 +700,19 @@ export default function SheetPlan({
                 Splatnost: fmt(r.due),
                 Celkem: money(r.rent + r.services),
                 Uhrazeno: money(r.paid),
+                Nájemné: money(r.rent),
+                Služby: money(r.services),
+                Zbývá: r.cancelled ? '—' : money(r.rent + r.services - r.paid),
+                'Stav úhrady':
+                  !r.confirmed || !r.valid || r.cancelled
+                    ? '—'
+                    : r.paid > r.rent + r.services
+                      ? 'Přeplatek'
+                      : r.paid === r.rent + r.services
+                        ? 'Uhrazeno'
+                        : r.paid
+                          ? 'Částečně'
+                          : 'Neuhrazeno',
                 Stav: statusBadge(r),
               },
             }))}
@@ -708,7 +729,6 @@ export default function SheetPlan({
               show(String(r.id))
               enter('detail')
             }}
-            toolbarRightSlot={tools}
             tableWrapperMaxHeight="43vh"
             emptyText="Žádné předpisy ve výběru."
           />

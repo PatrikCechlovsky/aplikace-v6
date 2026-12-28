@@ -26,6 +26,11 @@ Pravidla:
 | Mánesovka | 138 000 | 30 000 | 168 000 | 168 000 | 0 |
 | Celkem v Kč | 325 260 | 91 420 | 416 680 | 416 150 | 530 |
 
+### Stav práce 28. 12. 2026 • společné formuláře
+
+- [x] Společný detail předpisu, tabulka úhrad, formulář opravy v Platbách, volitelné bankovní účty smlouvy, výběr sloupců a součtů v plánu EL a předpisech. Místní testy 101/101 a 12/12.
+- [ ] Potvrdit spuštění SQL 129 a ověřit v produkci změnu bez způsobu a důvodu. Ověřit i návrat do dlouhého seznamu, ovládání sloupců na telefonu a oprávnění příloh. Navázat na otevřené body níže včetně pokročilých filtrů, připnutí sloupců a návazností plateb.
+
 ### 1. Nyní – předpis a úhrada
 
 - [ ] Použít jeden formulář předpisu pro Platby, EL, smlouvu i Vazby. Oko otevře detail, tužka úpravu, zavření vrátí původní filtr, řádek a pozici. Ověřit i přidání a kopírování EL.

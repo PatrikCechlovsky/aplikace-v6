@@ -92,3 +92,9 @@ Po migraci 126 spusťte v Supabase SQL Editoru celý soubor `supabase/migrations
 Smlouvy → Přehled evidenčních listů zobrazuje listy vlastníka. Ve Vazbách nemovitosti, jednotky, pronajímatele nebo nájemníka je stejný seznam omezený na zvolený záznam a slouží ke čtení. U smlouvy se zobrazují i ukončené a nahrazené EL. Přepínač Zobrazit archivní zahrne i skutečně archivované záznamy.
 
 Plán zobrazuje počet platných schválených měsíců vůči měsícům společné platnosti EL a smlouvy. Volba roku omezí obě hodnoty na daný rok. Koncept nemá plán ke schválení. U neurčitého konce vyberte rok pro kontrolu úplnosti.
+
+### Smlouva a platební plán • 28. 12. 2026
+
+Při uložení smlouvy mohou zůstat oba bankovní účty nevyplněné. Zadané účty lze nadále upravovat v záložce Účty. Platební QR nadále vyžaduje údaje příjemce.
+
+V plánu EL otevře měsíc stejný formulář předpisu jako v Platbách. Akce závisí na místě otevření a oprávnění. Stav schválení je samostatný vedle stavu úhrady. Upozornění na první mezeru v plánu se zobrazuje v liště tabulky. Ozubené kolo upravuje sloupce, Σ nabízí součty viditelných částek a režim výběru. V automatickém režimu mají označené řádky přednost před celým filtrem. Zrušené předpisy do součtů nevstupují.

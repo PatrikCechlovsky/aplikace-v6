@@ -42,23 +42,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.sheet-plan .plan-urgent {
-  color: #b91c1c;
-  font-weight: bold;
-}
-.sheet-plan .plan-soon {
-  color: #92400e;
-}
-
-.sheet-plan .plan-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0;
-}
-.sheet-plan .plan-summary select {
+.sheet-plan .listview__toolbar select {
   padding: 6px;
   border: 1px solid #9299bf;
   border-radius: 6px;
