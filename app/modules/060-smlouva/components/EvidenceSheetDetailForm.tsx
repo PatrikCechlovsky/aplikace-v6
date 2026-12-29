@@ -365,7 +365,14 @@ export default function EvidenceSheetDetailForm({
       <div className="detail-form__section">
         <h3 className="detail-form__section-title">Finance</h3>
 
-        <div className="detail-form__grid detail-form__grid--narrow">
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))',
+            gap: 16,
+            alignItems: 'end',
+          }}
+        >
           <div className="detail-form__field">
             <label className="detail-form__label">Nájemné (Kč)</label>
             <input
@@ -384,9 +391,7 @@ export default function EvidenceSheetDetailForm({
               readOnly
             />
           </div>
-        </div>
 
-        <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">Celkem k úhradě (Kč)</label>
             <input
@@ -398,9 +403,8 @@ export default function EvidenceSheetDetailForm({
         </div>
         {bonusError && <p role="status">{bonusError}</p>}
         {
-          <div className="detail-form__grid detail-form__grid--narrow">
-            <label className="detail-form__field">
-              <span className="detail-form__label">Sleva za včasnou úhradu</span>
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--color-border)' }}>
+            <label style={{ display: 'inline-block', marginRight: 24 }}>
               <span>
                 <input
                   type="checkbox"
@@ -411,63 +415,76 @@ export default function EvidenceSheetDetailForm({
                 Poskytovat bonus
               </span>
             </label>
-            <>
-              <label className="detail-form__field">
-                <span className="detail-form__label">Bonus v Kč</span>
-                <input
-                  className="detail-form__input"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max={formVal.rentAmount ?? 0}
-                  value={bonus.amount}
-                  readOnly={locked || !bonus.enabled}
-                  onChange={(e) => onBonus({ ...bonus, amount: e.target.value })}
-                />
-              </label>
-              <label className="detail-form__field">
-                <span className="detail-form__label">Den bonusu v předchozím měsíci</span>
-                <input
-                  className="detail-form__input"
-                  type="number"
-                  min="1"
-                  max="31"
-                  value={bonus.day}
-                  readOnly={locked || !bonus.enabled}
-                  onChange={(e) => onBonus({ ...bonus, day: e.target.value })}
-                />
-              </label>
-              <label className="detail-form__field">
-                <span className="detail-form__label">Po slevě (Kč)</span>
-                <input
-                  className="detail-form__input detail-form__input--readonly"
-                  readOnly
-                  value={
-                    loaded && bonus.enabled
-                      ? (
-                          (formVal.rentAmount ?? 0) +
-                          Number(formVal.servicesTotal) -
-                          Number(bonus.amount)
-                        ).toFixed(2)
-                      : ''
-                  }
-                />
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={bonus.debt_free}
-                  disabled={locked || !bonus.enabled}
-                  onChange={(e) => onBonus({ ...bonus, debt_free: e.target.checked })}
-                />{' '}
-                Vyžadovat bezdlužnost k termínu bonusu
-              </label>
-            </>
+            <div style={{ height: 8 }} />
+            {bonus.enabled && (
+              <>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))',
+                    gap: 16,
+                    alignItems: 'end',
+                  }}
+                >
+                  {' '}
+                  <label className="detail-form__field">
+                    <span className="detail-form__label">Bonus v Kč</span>
+                    <input
+                      className="detail-form__input"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={formVal.rentAmount ?? 0}
+                      value={bonus.amount}
+                      readOnly={locked || !bonus.enabled}
+                      onChange={(e) => onBonus({ ...bonus, amount: e.target.value })}
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    <span className="detail-form__label">Den bonusu v předchozím měsíci</span>
+                    <input
+                      className="detail-form__input"
+                      type="number"
+                      min="1"
+                      max="31"
+                      value={bonus.day}
+                      readOnly={locked || !bonus.enabled}
+                      onChange={(e) => onBonus({ ...bonus, day: e.target.value })}
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    <span className="detail-form__label">Po slevě (Kč)</span>
+                    <input
+                      className="detail-form__input detail-form__input--readonly"
+                      readOnly
+                      value={
+                        loaded && bonus.enabled
+                          ? (
+                              (formVal.rentAmount ?? 0) +
+                              Number(formVal.servicesTotal) -
+                              Number(bonus.amount)
+                            ).toFixed(2)
+                          : ''
+                      }
+                    />
+                  </label>
+                </div>
+                <label style={{ display: 'block', marginTop: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={bonus.debt_free}
+                    disabled={locked || !bonus.enabled}
+                    onChange={(e) => onBonus({ ...bonus, debt_free: e.target.checked })}
+                  />{' '}
+                  Vyžadovat bezdlužnost k termínu bonusu
+                </label>
+              </>
+            )}
           </div>
         }
         {sheet.status === 'active' && (
           <>
-            <div className="detail-form__grid detail-form__grid--narrow">
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--color-border)' }}>
               <label>
                 <input
                   type="checkbox"
@@ -477,45 +494,52 @@ export default function EvidenceSheetDetailForm({
                 />{' '}
                 Při uložení vytvořit chybějící předpisy
               </label>
-              <label className="detail-form__field">
-                Od měsíce
-                <input
-                  className="detail-form__input"
-                  type="month"
-                  value={generation.from}
-                  readOnly={locked || !generation.enabled}
-                  onChange={(e) => onGeneration({ ...generation, from: e.target.value })}
-                />
-              </label>
-              <label className="detail-form__field">
-                Do měsíce
-                <input
-                  className="detail-form__input"
-                  type="month"
-                  value={generation.to}
-                  readOnly={locked || !generation.enabled}
-                  onChange={(e) => onGeneration({ ...generation, to: e.target.value })}
-                />
-              </label>
-              <label className="detail-form__field">
-                Den splatnosti v předchozím měsíci
-                <input
-                  className="detail-form__input"
-                  type="number"
-                  min="1"
-                  max="31"
-                  value={generation.day}
-                  readOnly={locked || !generation.enabled}
-                  onChange={(e) => onGeneration({ ...generation, day: e.target.value })}
-                />
-              </label>
+              <div style={{ height: 8 }} />
+              {generation.enabled && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))',
+                    gap: 16,
+                    alignItems: 'end',
+                  }}
+                >
+                  {' '}
+                  <label className="detail-form__field">
+                    Od měsíce
+                    <input
+                      className="detail-form__input"
+                      type="month"
+                      value={generation.from}
+                      readOnly={locked || !generation.enabled}
+                      onChange={(e) => onGeneration({ ...generation, from: e.target.value })}
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    Do měsíce
+                    <input
+                      className="detail-form__input"
+                      type="month"
+                      value={generation.to}
+                      readOnly={locked || !generation.enabled}
+                      onChange={(e) => onGeneration({ ...generation, to: e.target.value })}
+                    />
+                  </label>
+                  <label className="detail-form__field">
+                    Den splatnosti v předchozím měsíci
+                    <input
+                      className="detail-form__input"
+                      type="number"
+                      min="1"
+                      max="31"
+                      value={generation.day}
+                      readOnly={locked || !generation.enabled}
+                      onChange={(e) => onGeneration({ ...generation, day: e.target.value })}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
-            {!locked && (
-              <small>
-                U aktivního EL lze měnit bonus pro návrhy a doplnit chybějící měsíce. Nájemné a služby změníte
-                v novém EL. Návrhy schválíte v záložce Platební plán.
-              </small>
-            )}
           </>
         )}
       </div>

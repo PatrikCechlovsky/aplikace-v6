@@ -19,7 +19,7 @@ import { applyColumnPrefs, loadViewPrefs, saveViewPrefs, type ViewPrefs } from '
 import {
   SERVICE_CATALOG_BASE_COLUMNS,
   SERVICE_CATALOG_DEFAULT_SORT,
-  SERVICE_CATALOG_VIEW_KEY,
+
   buildServiceCatalogListRow,
   getServiceCatalogSortValue,
   type ServiceCatalogListItem,
@@ -29,9 +29,31 @@ import '@/app/styles/components/DetailForm.css'
 
 const logger = createLogger('EvidenceSheetServicesTab')
 
+import { hneviceAdvance } from '@/app/lib/statements'
+
+const SERVICE_CATALOG_VIEW_KEY='060.el.monthly.services'
+const columns = [
+  ...SERVICE_CATALOG_BASE_COLUMNS.slice(0,2),
+  {key:'monthly',label:'Měsíčně',width:130,align:'right' as const},
+  {key:'settle',label:'Obvyklý režim',width:150},
+  {key:'quantity',label:'Počet',width:80,align:'right' as const},
+  ...SERVICE_CATALOG_BASE_COLUMNS.slice(3,5),
+  SERVICE_CATALOG_BASE_COLUMNS[2],
+  ...SERVICE_CATALOG_BASE_COLUMNS.slice(5)
+]
+const money = new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'})
+function category(name:string) {
+  if (/^(teplo|elektrická energie|elektřina)$/i.test(name)) return ['Energie','#2563eb']
+  if (/^(vodné a stočné|teplá voda|studená voda|voda|voda pro tuv)$/i.test(name)) return ['Voda','#0ea5e9']
+  if (/^(administrativní poplatky|správa)$/i.test(name)) return ['Správní poplatky','#7c3aed']
+  if (/^(osvětlení|užívání společných prostor|úklid|televize a internet)$/i.test(name)) return ['Doplňkové služby','#16a34a']
+  return ['Jiné služby','#6b7280']
+}
+
 type DetailMode = 'read' | 'edit' | 'create'
 
 type Props = {
+  contractNumber?: string|null
   sheetId: string
   validFrom?: string | null
   validTo?: string | null
@@ -98,7 +120,7 @@ function buildEmptyFormValue(): ServiceFormValue {
   }
 }
 
-export default function EvidenceSheetServicesTab({ sheetId, validFrom, validTo, readOnly = false, onCountChange, onAttachmentsChanged }: Props) {
+export default function EvidenceSheetServicesTab({ sheetId, contractNumber, validFrom, validTo, readOnly = false, onCountChange, onAttachmentsChanged }: Props) {
   const toast = useToast()
 
   const [services, setServices] = useState<EvidenceSheetServiceRow[]>([])
@@ -561,21 +583,24 @@ export default function EvidenceSheetServicesTab({ sheetId, validFrom, validTo, 
   )
 
   const listItems = useMemo<ServiceCatalogListItem[]>(() => {
-    return services.map((row) => ({
+    return services.map((row) => {
+      const [fallback,color]=category(row.service_name??'')
+      const name=row.category_name||fallback
+      return ({
       id: row.id,
       name: row.service_name ?? '—',
       categoryId: null,
-      categoryName: row.category_name ?? '—',
-      categoryColor: row.category_color ?? null,
+      categoryName: name,
+      categoryColor: row.category_color || categories.find(c=>c.name===name)?.color || color,
       billingTypeName: row.billing_type_name ?? '—',
       billingTypeColor: row.billing_type_color ?? null,
-      unitName: row.unit_name ?? '—',
+      unitName: row.unit_name || (row.unit_type==='person'?'osoba':'—'),
       basePrice: row.unit_price ?? null,
       vatRateName: row.vat_rate_name ?? '—',
       active: !(row.is_archived ?? false),
       isArchived: !!row.is_archived,
-    }))
-  }, [services])
+    })})
+  }, [services,categories])
 
   const filteredItems = useMemo(() => {
     const q = searchText.trim().toLowerCase()
@@ -589,16 +614,20 @@ export default function EvidenceSheetServicesTab({ sheetId, validFrom, validTo, 
     ))
   }, [listItems, searchText])
 
-  const preparedColumns = useMemo(() => applyColumnPrefs(SERVICE_CATALOG_BASE_COLUMNS, colPrefs), [colPrefs])
+  const preparedColumns = useMemo(() => applyColumnPrefs(columns, colPrefs), [colPrefs])
 
   const sortedRows = useMemo(() => {
     const rows = filteredItems.map((item) => {
       const row = buildServiceCatalogListRow(item)
+      const line=services.find(s=>s.id===item.id)!
       const isActive = !!item.active
       return {
         ...row,
         data: {
           ...row.data,
+          quantity:line.quantity,
+          monthly:money.format(line.total_amount),
+          settle:contractNumber?.startsWith('HNE-')?(hneviceAdvance(item.name)?'K vyúčtování':'Paušál'):'—',
           active: (
             <input
               type="checkbox"
@@ -622,7 +651,7 @@ export default function EvidenceSheetServicesTab({ sheetId, validFrom, validTo, 
       if (aVal > bVal) return 1 * dir
       return 0
     })
-  }, [filteredItems, handleArchiveToggle, readOnly, sort])
+  }, [filteredItems, handleArchiveToggle, readOnly, sort,services,contractNumber])
 
   const selectedRow = useMemo(() => services.find((s) => s.id === selectedId) ?? null, [services, selectedId])
   const selectedIndex = useMemo(() => (selectedId ? services.findIndex((s) => s.id === selectedId) : -1), [services, selectedId])
@@ -650,7 +679,7 @@ export default function EvidenceSheetServicesTab({ sheetId, validFrom, validTo, 
         <>
           <section className="detail-form__section">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 className="detail-form__section-title">Seznam služeb</h3>
+              <h3 className="detail-form__section-title">Služby měsíčně · {money.format(services.reduce((sum,s)=>sum+(s.is_archived?0:Number(s.total_amount)),0))}</h3>
               <div style={{ display: 'flex', gap: 8 }}>
                 {!readOnly && (
                   <button type="button" className="common-actions__btn" onClick={openCreate}>
@@ -709,7 +738,7 @@ export default function EvidenceSheetServicesTab({ sheetId, validFrom, validTo, 
           <ListViewColumnsDrawer
             open={colsOpen}
             onClose={() => setColsOpen(false)}
-            columns={SERVICE_CATALOG_BASE_COLUMNS}
+            columns={columns}
             fixedFirstKey="category"
             requiredKeys={['name']}
             value={{

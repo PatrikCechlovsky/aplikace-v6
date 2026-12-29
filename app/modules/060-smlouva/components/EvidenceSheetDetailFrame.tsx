@@ -10,7 +10,7 @@ import {useSheetBonus} from './EvidenceSheetDetailForm'
 import SheetPlan from './SheetPlan'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import EvidenceSheetDetailForm, { type EvidenceSheetFormValue } from './EvidenceSheetDetailForm'
-import EvidenceSheetUsersTab from './EvidenceSheetUsersTab'
+import EvidenceSheetUsersTab, { usePeople } from './EvidenceSheetUsersTab'
 import EvidenceSheetServicesTab from './EvidenceSheetServicesTab'
 import { useToast } from '@/app/UI/Toast'
 import createLogger from '@/app/lib/logger'
@@ -69,7 +69,8 @@ export default function EvidenceSheetDetailFrame({
   const [isProcessing, setIsProcessing] = useState(false)
 
   const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus,generation,setGeneration,generate}=useSheetBonus(sheetId,sheet)
-  const dirty=!!pendingValue||changedBonus||generation.enabled
+  const people=usePeople(sheetId)
+  const dirty=!!pendingValue||changedBonus||generation.enabled||!!people.pending
   const canEdit=!readOnly && !!sheet && !sheet.is_archived && ['draft','active'].includes(sheet.status)
   const handleSave = useCallback(async () => {
     if (!sheet || !canEdit || !dirty) return
@@ -90,7 +91,11 @@ export default function EvidenceSheetDetailFrame({
       setSheet(updated)
       setPendingValue(null)
       }
-      await saveBonus(!!pendingValue)
+      if(people.pending){
+              await people.save(sheet.status)
+              setSheet(await getEvidenceSheet(sheet.id))
+            }
+            await saveBonus(!!pendingValue)
       const count=await generate()
             toast.showSuccess(count===null?'Evidenční list uložen':count?'Vytvořeno návrhů: '+count:'Všechny měsíce už mají předpis.')
       await onSheetUpdated?.()
@@ -100,7 +105,7 @@ export default function EvidenceSheetDetailFrame({
     } finally {
       setIsProcessing(false)
     }
-  }, [sheet, pendingValue, toast, onSheetUpdated, canEdit,dirty,validate,saveBonus,generate])
+  }, [people.pending, sheet, pendingValue, toast, onSheetUpdated, canEdit,dirty,validate,saveBonus,generate])
 
   const [section, setSection] = useState<DetailSectionId>('detail')
   const handleRelease = () => setSection('paymentPlan')
@@ -246,7 +251,7 @@ export default function EvidenceSheetDetailFrame({
           mode: detailViewMode,
           onAttachmentsCountChange: setAttachmentsCount,
           sectionCounts: {
-            users: usersCount,
+            users: people.pending ? people.pending.ids.length+1 : usersCount,
             services: servicesCount,
             attachments: attachmentsCount,
           },
@@ -274,7 +279,9 @@ export default function EvidenceSheetDetailFrame({
               tenantLabel={tenantLabel}
               tenantSubjectType={tenantSubjectType}
               tenantBirthDate={tenantBirthDate}
-              readOnly={isLocked}
+              people={people}
+              expected={sheet.status==='active'?sheet.total_persons:undefined}
+              readOnly={!canEdit || isProcessing}
               onCountChange={setUsersCount}
             />
           ),
@@ -284,7 +291,7 @@ export default function EvidenceSheetDetailFrame({
                 void onSheetUpdated?.()
               }} />,
             servicesContent: (
-            <EvidenceSheetServicesTab
+            <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} contractNumber={contractNumber}
               sheetId={sheet.id}
               validFrom={sheet.valid_from}
               validTo={sheet.valid_to}

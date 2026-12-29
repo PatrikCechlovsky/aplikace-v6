@@ -9,7 +9,7 @@ import React, { useEffect, useState } from 'react'
 import SheetPlan from './SheetPlan'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import EvidenceSheetDetailForm, { type EvidenceSheetFormValue } from './EvidenceSheetDetailForm'
-import EvidenceSheetUsersTab from './EvidenceSheetUsersTab'
+import EvidenceSheetUsersTab, { usePeople } from './EvidenceSheetUsersTab'
 import EvidenceSheetServicesTab from './EvidenceSheetServicesTab'
 import { useToast } from '@/app/UI/Toast'
 import type { CommonActionId, ViewMode } from '@/app/UI/CommonActions'
@@ -82,7 +82,8 @@ export default function EvidenceSheetModal({
   const [servicesCount, setServicesCount] = useState(0)
   const [pendingValue, setPendingValue] = useState<EvidenceSheetFormValue | null>(null)
   const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus,generation,setGeneration,generate} = useSheetBonus(sheetId,sheet)
-  const dirty = generation.enabled || changedBonus || !!pendingValue
+  const people=usePeople(sheetId)
+  const dirty = generation.enabled || changedBonus || !!pendingValue || !!people.pending
   const canEdit = !readOnly && !archived && !!sheet && !sheet.is_archived && ['active','draft'].includes(sheet.status)
   const [isProcessing, setIsProcessing] = useState(false)
 
@@ -252,6 +253,10 @@ export default function EvidenceSheetModal({
             setSheet(await getEvidenceSheet(sheet.id))
             setPendingValue(null)
             }
+            if(people.pending){
+              await people.save(sheet.status)
+              setSheet(await getEvidenceSheet(sheet.id))
+            }
             await saveBonus(!!pendingValue)
             const count=await generate()
             toast.showSuccess(count===null?'Evidenční list uložen':count?'Vytvořeno návrhů: '+count:'Všechny měsíce už mají předpis.')
@@ -275,7 +280,7 @@ export default function EvidenceSheetModal({
         }
       }
     }
-  }, [generation, bonus, changedBonus, canEdit, dirty, sheet, section, pendingValue, archived, onEdit, isProcessing, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
+  }, [people.pending, generation, bonus, changedBonus, canEdit, dirty, sheet, section, pendingValue, archived, onEdit, isProcessing, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
 
   useEffect(() => {
     onRegisterCommonActionHandler?.((id) => handler.current(id))
@@ -379,7 +384,7 @@ export default function EvidenceSheetModal({
             mode: detailViewMode,
             onAttachmentsCountChange: setAttachmentsCount,
             sectionCounts: {
-              users: usersCount,
+              users: people.pending ? people.pending.ids.length+1 : usersCount,
               services: servicesCount,
               attachments: attachmentsCount,
             },
@@ -410,7 +415,9 @@ export default function EvidenceSheetModal({
                 tenantLabel={tenantLabel}
                 tenantSubjectType={tenantSubjectType}
                 tenantBirthDate={tenantBirthDate}
-                readOnly={isLocked}
+                people={people}
+              expected={sheet.status==='active'?sheet.total_persons:undefined}
+              readOnly={!canEdit || isProcessing}
                 onCountChange={setUsersCount}
               />
             ),
@@ -420,7 +427,7 @@ export default function EvidenceSheetModal({
                 onSheetCreated?.(sheet.id)
               }} />,
             servicesContent: (
-              <EvidenceSheetServicesTab
+              <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} contractNumber={contractNumber}
                 sheetId={sheet.id}
                 readOnly={isLocked}
                 onCountChange={setServicesCount}

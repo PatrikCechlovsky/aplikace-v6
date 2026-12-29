@@ -32,12 +32,15 @@ export const round = (n: number) => Math.round(n * 100) / 100
 export function advances(row: Monthly, name: string) {
   return round(row.lines.filter((l) => l.name === name).reduce((s, l) => s + Number(l.amount), 0))
 }
+export function hneviceAdvance(name:string) {
+  return /^(elektrická energie|elektřina|vodné a stočné|studená voda|voda)$/i.test(name.trim())
+}
 export function serviceItems(s: Source): Item[] {
   return Array.from(new Set(s.rows.flatMap((r) => r.lines.map((l) => l.name))))
     .sort()
     .map(
       (name) =>
-        s.items.find((i) => i.name === name) || { name, include: false, quantity: '', price: '', cost: '' },
+        s.items.find((i) => i.name === name) || { name, include: s.rows.length>0 && s.rows.every(r=>r.contract?.startsWith("HNE-")) && hneviceAdvance(name), quantity: '', price: '', cost: '' },
     )
 }
 export function cost(item: Item) {

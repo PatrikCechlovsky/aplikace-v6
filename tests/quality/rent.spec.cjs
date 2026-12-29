@@ -413,6 +413,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
     }
     const api = {
       supabase:{rpc:async (fn,p)=>{
+        if(fn==='sheet_people'){window.people=p.selected;return {data:2}}
         if(fn==='sheet_plan'){
           if(p.p_op==='generate'){window.newPlan=p.p;return {data:12}}
           return {data:{rule:null,start:'2026-06-01',end:'2027-05-31',day:25,status:'active'}}
@@ -428,7 +429,8 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
         rent_amount: 100,
       }),
       listEvidenceSheets: async () => window.drafts,
-      listEvidenceSheetUsers: async () => [],
+      listTenantUsers: async()=>[{id:'u',first_name:'Eva',last_name:'Test'}],
+      listEvidenceSheetUsers: async () => (window.people||[]).map(tenant_user_id=>({tenant_user_id})),
       listEvidenceSheetServices: async () => [],
       createEvidenceSheetDraft: async (params) => {
         window.copied = params.copyFromId || null
@@ -446,8 +448,8 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
         : n.includes('logger')
           ? () => console
           : n.includes('DetailView')
-            ? (p) => (p.initialActiveId === 'paymentPlan' ? p.ctx.paymentPlanContent : p.ctx.detailContent)
-            : n.includes('EvidenceSheetDetailForm')?window.formModule:n.includes('SheetPlan')
+            ? (p) => (p.initialActiveId === 'paymentPlan' ? p.ctx.paymentPlanContent : el('div',{},p.ctx.detailContent,p.ctx.usersContent))
+            : n.includes('EvidenceSheetUsersTab')?window.peopleModule:n.includes('EvidenceSheetDetailForm')?window.formModule:n.includes('SheetPlan')
               ? (p) => el('output', {}, p.readOnly ? 'read' : 'edit')
               : n.startsWith('.')
                 ? () => null
@@ -459,6 +461,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
                     formatDateTime: () => '',
                   }
   })
+  await page.addScriptTag({content:'(function(exports){'+ts.transpileModule(fs.readFileSync(path.join(root,'app/modules/060-smlouva/components/EvidenceSheetUsersTab.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}}).outputText+'\nwindow.peopleModule=exports;})({});'})
   await page.addScriptTag({content:'(function(exports){'+ts.transpileModule(fs.readFileSync(path.join(root,'app/modules/060-smlouva/components/EvidenceSheetDetailForm.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}}).outputText+'\nwindow.formModule=exports;})({});'})
   await page.addScriptTag({
     content:
@@ -484,7 +487,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
       const [readOnly, change] = window.React.useState(true)
       return window.React.createElement(window.exports.default, {
         contractId: 'c',
-        sheetId: 'a',
+        sheetId: 'a',tenantId:'tenant',
         readOnly,
         onEdit: () => change(false),
         onClose: () => window.closedCount++,
@@ -499,6 +502,10 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
   await expect(page.getByTitle('Upravit')).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.actions)).toEqual(['add', 'duplicate', 'edit', 'close'])
   await page.evaluate(() => window.invoke('edit'))
+  await page.getByLabel('Eva Test').check()
+  await page.evaluate(()=>window.invoke('save'))
+  await expect.poll(()=>page.evaluate(()=>window.people)).toEqual(['u'])
+  await expect(page.getByLabel('Eva Test')).toBeChecked()
   await page.getByLabel('Poskytovat bonus').check()
   await expect(page.getByLabel('Den bonusu v předchozím měsíci')).toHaveValue('17')
   await page.getByLabel('Bonus v Kč').fill('80')
