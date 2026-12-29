@@ -793,26 +793,38 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
   await page.setContent('<main></main>')
   for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
   await page.evaluate(()=>{
-    const src={target:'a',today:'2027-01-01',year:2027,unit:'Byt',owner:'Majitel',tenant:'Nájemník',reply:{name:'Správce',email:'agent@example.invalid'},bank:{iban:'CZ7603000000000076327632',vs:'001'},rows:[{id:'a',valid:true,period:'2027-02-01',due:'2027-01-25',rent:200,services:100,balance:300,paid:0,lines:[{name:'Voda',amount:100}]}],items:[]}
+    const src={target:'a',today:'2027-01-01',year:2027,unit:'Byt',owner:'Majitel',tenant:'Nájemník',reply:{name:'Správce',email:'agent@example.invalid'},email:'test@example.invalid',bank:null,rows:[{id:'a',valid:true,period:'2027-02-01',due:'2027-01-25',rent:200,services:100,balance:300,paid:0,lines:[{name:'Voda',amount:100}]}],items:[]}
     window.fetch=async(_,options)=>{
       const x=JSON.parse(options.body)
+      if(x.op==='send'){window.sent=x;return Response.json({state:'accepted'})}
       if(x.op==='costs')src.items=x.items
-      return Response.json({src,history:[],stamp:'1'})
+      return Response.json({src,history:[],stamp:'1',from:'Test <sender@example.invalid>'})
     }
-    window.require=n=>n==='react'?window.React:n.includes('receiptText')?window.text:n.includes('statements')?window.model:{getIcon:()=>'*',supabase:{auth:{getSession:async()=>({data:{session:{access_token:'fake'}}})}}}
+    window.require=n=>n==='react'?window.React:n.includes('DetailTabs')?window.tabs:n.includes('ListView')?()=>null:n.includes('receiptText')?window.text:n.includes('statements')?window.model:{getIcon:()=>'*',supabase:{auth:{getSession:async()=>({data:{session:{access_token:'fake'}}})}}}
   })
-  for(const [name,file] of [['text','lib/receiptText.ts'],['model','lib/statements.ts'],['statementView','modules/080-platby/tiles/Statements.tsx']]){
+  for(const [name,file] of [['tabs','UI/DetailTabs.tsx'],['text','lib/receiptText.ts'],['model','lib/statements.ts'],['statementView','modules/080-platby/tiles/Statements.tsx']]){
     const code=ts.transpileModule(fs.readFileSync(path.join(root,'app',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText
     await page.addScriptTag({content:'(function(exports){'+code+'\nwindow.'+name+'=exports;})({});'})
   }
   await page.evaluate(()=>window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(window.statementView.default,{id:'a',close:()=>{}})))
   await expect(page.getByLabel('Text e-mailu')).toHaveValue(/300/)
-  await page.getByText('Vyúčtování',{exact:true}).click()
+  await expect(page.getByText(/Bez platebního QR/)).toBeVisible()
+  await expect(page.getByTitle('Náhled PDF')).toBeEnabled()
+  await expect(page.locator('header .common-actions button')).toHaveCount(3)
+  await page.getByRole('tab',{name:'Vyúčtování'}).click()
   await page.getByRole('checkbox',{name:'Voda'}).check()
   await page.getByLabel('Voda cost').fill('90')
   await page.getByTitle('Uložit náklady a výběr služeb').click()
   await expect(page.getByText('Náklady uloženy.')).toBeVisible()
   await expect(page.getByLabel('Text e-mailu')).toHaveValue(/Nedoplatek 290/)
+  await page.getByRole('tab',{name:'Předpis'}).click()
+  const send=page.getByTitle('Odeslat předpis e-mailem')
+  await page.getByLabel('Adresát').fill('')
+  await expect(send).toBeDisabled()
+  await page.getByLabel('Adresát').fill('recipient@example.invalid')
+  await send.click()
+  await expect.poll(()=>page.evaluate(()=>window.sent?.to)).toBe('recipient@example.invalid')
+  await expect(page.getByRole('tab',{name:'Historie'})).toHaveAttribute('aria-selected','true')
 })
 
 test('Společná tabulka • sloupce a ovládání na telefonu, dvousloupcový formulář na počítači', async ({page})=>{

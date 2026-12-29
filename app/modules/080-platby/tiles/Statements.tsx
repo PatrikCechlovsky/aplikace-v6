@@ -1,5 +1,7 @@
 'use client'
 import React, { useEffect, useState } from 'react'
+import DetailTabs from '@/app/UI/DetailTabs'
+import ListView from '@/app/UI/ListView'
 import { supabase } from '@/app/lib/supabaseClient'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import { czAmount as money, czDate, signedMessage } from '@/app/lib/receiptText'
@@ -34,10 +36,12 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   const [info, set] = useState<Info>()
   const [tab, go] = useState('Předpis')
   const [items, update] = useState<Item[]>([])
+  const [filter,search]=useState('')
   const [to, address] = useState('')
   const [error, warn] = useState('')
   const [message, tell] = useState('')
   const [busy, lock] = useState(false)
+  const [preview,setPreview]=useState(false)
   const [pdf, display] = useState('')
   const annual = tab === 'Vyúčtování'
   async function request(op: string, body: Record<string, unknown> = {}) {
@@ -107,7 +111,10 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   const b = row.bonus
   const result = annualResult(s, items)
   const dirty = JSON.stringify(items) !== JSON.stringify(serviceItems(s))
-  const disable = annual ? dirty || result.incomplete : !s.bank || row.balance <= 0
+  const disable = annual ? dirty || result.incomplete : !row.valid || !row.due || row.balance <= 0
+  const recipient=to.trim()
+  const validRecipient=/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(recipient) && recipient.length<=254
+  const tabs=['Předpis', ...(b ? ['Bonus'] : []), 'Vyúčtování', 'Historie']
   const body = signedMessage(
     [
       'Dobrý den,',
@@ -120,12 +127,13 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   )
   const issue = (op: string) =>
     run(async () => {
-      if (op === 'send' && !window.confirm('Vystavit a odeslat ' + title + ' na ' + to + '?')) return
-      const r = await request(op, { to, confirm: op === 'send' })
+      const r = await request(op, { to:recipient, confirm: op === 'send' })
       if (op === 'preview') {
+        setPreview(true)
         display(r)
         return
       }
+      display('')
       go('Historie')
       tell(states[r.state])
       await refresh()
@@ -133,9 +141,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   return (
     <section className="detail-form__section">
       <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 }}>
-        <strong>
-          {s.unit} · {s.tenant} · {annual ? s.year : row.period.slice(0, 7)}
-        </strong>
+        <h3 className="detail-form__section-title">{annual?'Vyúčtování '+s.year:'Předpis '+row.period.slice(5,7)+'/'+row.period.slice(0,4)}</h3>
         <div className="common-actions">
           {!pdf && (
             <>
@@ -154,18 +160,18 @@ export default function Statements({ id, close }: { id: string; close: () => voi
               {(annual || tab === 'Předpis') && (
                 <>
                   {icon('view', 'Náhled PDF', () => issue('preview'), disable)}
-                  {icon('download', 'Vystavit a uložit do historie', () => issue('issue'), disable)}
                   {icon(
                     'email',
-                    'Vystavit a odeslat e-mail',
+                    annual ? 'Odeslat vyúčtování e-mailem' : 'Odeslat předpis e-mailem',
                     () => issue('send'),
-                    disable || !to.trim() || !info.from,
+                    disable || !validRecipient || !info.from,
                   )}
                 </>
               )}
-              {icon('refresh', 'Obnovit', () => run(refresh), dirty)}
+              {(error || tab==='Historie') && icon('refresh', 'Obnovit', () => run(refresh), dirty)}
             </>
           )}
+          {pdf && preview && icon('download', 'Vystavit a uložit do historie', () => issue('issue'), disable)}
           {back}
         </div>
       </header>
@@ -180,24 +186,18 @@ export default function Statements({ id, close }: { id: string; close: () => voi
         </>
       ) : (
         <>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '12px 0' }}>
-            {['Předpis', ...(b ? ['Bonus'] : []), 'Vyúčtování', 'Historie'].map((t) => (
-              <button
-                type="button"
-                key={t}
-                disabled={busy || (dirty && t !== tab)}
-                aria-pressed={t === tab}
-                style={{ fontWeight: t === tab ? 700 : 400 }}
-                onClick={() => {
-                  go(t)
-                  warn('')
-                  tell('')
-                }}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          <DetailTabs items={tabs.map(t=>({id:'statement-'+t,label:t,disabled:busy || (dirty && t!==tab)}))}
+            activeId={'statement-'+tab} ariaLabel="Dokumenty předpisu"
+            onChange={key=>{go(key.slice('statement-'.length));warn('');tell('')}} />
+          {(annual || tab==='Předpis') && <div className="detail-form__grid detail-form__grid--narrow">
+            <label className="detail-form__field">Jednotka<input className="detail-form__input" value={s.unit} readOnly /></label>
+            <label className="detail-form__field">Nájemník<input className="detail-form__input" value={s.tenant} readOnly /></label>
+            {!annual && <>
+              <label className="detail-form__field">Zbývá uhradit<input className="detail-form__input" value={money(Math.max(0,row.balance))} readOnly /></label>
+              <label className="detail-form__field">Splatnost<input className="detail-form__input" value={row.due?czDate(row.due):'—'} readOnly /></label>
+              {!disable && !s.bank && <small role="status" style={{gridColumn:'1/-1'}}>Bez platebního QR. U smlouvy chybí ověřený účet nebo variabilní symbol. Předpis lze odeslat i tak.</small>}
+            </>}
+          </div>}
           {tab === 'Bonus' && b && (
             <form
               className="detail-form__grid detail-form__grid--narrow"
@@ -409,7 +409,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
             <p>
               {row.balance <= 0
                 ? 'Předpis nemá neuhrazený zůstatek.'
-                : 'Doplňte ověřený účet a VS u smlouvy.'}
+                : 'Zkontrolujte schválení a splatnost předpisu.'}
             </p>
           )}
           {(annual || tab === 'Předpis') && !disable && (
@@ -430,8 +430,8 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                   value={to}
                   onChange={(e) => address(e.target.value)}
                 />
-                {!to.trim() && <small role="alert">Pro odeslání doplňte e-mail adresáta.</small>}
-                {!annual && !s.bank && <small role="alert">Pro předpis s QR doplňte IBAN a variabilní symbol.</small>}
+                {!validRecipient && <small role="alert">Doplňte platný e-mail adresáta.</small>}
+                {!info.from && <small role="alert">Chybí nastavení odesílatele.</small>}
               </label>
               <label style={{ gridColumn: '1/-1' }}>
                 Text e-mailu
@@ -440,38 +440,16 @@ export default function Statements({ id, close }: { id: string; close: () => voi
             </div>
           )}
           {tab === 'Historie' && (
-            <div className="hb-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    {['Vystaveno', 'Dokument', 'Adresát', 'Stav', 'Výsledek odeslání', 'PDF'].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {info.history.map((h) => (
-                    <tr key={h.id}>
-                      <td>{time(h.issued)}</td>
-                      <td>
-                        <details>
-                          <summary>{h.subject}</summary>
-                          <p style={{ whiteSpace: 'pre-wrap' }}>{h.body}</p>
-                        </details>
-                      </td>
-                      <td>{h.recipient || '—'}</td>
-                      <td>{states[h.status]}</td>
-                      <td>{h.finished ? time(h.finished) : '—'}</td>
-                      <td>
-                        {icon('view', 'Otevřít dokument', () =>
-                          run(async () => display(await request('download', { ticket: h.id }))),
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ListView settingsKey="Statements.history" filterValue={filter} onFilterChange={search}
+              filterPlaceholder="Hledat dokument nebo adresáta" emptyText="Zatím žádné dokumenty."
+              columns={['PDF','Vystaveno','Dokument','Adresát','Stav','Výsledek odeslání'].map(key=>({key,label:key,width:key==='PDF'?64:key==='Dokument'?320:188}))}
+              rows={info.history.filter(h=>[h.subject,h.recipient,states[h.status],time(h.issued)].join(' ').toLowerCase().includes(filter.trim().toLowerCase())).map(h=>({
+                id:h.id,data:{PDF:icon('view','Otevřít dokument',()=>run(async()=>{
+                  setPreview(false)
+                  display(await request('download',{ticket:h.id}))
+                })),Vystaveno:time(h.issued),Dokument:<details><summary>{h.subject}</summary><p style={{whiteSpace:'pre-wrap'}}>{h.body}</p></details>,
+                Adresát:h.recipient||'—',Stav:states[h.status],'Výsledek odeslání':h.finished?time(h.finished):'—'}
+              }))} />
           )}
         </>
       )}

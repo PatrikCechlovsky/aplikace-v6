@@ -86,8 +86,8 @@ export async function POST(req: Request) {
     const summary = describeStatement(src, annual)
     if (annual && summary.year.incomplete)
       return fail('Zkontrolujte schválení všech předpisů, rozpis EL a náklady u vybraných služeb.')
-    if (!annual && (!src.bank || summary.amount <= 0 || !summary.row.due))
-      return fail('Pro předpis je nutný kladný zůstatek, splatnost a ověřený účet s VS u smlouvy.')
+    if (!annual && (!summary.row.valid || summary.amount <= 0 || !summary.row.due))
+      return fail('Předpis musí být platný, schválený, se splatností a kladným zůstatkem.')
     const sending = x.op === 'send',
       preview = x.op === 'preview'
     if (

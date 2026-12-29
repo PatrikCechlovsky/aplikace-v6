@@ -172,6 +172,7 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  assert.equal(model.requestAmounts(row).reduced,37200)
  assert.match(model.describeStatement(s,false).messages.join(' '),/dluh/)
  assert.ok((await pdf.makeStatement(s,false,'P1','abc')).length>500)
+ assert.ok((await pdf.makeStatement({...s,bank:null},false,'P2','abc')).length>500)
  row.bonus.available=false
  row.bonus.earned=800
  row.paid=38000
@@ -201,7 +202,16 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal(mail[0].reply_to,src.reply.email)
  assert.equal(mail[0].attachments[0].content,'UERG')
  assert.equal(events.at(-1).op,'finish')
+ src.bank=null
+ const noQR={...args,stamp:(await(await request('read')).json()).stamp}
+ assert.equal((await request('preview',noQR)).status,200)
+ assert.equal((await(await request('send',noQR)).json()).state,'accepted')
+ assert.match(mail[1].text,/sjednaným ve smlouvě/)
+ assert.doesNotMatch(mail[1].text,/IBAN/)
+ assert.equal(mail[1].attachments[0].content,'UERG')
+ src.rows[0].balance=0
+ assert.equal((await request('send',{...args,stamp:(await(await request('read')).json()).stamp})).status,400)
  src.rows[0].paid=100
  assert.equal((await request('send',args)).status,409)
- assert.equal(mail.length,1)
+ assert.equal(mail.length,2)
 })

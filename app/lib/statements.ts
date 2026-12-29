@@ -134,7 +134,7 @@ export function describeStatement(s: Source, annual: boolean) {
           money(due) +
           ' · splatnost ' +
           czDate(row.due),
-        s.bank ? 'IBAN ' + s.bank.iban + ' · VS ' + s.bank.vs : '',
+        s.bank ? 'IBAN ' + s.bank.iban + ' · VS ' + s.bank.vs : 'Platbu prosím proveďte způsobem sjednaným ve smlouvě. Platební QR není přiložen.',
       ]
   return { kind, period, title, messages: messages.filter(Boolean), amount: annual ? result : due, row, year }
 }
