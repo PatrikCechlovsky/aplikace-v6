@@ -5,6 +5,8 @@
 'use client'
 
 import React, { useCallback, useEffect, useState } from 'react'
+import {getIcon} from '@/app/UI/icons'
+import {useSheetBonus} from './EvidenceSheetDetailForm'
 import SheetPlan from './SheetPlan'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import EvidenceSheetDetailForm, { type EvidenceSheetFormValue } from './EvidenceSheetDetailForm'
@@ -66,11 +68,16 @@ export default function EvidenceSheetDetailFrame({
   const [pendingValue, setPendingValue] = useState<EvidenceSheetFormValue | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
 
+  const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus}=useSheetBonus(sheetId,sheet)
+  const dirty=!!pendingValue||changedBonus
+  const canEdit=!readOnly && !!sheet && !sheet.is_archived && ['draft','active'].includes(sheet.status)
   const handleSave = useCallback(async () => {
-    if (!sheet || !pendingValue) return
+    if (!sheet || !canEdit || !dirty) return
 
     setIsProcessing(true)
     try {
+      validate(pendingValue?.rentAmount ?? sheet.rent_amount)
+      if(pendingValue && sheet.status==='draft'){
       const patch: Partial<EvidenceSheetRow> = {
         valid_from: pendingValue.validFrom || null,
         valid_to: pendingValue.validTo || null,
@@ -82,6 +89,8 @@ export default function EvidenceSheetDetailFrame({
       const updated = await updateEvidenceSheet(sheet.id, patch)
       setSheet(updated)
       setPendingValue(null)
+      }
+      await saveBonus(!!pendingValue)
       toast.showSuccess('Evidenční list uložen')
       await onSheetUpdated?.()
     } catch (err: any) {
@@ -90,7 +99,7 @@ export default function EvidenceSheetDetailFrame({
     } finally {
       setIsProcessing(false)
     }
-  }, [sheet, pendingValue, toast, onSheetUpdated])
+  }, [sheet, pendingValue, toast, onSheetUpdated, canEdit,dirty,validate,saveBonus])
 
   const [section, setSection] = useState<DetailSectionId>('detail')
   const handleRelease = () => setSection('paymentPlan')
@@ -204,24 +213,25 @@ export default function EvidenceSheetDetailFrame({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-      {!isLocked && sheet.status === 'draft' && (
+      {canEdit && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 12, flexShrink: 0 }}>
           <button
             type="button"
             className="common-actions__btn"
             onClick={handleSave}
-            disabled={isProcessing || !pendingValue}
+            title="Uložit" disabled={isProcessing || !dirty}
           >
-            <span className="common-actions__label">Uložit</span>
+            {getIcon("save")}<span className="common-actions__label">Uložit</span>
           </button>
-          <button
+          {!isLocked && <button
             type="button"
             className="common-actions__btn"
+            title="Uvolnit"
             onClick={handleRelease}
             disabled={isProcessing}
           >
-            <span className="common-actions__label">Uvolnit</span>
-          </button>
+            {getIcon("check")}<span className="common-actions__label">Uvolnit</span>
+          </button>}
         </div>
       )}
       <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'hidden' }}>
@@ -242,6 +252,8 @@ export default function EvidenceSheetDetailFrame({
           detailContent: (
             <EvidenceSheetDetailForm
               sheet={sheet}
+              bonus={bonus} onBonus={setBonus} bonusLocked={!canEdit||isProcessing} bonusError={bonusError}
+              savingRequired={dirty||isProcessing} onPlan={canEdit?()=>setSection('paymentPlan'):undefined}
               contractNumber={contractNumber}
               contractSignedAt={contractSignedAt}
               contractValidTo={contractValidTo}
@@ -265,7 +277,7 @@ export default function EvidenceSheetDetailFrame({
               onCountChange={setUsersCount}
             />
           ),
-          paymentPlanContent: pendingValue ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan links={{sheet_number:sheet.sheet_number,tenant_name:tenantLabel ?? undefined,unit_name:unitName ?? undefined,property_name:propertyName ?? undefined,owner_name:landlordName ?? undefined}} key={sheet.id} id={sheet.id} readOnly={readOnly} onActivated={()=>{
+          paymentPlanContent: dirty ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan links={{sheet_number:sheet.sheet_number,tenant_name:tenantLabel ?? undefined,unit_name:unitName ?? undefined,property_name:propertyName ?? undefined,owner_name:landlordName ?? undefined}} key={sheet.id} id={sheet.id} readOnly={readOnly} onActivated={()=>{
                 setSheet({...sheet,status:'active'})
                 setPendingValue(null)
                 void onSheetUpdated?.()

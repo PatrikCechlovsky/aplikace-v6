@@ -5,6 +5,8 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { supabase } from '@/app/lib/supabaseClient'
+import { getIcon } from '@/app/UI/icons'
 import type { EvidenceSheetRow } from '@/app/lib/services/contractEvidenceSheets'
 
 export type EvidenceSheetFormValue = {
@@ -22,7 +24,55 @@ export type EvidenceSheetFormValue = {
 
 type SheetOption = { id: string; label: string }
 
+export type BonusFields = { amount: string; day: string; debt_free: boolean; enabled: boolean }
+export function useSheetBonus(sheetId:string,sheet:EvidenceSheetRow|null) {
+  const [bonus, setBonus] = useState<BonusFields | null>(null)
+  const [original, remember] = useState<BonusFields | null>(null)
+  const [bonusError, setBonusError] = useState('')
+  const changedBonus = !!bonus && JSON.stringify(bonus) !== JSON.stringify(original)
+  useEffect(() => {
+    let live = true
+    setBonus(null)
+    remember(null)
+    setBonusError('')
+    if (!sheet) return
+    void supabase.rpc('sheet_plan', {p_sheet:sheetId,p_op:'read',p:{}}).then(({data,error})=>{
+      if(!live) return
+      if(error || !data || !('rule' in data)){
+        setBonusError(error?.message || 'Nastavení bonusu není dostupné. Zkontrolujte SQL 133.')
+        return
+      }
+      const r=data.rule
+      const value={enabled:!!r?.amount,amount:r?.amount?String(r.amount):'',day:String(r?.day||17),debt_free:r?.debt_free??true}
+      setBonus(value)
+      remember(value)
+    })
+    return ()=>{live=false}
+  },[sheetId,sheet?.id,sheet?.valid_from])
+
+  function validate(rent:number|null){
+    if (!bonus?.enabled) return
+    const amount=Number(bonus.amount),day=Number(bonus.day)
+    if (!(amount>0) || amount>Number(rent) || !Number.isInteger(day) || day<1 || day>31 || Number(amount.toFixed(2))!==amount)
+      throw Error('Zkontrolujte částku bonusu a den v měsíci.')
+  }
+  async function saveBonus(otherSaved:boolean) {
+    if(!changedBonus||!bonus)return
+    const {error}=await supabase.rpc('bonus_settings',{target:sheetId,mode:'sheet',settings:{
+      amount:bonus.enabled?Number(bonus.amount):0,day:bonus.enabled?Number(bonus.day):17,debt_free:bonus.debt_free}})
+    if(error) throw Error((otherSaved?'Údaje EL byly uloženy, bonus se neuložil. ':'')+error.message)
+    remember(bonus)
+  }
+  return {bonus,setBonus,bonusError,changedBonus,validate,saveBonus}
+}
+
 type Props = {
+  bonus: BonusFields | null
+  bonusLocked: boolean
+  onBonus: (value: BonusFields) => void
+  onPlan?: () => void
+  savingRequired: boolean
+  bonusError: string
   sheet: EvidenceSheetRow
   contractNumber: string | null
   contractSignedAt: string | null
@@ -47,7 +97,7 @@ function safeNumber(value: any): number | null {
 }
 
 export default function EvidenceSheetDetailForm({
-  sheet,
+  sheet, bonus, bonusLocked, onBonus, onPlan, savingRequired, bonusError,
   contractNumber,
   contractSignedAt,
   contractValidTo,
@@ -229,6 +279,44 @@ export default function EvidenceSheetDetailForm({
             <input className="detail-form__input detail-form__input--readonly" value={formVal.totalAmount} readOnly />
           </div>
         </div>
+        {bonusError && <p role="status">{bonusError}</p>}
+        {bonus && (
+          <div className="detail-form__grid detail-form__grid--narrow">
+            <label className="detail-form__field">
+              <span className="detail-form__label">Sleva za včasnou úhradu</span>
+              <span><input type="checkbox" checked={bonus.enabled} disabled={bonusLocked}
+                onChange={e => onBonus({...bonus, enabled:e.target.checked})} /> Poskytovat bonus</span>
+            </label>
+            {bonus.enabled && <>
+              <label className="detail-form__field">
+                <span className="detail-form__label">Bonus v Kč</span>
+                <input className="detail-form__input" type="number" step="0.01" min="0.01"
+                  max={formVal.rentAmount ?? 0} value={bonus.amount} readOnly={bonusLocked}
+                  onChange={e => onBonus({...bonus,amount:e.target.value})} />
+              </label>
+              <label className="detail-form__field">
+                <span className="detail-form__label">Den bonusu v předchozím měsíci</span>
+                <input className="detail-form__input" type="number" min="1" max="31" value={bonus.day} readOnly={bonusLocked}
+                  onChange={e => onBonus({...bonus,day:e.target.value})} />
+              </label>
+              <label className="detail-form__field">
+                <span className="detail-form__label">Po slevě (Kč)</span>
+                <input className="detail-form__input detail-form__input--readonly" readOnly
+                  value={((formVal.rentAmount ?? 0) + formVal.servicesTotal - Number(bonus.amount)).toFixed(2)} />
+              </label>
+              <label><input type="checkbox" checked={bonus.debt_free} disabled={bonusLocked}
+                onChange={e=>onBonus({...bonus,debt_free:e.target.checked})} /> Vyžadovat bezdlužnost k termínu bonusu</label>
+            </>}
+          </div>
+        )}
+        {onPlan && <div className="detail-form__grid detail-form__grid--narrow">
+          <label className="detail-form__field">
+            <span className="detail-form__label">Platební plán</span>
+            <button type="button" className="common-actions__btn" title={savingRequired?'Nejdříve uložte EL':'Připravit měsíční předpisy'}
+              aria-label="Připravit měsíční předpisy" disabled={savingRequired} onClick={onPlan}>{getIcon('payments')}</button>
+          </label>
+          {!bonusLocked && <small>Změna bonusu se použije pro návrhy a nové měsíce. Schválené předpisy zůstanou beze změny.</small>}
+        </div>}
       </div>
 
       <div className="detail-form__section">

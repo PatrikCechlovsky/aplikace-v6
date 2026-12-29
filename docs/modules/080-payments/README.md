@@ -231,10 +231,14 @@ Spustit po migraci 132 včetně. Kontroly bonus, dokumenty a pouze_server mají 
 První spuštění nemění žádné částky, existující smlouvy, EL ani úhrady. Nové smlouvy nabízejí
 25. den předchozího měsíce. Platné smlouvy používají uloženou splatnost.
 
-1. V EL otevřete Platební plán a ikonu Bonus za včasnou úhradu. V editaci zadáte pevnou částku,
+1. V EL otevřete Detail → Finance, zapněte tužku a zaškrtněte Poskytovat bonus. Zadejte pevnou částku,
    den v předchozím měsíci (výchozí 17. včetně) a požadavek bezdlužnosti. Uložení aktualizuje
    návrhy a nově vytvořené měsíce. Zkontrolujte i starší návrhy před schválením.
    Schválené měsíce zůstávají beze změny. Při kopírování zkontrolujte i převzatý bonus.
+   Uložte hlavní disketou. Z Financí otevřete Připravit měsíční předpisy. Prázdný plán
+   aktivního EL nabídne vytvoření návrhů, u konceptu nejprve zkontrolujte aktivaci.
+   V existujícím plánu doplní plus chybějící měsíce. Zaškrtněte návrhy, ověřte částky
+   a schvalte výběr. Obálka u schváleného řádku otevře přípravu e-mailu i bez úhrady.
 2. V Platby → Předpisy nájemníků otevřete schválený měsíc a obálku v detailu.
    Bonus se počítá z úhrad s datem přijetí nejpozději v den bonusu. Při požadavku bezdlužnosti
    se vyhodnotí dřívější platné schválené předpisy stejného pronajímatele a nájemníka splatné

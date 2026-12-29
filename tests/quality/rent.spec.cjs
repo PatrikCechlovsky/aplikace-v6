@@ -273,12 +273,12 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
         if (args.p_op === 'read')
           return {
             data: {
-              sheet: 'a',
+              sheet: args.p_sheet,
               status: 'active',
               start: '2026-01-01',
               end: '2026-12-31',
               day: 25,
-              rows,
+              rows: args.p_sheet==='empty'?[]:rows,
               events: [
                 { op: 'approve', date: '2026-03-01T10:00:00Z', before: rows[2], after: rows[2] },
                 { op: 'generate', date: '2026-01-01T10:00:00Z', after: rows[0] },
@@ -346,11 +346,6 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
     ),
   )
   await expect(page.locator('tbody tr')).toHaveCount(3)
-  await page.getByTitle('Bonus za včasnou úhradu').click()
-  await page.getByLabel('Poskytovat bonus').check()
-  await expect(page.getByLabel('Den bonusu v předchozím měsíci')).toHaveValue('17')
-  await page.getByLabel('Bonus v Kč').fill('80')
-  await page.getByTitle('Zavřít',{exact:true}).click()
   await expect(page.getByText('Historie předpisu')).toHaveCount(0)
   await page.getByText('03/2026', { exact: true }).click()
   await expect(page.getByLabel('Schváleno dne')).toHaveValue(/11:00:00/)
@@ -358,6 +353,7 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
   await page.getByText('Vazby', { exact: true }).click()
   await expect(page.getByLabel('Nájemník')).toHaveValue('Eva')
   await page.getByText('Základní údaje', { exact: true }).click()
+  await expect(page.getByTitle('Připravit předpis k odeslání')).toBeVisible()
   await page.getByTitle('Odschválit').click()
   await expect(page.getByLabel('Důvod změny')).toHaveAttribute('required', '')
   await expect(page.getByTitle('Historie plánu')).toHaveCount(0)
@@ -390,6 +386,14 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
   await page.getByTitle('Vytvořit plán').click()
   await expect.poll(() => page.evaluate(() => window.last.p_op)).toBe('generate')
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.evaluate(()=>{
+    const node=document.createElement('aside')
+    document.body.appendChild(node)
+    window.ReactDOM.createRoot(node).render(window.React.createElement(window.exports.default,{id:'empty',readOnly:false}))
+  })
+  await expect(page.locator('aside').getByLabel('Rozsah')).toHaveValue('all')
+  await page.locator('aside').getByTitle('Vytvořit plán').click()
+  await expect.poll(()=>page.evaluate(()=>window.last.p_sheet)).toBe('empty')
 })
 
 test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', async ({ page }) => {
@@ -408,6 +412,11 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
       },
     }
     const api = {
+      supabase:{rpc:async (fn,p)=>{
+        if(fn==='sheet_plan')return {data:{rule:null}}
+        window.savedRule=p.settings
+        return {data:null}
+      }},
       getEvidenceSheet: async () => ({
         contract_id: 'c',
         sheet_number: 1,
@@ -434,8 +443,8 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
         : n.includes('logger')
           ? () => console
           : n.includes('DetailView')
-            ? (p) => (p.initialActiveId === 'paymentPlan' ? p.ctx.paymentPlanContent : null)
-            : n.includes('SheetPlan')
+            ? (p) => (p.initialActiveId === 'paymentPlan' ? p.ctx.paymentPlanContent : p.ctx.detailContent)
+            : n.includes('EvidenceSheetDetailForm')?window.formModule:n.includes('SheetPlan')
               ? (p) => el('output', {}, p.readOnly ? 'read' : 'edit')
               : n.startsWith('.')
                 ? () => null
@@ -447,6 +456,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
                     formatDateTime: () => '',
                   }
   })
+  await page.addScriptTag({content:'(function(exports){'+ts.transpileModule(fs.readFileSync(path.join(root,'app/modules/060-smlouva/components/EvidenceSheetDetailForm.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}}).outputText+'\nwindow.formModule=exports;})({});'})
   await page.addScriptTag({
     content:
       '(function(){' +
@@ -486,6 +496,12 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
   await expect(page.getByTitle('Upravit')).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.actions)).toEqual(['add', 'duplicate', 'edit', 'close'])
   await page.evaluate(() => window.invoke('edit'))
+  await page.getByLabel('Poskytovat bonus').check()
+  await expect(page.getByLabel('Den bonusu v předchozím měsíci')).toHaveValue('17')
+  await page.getByLabel('Bonus v Kč').fill('80')
+  await page.evaluate(()=>window.invoke('save'))
+  await expect.poll(()=>page.evaluate(()=>window.savedRule?.amount)).toBe(80)
+  await page.getByTitle('Připravit měsíční předpisy').click()
   await expect(page.locator('output')).toHaveText('edit')
   await page.getByTitle('Kopírovat EL').click()
   await expect.poll(() => page.evaluate(() => window.copied)).toBe('a')

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import PaymentList from '@/app/UI/PaymentList'
+import Statements from '../../080-platby/tiles/Statements'
 import RentTile from '../../080-platby/tiles/RentTile'
 import BillForm from './BillForm'
 import ListView from '@/app/UI/ListView'
@@ -94,9 +95,6 @@ export default function SheetPlan({
   readOnly: boolean
   onActivated: () => void
 }) {
-  const ruleForm = React.useRef<HTMLFormElement>(null)
-  const [rules, configure] = useState(false)
-  const [enabled, enable] = useState(false)
   const [plan, set] = useState<Plan>()
   const [error, warn] = useState('')
   const [notice, info] = useState('')
@@ -126,6 +124,9 @@ export default function SheetPlan({
       }
       const p = data as Plan
       set(p)
+      if (!readOnly && !revision && !p.rows.length) {
+        go(p.status === 'draft' ? 'activate' : p.status === 'active' ? 'generate' : '')
+      }
       start(p.start.slice(0, 7))
       end(p.end?.slice(0, 7) || shift(p.start.slice(0, 7), 11))
       choose(p.end ? 'all' : 'custom')
@@ -134,113 +135,9 @@ export default function SheetPlan({
     return () => {
       live = false
     }
-  }, [id, revision])
+  }, [id, revision, readOnly])
   if (!plan || plan.sheet !== id) return <p role="status">{error || 'Načítám plán…'}</p>
   const p = plan
-  if (rules)
-    return (
-      <section className="detail-form">
-        <div className="detail-form__section-title">
-          Bonus za včasnou úhradu
-          <span className="common-actions">
-            {!readOnly && (
-              <Icon
-                icon="save"
-                title="Uložit pravidla bonusu"
-                disabled={busy}
-                click={() => ruleForm.current?.requestSubmit()}
-              />
-            )}
-            <Icon
-              icon="close"
-              title="Zavřít"
-              click={() => {
-                configure(false)
-                warn('')
-              }}
-            />
-          </span>
-        </div>
-        <form
-          ref={ruleForm}
-          onSubmit={async (e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            const f = new FormData(e.currentTarget)
-            lock(true)
-            const { error } = await supabase.rpc('bonus_settings', {
-              target: id,
-              mode: 'sheet',
-              settings: {
-                amount: enabled ? Number(f.get('amount')) : 0,
-                day: enabled ? Number(f.get('day')) : 17,
-                debt_free: f.has('debt'),
-              },
-            })
-            lock(false)
-            if (error) warn(error.message)
-            else {
-              configure(false)
-              load((x) => x + 1)
-            }
-          }}
-        >
-          <div className="detail-form__grid detail-form__grid--narrow">
-            <label>
-              <input
-                disabled={readOnly}
-                type="checkbox"
-                checked={enabled}
-                onChange={(e) => enable(e.target.checked)}
-              />{' '}
-              Poskytovat bonus
-            </label>
-            {enabled && (
-              <>
-                <label className="detail-form__field">
-                  Bonus v Kč
-                  <input
-                    className="detail-form__input"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    max={p.rent}
-                    required
-                    name="amount"
-                    readOnly={readOnly}
-                    defaultValue={p.rule?.amount || ''}
-                  />
-                </label>
-                <label className="detail-form__field">
-                  Den bonusu v předchozím měsíci
-                  <input
-                    className="detail-form__input"
-                    type="number"
-                    min="1"
-                    max={p.day || 31}
-                    name="day"
-                    required
-                    readOnly={readOnly}
-                    defaultValue={p.rule?.day || 17}
-                  />
-                </label>
-                <label>
-                  <input
-                    disabled={readOnly}
-                    type="checkbox"
-                    name="debt"
-                    defaultChecked={p.rule?.debt_free ?? true}
-                  />{' '}
-                  Vyžadovat bezdlužnost k termínu bonusu
-                </label>
-              </>
-            )}
-          </div>
-          <p>Platí pro návrhy a nově vytvořené měsíce tohoto EL. Schválené předpisy zůstávají beze změny.</p>
-          {error && <p role="alert">{error}</p>}
-        </form>
-      </section>
-    )
   const draft = p.status === 'draft'
   const low = p.start.slice(0, 7),
     high = p.end?.slice(0, 7)
@@ -346,6 +243,9 @@ export default function SheetPlan({
       <Icon icon="eye" title="Zobrazit předpis" disabled={!row} click={() => enter('detail')} />
       {!readOnly && !draft && (
         <>
+          {row?.confirmed && row.valid && !row.cancelled && p.status === 'active' && (
+            <Icon icon="email" title="Připravit předpis k odeslání" click={() => enter('statement')} />
+          )}
           {row?.confirmed && row.paid > 0 && row.valid && !row.cancelled && p.status === 'active' ? (
             <Icon icon="payments" title="Upravit úhrady předpisu" click={() => enter('receipts')} />
           ) : (
@@ -420,6 +320,9 @@ export default function SheetPlan({
               : 'Návrh'}
     </span>
   )
+  if (action === 'statement' && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active') {
+    return <section className="hb-rent detail-form"><Statements id={row.id} close={() => load(v => v + 1)} /></section>
+  }
   if (
     (action === 'detail' || action === 'receipts') &&
     row?.confirmed &&
@@ -446,7 +349,12 @@ export default function SheetPlan({
       {action && (
         <header>
           <b>{names[action]}</b>
-          <div className="common-actions">{back}</div>
+          <div className="common-actions">
+            {action === 'detail' && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active' && (
+              <Icon icon="email" title="Připravit předpis k odeslání" click={() => enter('statement')} />
+            )}
+            {back}
+          </div>
         </header>
       )}
       {notice && <p role="status">{notice}</p>}
@@ -710,14 +618,6 @@ export default function SheetPlan({
             }}
             toolbarRightSlot={
               <>
-                <Icon
-                  icon="discount"
-                  title="Bonus za včasnou úhradu"
-                  click={() => {
-                    enable(!!p.rule?.amount)
-                    configure(true)
-                  }}
-                />
                 {draft && <span title="Koncept EL. Před aktivací uložte úpravy EL.">⚠️</span>}
                 {p.status === 'active' && (!high || gap <= high) && days <= 60 && (
                   <span
