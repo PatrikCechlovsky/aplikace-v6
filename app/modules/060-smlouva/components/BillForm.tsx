@@ -15,6 +15,8 @@ const money = (n: number) => n.toLocaleString('cs-CZ', { style: 'currency', curr
 const date = (v: string) => v?.split('-').reverse().join('.') || '—'
 type Props = {
   bill: {
+    bonus?: import('@/app/lib/bonus').Bonus
+
     id: string
     cancelled?: string
     change_reason?: string
@@ -169,7 +171,7 @@ export default function BillForm({
       live = false
     }
   }, [tab, customReceipts, b.id, b.sheet, b.confirmed, b.cancelled])
-  const balance = b.rent + b.services - b.paid
+  const balance = b.rent + b.services - (b.bonus?.earned || 0) - b.paid
   const fields = {
     ...links,
     'Stav úhrady':
@@ -185,8 +187,22 @@ export default function BillForm({
     Období: b.period.slice(5, 7) + '/' + b.period.slice(0, 4),
     Splatnost: date(b.due || ''),
     Nájemné: money(b.rent),
+    ...(b.bonus
+      ? {
+          'Možný bonus': money(b.bonus.amount),
+          'Termín bonusu': date(b.bonus.deadline),
+          'Přiznaný bonus': money(b.bonus.earned),
+          Podmínky: b.bonus.blocked
+            ? 'Pozastaveno'
+            : b.bonus.earned
+              ? 'Splněno'
+              : b.bonus.available
+                ? 'Čeká na splnění'
+                : 'Nesplněno',
+        }
+      : {}),
     Služby: money(b.services),
-    Celkem: money(b.rent + b.services),
+    Celkem: money(b.rent + b.services - (b.bonus?.earned || 0)),
     Uhrazeno: money(b.paid),
     [balance < 0 ? 'Přeplatek' : 'Zbývá']: money(b.cancelled ? 0 : Math.abs(balance)),
     ...(b.cancelled

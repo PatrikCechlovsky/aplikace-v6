@@ -25,6 +25,8 @@ type EventRow = {
   actor: string
 }
 type Info = {
+  bonus?: import('@/app/lib/bonus').Bonus
+
   sender: string
   reply?: PaymentReply
   account: string
@@ -164,7 +166,7 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
     title(draft.subject)
     edit(draft.body)
     setQR(false)
-    setBonus('')
+    setBonus(i.bonus?.earned ? String(i.bonus.earned) : '')
     setBalance(true)
     setLate(false)
     attempt(crypto.randomUUID())

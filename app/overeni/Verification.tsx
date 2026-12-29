@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { czAmount, czDate, periodLabel } from '../lib/receiptText'
 import styles from './verification.module.css'
 const labels = {
+  issued: 'Vystavený dokument',
   idle: 'Ověření potvrzení',
   loading: 'Ověřuji potvrzení…',
   valid: 'Platné potvrzení',
@@ -11,7 +12,7 @@ const labels = {
   unknown: 'Potvrzení se nepodařilo ověřit',
   limited: 'Příliš mnoho pokusů. Počkejte minutu.',
   unavailable: 'Ověření je dočasně nedostupné',
-  invalid: 'Vyberte PDF do 1 MB',
+  invalid: 'Vyberte PDF do 3 MB',
 }
 type Result = {
   state: keyof typeof labels
@@ -40,7 +41,7 @@ export default function Verification() {
     try {
       let digest
       if (file) {
-        if (!file.size || file.size > 1000000 || !file.name.toLowerCase().endsWith('.pdf'))
+        if (!file.size || file.size > 3000000 || !file.name.toLowerCase().endsWith('.pdf'))
           return update({ state: 'invalid' })
         const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
         digest = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')
@@ -72,7 +73,7 @@ export default function Verification() {
     <main className={styles.page}>
       <article>
         <header>
-          Homeberry <span>Ověření platby</span>
+          Homeberry <span>Ověření dokumentu</span>
         </header>
         <section aria-live="polite">
           <h1
@@ -101,10 +102,10 @@ export default function Verification() {
                   'Stav dokladu': labels[state],
                   Číslo: result.number,
                   Vystaveno: czDate(result.issued!),
-                  'Datum úhrady': czDate(result.date!),
-                  Období: periodLabel(result.period!),
-                  'Druh úhrady': result.kind,
-                  Částka: czAmount(result.amount!),
+                  ...(result.date ? { 'Datum úhrady': czDate(result.date) } : {}),
+                  Období: result.period?.length === 4 ? result.period : periodLabel(result.period!),
+                  'Druh dokumentu': result.kind,
+                  [state === 'issued' ? 'Částka při vystavení' : 'Částka']: czAmount(result.amount!),
                 }).map(([k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>

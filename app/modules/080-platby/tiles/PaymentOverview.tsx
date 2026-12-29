@@ -76,11 +76,13 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
             place: b.unit_name,
             party: b.tenant_name,
             due: b.due,
-            total: b.rent + b.services,
+            total: b.rent + b.services - (b.bonus?.earned || 0),
             paid: b.paid,
             currency: 'CZK',
             direction: 'Příjem',
-            state: b.valid ? status(!b.confirmed, b.paid, b.rent + b.services, b.due) : 'Zkontrolovat EL',
+            state: b.valid
+              ? status(!b.confirmed, b.paid, b.rent + b.services - (b.bonus?.earned || 0), b.due)
+              : 'Zkontrolovat EL',
             source: b.cislo_smlouvy,
           }))
         const outgoing = costs

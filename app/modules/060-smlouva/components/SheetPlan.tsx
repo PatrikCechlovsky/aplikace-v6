@@ -10,6 +10,8 @@ import ListView from '@/app/UI/ListView'
 import './sheet-plan.css'
 
 type Row = BillLinks & {
+  bonus?: import('@/app/lib/bonus').Bonus
+
   cancelled?: string
   change_reason?: string
   sheet?: string
@@ -26,6 +28,7 @@ type Row = BillLinks & {
   reason: string | null
 }
 type Plan = {
+  rule?: { amount: number; day: number; debt_free: boolean } | null
   sheet: string
   status: string
   start: string
@@ -40,7 +43,8 @@ type Plan = {
 const money = (n: number) => n.toLocaleString('cs-CZ', { style: 'currency', currency: 'CZK' })
 const fmt = (d: string | null) => (d ? d.split('-').reverse().join('.') : '—')
 const month = (d: string) => d.slice(5, 7) + '/' + d.slice(0, 4)
-const total = (rows: Row[]) => money(rows.reduce((a, x) => a + x.rent + x.services, 0))
+const total = (rows: Row[]) =>
+  money(rows.reduce((a, x) => a + x.rent + x.services - (x.bonus?.earned || 0), 0))
 const shift = (ym: string, n: number) =>
   new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1)).toISOString().slice(0, 7)
 const names: Record<string, string> = {
@@ -90,6 +94,9 @@ export default function SheetPlan({
   readOnly: boolean
   onActivated: () => void
 }) {
+  const ruleForm = React.useRef<HTMLFormElement>(null)
+  const [rules, configure] = useState(false)
+  const [enabled, enable] = useState(false)
   const [plan, set] = useState<Plan>()
   const [error, warn] = useState('')
   const [notice, info] = useState('')
@@ -122,7 +129,7 @@ export default function SheetPlan({
       start(p.start.slice(0, 7))
       end(p.end?.slice(0, 7) || shift(p.start.slice(0, 7), 11))
       choose(p.end ? 'all' : 'custom')
-      setDay(String(p.day || ''))
+      setDay(String(p.day || 25))
     })
     return () => {
       live = false
@@ -130,6 +137,110 @@ export default function SheetPlan({
   }, [id, revision])
   if (!plan || plan.sheet !== id) return <p role="status">{error || 'Načítám plán…'}</p>
   const p = plan
+  if (rules)
+    return (
+      <section className="detail-form">
+        <div className="detail-form__section-title">
+          Bonus za včasnou úhradu
+          <span className="common-actions">
+            {!readOnly && (
+              <Icon
+                icon="save"
+                title="Uložit pravidla bonusu"
+                disabled={busy}
+                click={() => ruleForm.current?.requestSubmit()}
+              />
+            )}
+            <Icon
+              icon="close"
+              title="Zavřít"
+              click={() => {
+                configure(false)
+                warn('')
+              }}
+            />
+          </span>
+        </div>
+        <form
+          ref={ruleForm}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            const f = new FormData(e.currentTarget)
+            lock(true)
+            const { error } = await supabase.rpc('bonus_settings', {
+              target: id,
+              mode: 'sheet',
+              settings: {
+                amount: enabled ? Number(f.get('amount')) : 0,
+                day: enabled ? Number(f.get('day')) : 17,
+                debt_free: f.has('debt'),
+              },
+            })
+            lock(false)
+            if (error) warn(error.message)
+            else {
+              configure(false)
+              load((x) => x + 1)
+            }
+          }}
+        >
+          <div className="detail-form__grid detail-form__grid--narrow">
+            <label>
+              <input
+                disabled={readOnly}
+                type="checkbox"
+                checked={enabled}
+                onChange={(e) => enable(e.target.checked)}
+              />{' '}
+              Poskytovat bonus
+            </label>
+            {enabled && (
+              <>
+                <label className="detail-form__field">
+                  Bonus v Kč
+                  <input
+                    className="detail-form__input"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={p.rent}
+                    required
+                    name="amount"
+                    readOnly={readOnly}
+                    defaultValue={p.rule?.amount || ''}
+                  />
+                </label>
+                <label className="detail-form__field">
+                  Den bonusu v předchozím měsíci
+                  <input
+                    className="detail-form__input"
+                    type="number"
+                    min="1"
+                    max={p.day || 31}
+                    name="day"
+                    required
+                    readOnly={readOnly}
+                    defaultValue={p.rule?.day || 17}
+                  />
+                </label>
+                <label>
+                  <input
+                    disabled={readOnly}
+                    type="checkbox"
+                    name="debt"
+                    defaultChecked={p.rule?.debt_free ?? true}
+                  />{' '}
+                  Vyžadovat bezdlužnost k termínu bonusu
+                </label>
+              </>
+            )}
+          </div>
+          <p>Platí pro návrhy a nově vytvořené měsíce tohoto EL. Schválené předpisy zůstávají beze změny.</p>
+          {error && <p role="alert">{error}</p>}
+        </form>
+      </section>
+    )
   const draft = p.status === 'draft'
   const low = p.start.slice(0, 7),
     high = p.end?.slice(0, 7)
@@ -516,11 +627,14 @@ export default function SheetPlan({
                     raw: r,
                     data: {
                       ...cells(r),
+                      'Možný bonus': r.bonus ? money(r.bonus.amount) : '—',
+                      'Termín bonusu': r.bonus ? fmt(r.bonus.deadline) : '—',
+                      Přiznáno: r.bonus ? money(r.bonus.earned) : '—',
                       Období: month(r.period),
                       Splatnost: fmt(r.due),
                       Nájemné: money(r.rent),
                       Služby: money(r.services),
-                      Celkem: <b>{money(r.rent + r.services)}</b>,
+                      Celkem: <b>{money(r.rent + r.services - (r.bonus?.earned || 0))}</b>,
                       Uhrazeno: money(r.paid),
                       Stav: statusBadge(r),
                       Schváleno: approved(r),
@@ -596,6 +710,14 @@ export default function SheetPlan({
             }}
             toolbarRightSlot={
               <>
+                <Icon
+                  icon="discount"
+                  title="Bonus za včasnou úhradu"
+                  click={() => {
+                    enable(!!p.rule?.amount)
+                    configure(true)
+                  }}
+                />
                 {draft && <span title="Koncept EL. Před aktivací uložte úpravy EL.">⚠️</span>}
                 {p.status === 'active' && (!high || gap <= high) && days <= 60 && (
                   <span
@@ -663,6 +785,9 @@ export default function SheetPlan({
                 'Uhrazeno',
                 'Zbývá',
                 'Stav úhrady',
+                'Možný bonus',
+                'Termín bonusu',
+                'Přiznáno',
                 'Stav',
                 ...(status === 'cancelled' ? ['Zrušeno dne', 'Důvod zrušení'] : []),
                 'Schváleno',
@@ -697,6 +822,9 @@ export default function SheetPlan({
               raw: r,
               data: {
                 ...cells(r),
+                'Možný bonus': r.bonus ? money(r.bonus.amount) : '—',
+                'Termín bonusu': r.bonus ? fmt(r.bonus.deadline) : '—',
+                Přiznáno: r.bonus ? money(r.bonus.earned) : '—',
                 Schváleno: approved(r),
                 'Zrušeno dne': r.cancelled
                   ? new Date(r.cancelled).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })
@@ -724,17 +852,17 @@ export default function SheetPlan({
                   </button>
                 ),
                 Splatnost: fmt(r.due),
-                Celkem: money(r.rent + r.services),
+                Celkem: money(r.rent + r.services - (r.bonus?.earned || 0)),
                 Uhrazeno: money(r.paid),
                 Nájemné: money(r.rent),
                 Služby: money(r.services),
-                Zbývá: r.cancelled ? '—' : money(r.rent + r.services - r.paid),
+                Zbývá: r.cancelled ? '—' : money(r.rent + r.services - (r.bonus?.earned || 0) - r.paid),
                 'Stav úhrady':
                   !r.confirmed || !r.valid || r.cancelled
                     ? '—'
-                    : r.paid > r.rent + r.services
+                    : r.paid > r.rent + r.services - (r.bonus?.earned || 0)
                       ? 'Přeplatek'
-                      : r.paid === r.rent + r.services
+                      : r.paid === r.rent + r.services - (r.bonus?.earned || 0)
                         ? 'Uhrazeno'
                         : r.paid
                           ? 'Částečně'

@@ -5,7 +5,7 @@ import ColumnsDrawer from '@/app/UI/ListViewColumnsDrawer'
 import { applyColumnPrefs, loadViewPrefs, saveViewPrefs, type ViewPrefs } from '@/app/lib/services/viewPrefs'
 import { supabase } from '@/app/lib/supabaseClient'
 
-type Bill = { rent: number; services: number; paid: number }
+type Bill = { bonus?: { earned: number }; rent: number; services: number; paid: number }
 type Props<T> = ListViewProps<T> & {
   scope: string
   amounts: Bill[]
@@ -62,8 +62,8 @@ export default function PaymentList<T>({
       a.rent += b.rent
       a.services += b.services
       a.paid += b.paid
-      a.total += b.rent + b.services
-      a.balance += b.rent + b.services - b.paid
+      a.total += b.rent + b.services - (b.bonus?.earned || 0)
+      a.balance += b.rent + b.services - (b.bonus?.earned || 0) - b.paid
       return a
     },
     { rent: 0, services: 0, paid: 0, total: 0, balance: 0 },

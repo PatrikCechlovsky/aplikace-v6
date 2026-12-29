@@ -346,6 +346,11 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
     ),
   )
   await expect(page.locator('tbody tr')).toHaveCount(3)
+  await page.getByTitle('Bonus za včasnou úhradu').click()
+  await page.getByLabel('Poskytovat bonus').check()
+  await expect(page.getByLabel('Den bonusu v předchozím měsíci')).toHaveValue('17')
+  await page.getByLabel('Bonus v Kč').fill('80')
+  await page.getByTitle('Zavřít',{exact:true}).click()
   await expect(page.getByText('Historie předpisu')).toHaveCount(0)
   await page.getByText('03/2026', { exact: true }).click()
   await expect(page.getByLabel('Schváleno dne')).toHaveValue(/11:00:00/)
@@ -726,4 +731,30 @@ test('080 • veřejný odkaz a místní porovnání souboru bez přihlášení'
   expect(calls.at(-1)).toEqual({token,file:require('node:crypto').createHash('sha256').update('test').digest('hex')})
   await page.getByText('Ověřit jiný doklad').click()
   await expect(page.getByRole('heading',{name:'Ověření potvrzení'})).toBeVisible()
+})
+
+test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',async({page})=>{
+  await page.setContent('<main></main>')
+  for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
+  await page.evaluate(()=>{
+    const src={target:'a',today:'2027-01-01',year:2027,unit:'Byt',owner:'Majitel',tenant:'Nájemník',reply:{name:'Správce',email:'agent@example.invalid'},bank:{iban:'CZ7603000000000076327632',vs:'001'},rows:[{id:'a',valid:true,period:'2027-02-01',due:'2027-01-25',rent:200,services:100,balance:300,paid:0,lines:[{name:'Voda',amount:100}]}],items:[]}
+    window.fetch=async(_,options)=>{
+      const x=JSON.parse(options.body)
+      if(x.op==='costs')src.items=x.items
+      return Response.json({src,history:[],stamp:'1'})
+    }
+    window.require=n=>n==='react'?window.React:n.includes('receiptText')?window.text:n.includes('statements')?window.model:{getIcon:()=>'*',supabase:{auth:{getSession:async()=>({data:{session:{access_token:'fake'}}})}}}
+  })
+  for(const [name,file] of [['text','lib/receiptText.ts'],['model','lib/statements.ts'],['statementView','modules/080-platby/tiles/Statements.tsx']]){
+    const code=ts.transpileModule(fs.readFileSync(path.join(root,'app',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText
+    await page.addScriptTag({content:'(function(exports){'+code+'\nwindow.'+name+'=exports;})({});'})
+  }
+  await page.evaluate(()=>window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(window.statementView.default,{id:'a',close:()=>{}})))
+  await expect(page.getByLabel('Text e-mailu')).toHaveValue(/300/)
+  await page.getByText('Vyúčtování',{exact:true}).click()
+  await page.getByRole('checkbox',{name:'Voda'}).check()
+  await page.getByLabel('Voda cost').fill('90')
+  await page.getByTitle('Uložit náklady a výběr služeb').click()
+  await expect(page.getByText('Náklady uloženy.')).toBeVisible()
+  await expect(page.getByLabel('Text e-mailu')).toHaveValue(/Nedoplatek 290/)
 })

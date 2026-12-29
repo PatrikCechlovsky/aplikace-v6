@@ -1,0 +1,118 @@
+import type { Bonus } from './bonus'
+import { czAmount as money, czDate, periodLabel, type PaymentReply } from './receiptText'
+export type Item = { name: string; include: boolean; quantity: string; price: string; cost: string }
+export type Monthly = {
+  id: string
+  period: string
+  rent: number
+  services: number
+  balance: number
+  paid: number
+  bonus: Bonus | null
+  valid: boolean
+  due: string
+  last: string | null
+  contract: string
+  lines: { name: string; amount: number }[]
+}
+export type Source = {
+  today: string
+  year: number
+  target: string
+  unit: string
+  tenant: string
+  owner: string
+  email: string
+  reply: PaymentReply
+  bank: { iban: string; vs: string } | null
+  rows: Monthly[]
+  items: Item[]
+}
+export const round = (n: number) => Math.round(n * 100) / 100
+export function advances(row: Monthly, name: string) {
+  return round(row.lines.filter((l) => l.name === name).reduce((s, l) => s + Number(l.amount), 0))
+}
+export function serviceItems(s: Source): Item[] {
+  return Array.from(new Set(s.rows.flatMap((r) => r.lines.map((l) => l.name))))
+    .sort()
+    .map(
+      (name) =>
+        s.items.find((i) => i.name === name) || { name, include: false, quantity: '', price: '', cost: '' },
+    )
+}
+export function cost(item: Item) {
+  return item.cost !== ''
+    ? Number(item.cost)
+    : item.price !== '' && item.quantity !== ''
+      ? round(Number(item.price) * Number(item.quantity))
+      : null
+}
+export function annualResult(s: Source, items = serviceItems(s)) {
+  const rows = s.rows.filter((r) => r.valid)
+  const charges = items
+    .filter((i) => i.include)
+    .map((i) => {
+      const advance = round(rows.reduce((a, r) => a + advances(r, i.name), 0))
+      const actual = cost(i)
+      return { ...i, advance, actual, difference: actual === null ? null : round(advance - actual) }
+    })
+  const paymentBalance = round(rows.reduce((a, r) => a - r.balance, 0))
+  const adjustment = round(charges.reduce((a, c) => a + (c.difference ?? 0), 0))
+  const incomplete =
+    rows.length !== s.rows.length ||
+    !rows.length ||
+    charges.some((c) => c.actual === null) ||
+    !charges.length ||
+    rows.some((r) => round(r.lines.reduce((a, l) => a + Number(l.amount), 0)) !== r.services)
+  return { charges, paymentBalance, adjustment, incomplete, total: round(paymentBalance + adjustment) }
+}
+export function requestAmounts(row: Monthly) {
+  const b = row.bonus
+  const due = round(Math.max(0, row.balance))
+  const reduced = b?.available ? round(Math.max(0, due - b.amount)) : null
+  return { due, reduced }
+}
+export function describeStatement(s: Source, annual: boolean) {
+  const row = s.rows.find((r) => r.id === s.target)!
+  const year = annualResult(s)
+  const b = row.bonus
+  const { due, reduced } = requestAmounts(row)
+  const kind = annual ? 'Vyúčtování služeb a nájemného' : 'Předpis platby'
+  const period = annual ? String(s.year) : row.period
+  const title = kind + ' · ' + (annual ? period : periodLabel(period))
+  const result = year.total
+  const messages = annual
+    ? [
+        'Období podle evidovaných předpisů ' +
+          s.rows[0].period.slice(0, 7) +
+          ' až ' +
+          s.rows[s.rows.length - 1].period.slice(0, 7),
+        'Rozdíl mezi předepsanými zálohami a náklady ' + money(year.adjustment),
+        'Saldo úhrad po bonusech ' + money(year.paymentBalance),
+        result === 0 ? 'Vyrovnáno' : (result > 0 ? 'Přeplatek ' : 'Nedoplatek ') + money(Math.abs(result)),
+      ]
+    : [
+        'Stav ke dni ' + czDate(s.today),
+        'Nájemné ' + money(row.rent) + ' · služby ' + money(row.services),
+        'Dosud uhrazeno ' + money(row.paid),
+        b?.earned ? 'Přiznaný bonus ' + money(b.earned) : '',
+        b?.blocked ? 'Bonus byl pozastaven. V případě dotazů nás kontaktujte.' : '',
+        b?.available && b.debt_free && b.debt > 0
+          ? 'K termínu kontroly evidujeme další dluh ' + money(b.debt) + '. Tento dluh uhraďte samostatně.'
+          : '',
+        reduced !== null && b
+          ? 'Do ' +
+            czDate(b.deadline) +
+            ' včetně při splnění podmínek bonusu zbývá ' +
+            money(reduced) +
+            '.' +
+            (b.debt_free ? ' Do stejného dne je nutné vyrovnat i ostatní dluhy.' : '')
+          : '',
+        (reduced !== null ? 'Bez bonusu zbývá ' : 'K úhradě ') +
+          money(due) +
+          ' · splatnost ' +
+          czDate(row.due),
+        s.bank ? 'IBAN ' + s.bank.iban + ' · VS ' + s.bank.vs : '',
+      ]
+  return { kind, period, title, messages: messages.filter(Boolean), amount: annual ? result : due, row, year }
+}

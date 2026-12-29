@@ -163,3 +163,45 @@ test('Ověření • veřejná odpověď neobsahuje jména, adresu ani přístup
   assert.equal(data.number,'TEST')
   for(const field of ['payer','recipient','property','unit','token'])assert.equal(data[field],undefined)
 })
+
+test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvojího započtení a česká PDF',async()=>{
+ const model=load('app/lib/statements.ts',{require:()=>text})
+ const pdf=load('app/api/statements/pdf.ts',{require:n=>n.includes('receiptText')?text:n.includes('statements')?model:n.includes('paymentCode')?payment:require(n)})
+ const row={id:'a',period:'2027-02-01',due:'2027-01-25',rent:30000,services:8000,paid:0,balance:38000,valid:true,bonus:{amount:800,earned:0,available:true,deadline:'2027-01-17',debt_free:true,debt:2000},lines:[{name:'Voda',amount:8000}]}
+ const s={today:'2027-01-01',target:'a',unit:'Byt',owner:'Majitel',tenant:'Nájemník',bank:{iban:'CZ7603000000000076327632',vs:'001'},year:2027,rows:[row],items:[{name:'Voda',include:true,cost:'7000',quantity:'',price:''}]}
+ assert.equal(model.requestAmounts(row).reduced,37200)
+ assert.match(model.describeStatement(s,false).messages.join(' '),/dluh/)
+ assert.ok((await pdf.makeStatement(s,false,'P1','abc')).length>500)
+ row.bonus.available=false
+ row.bonus.earned=800
+ row.paid=38000
+ row.balance=-800
+ assert.equal(model.requestAmounts(row).reduced,null)
+ assert.equal(model.annualResult(s).total,1800)
+ assert.ok((await pdf.makeStatement(s,true,'V1','abc')).length>500)
+ row.balance=2000
+ row.paid=35200
+ assert.equal(model.annualResult(s).total,-1000)
+})
+
+test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živé pošty',async()=>{
+ const model=load('app/lib/statements.ts',{require:()=>text})
+ const src={target:'a',today:'2027-01-01',year:2027,unit:'Byt',owner:'Majitel',tenant:'Nájemník',reply:{name:'Správce',email:'agent@example.invalid'},bank:{iban:'CZ7603000000000076327632',vs:'001'},rows:[{id:'a',valid:true,period:'2027-02-01',due:'2027-01-25',rent:200,services:0,balance:200,paid:0,lines:[]}],items:[]}
+ const mail=[],events=[]
+ const db={auth:{getUser:async()=>({data:{user:{id:'owner'}}})},rpc:async(_,x)=>{events.push(x);return {data:x.op==='read'?{src,history:[]}:true}}}
+ const env={NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_PRODUCTION_ORIGIN:'https://test.invalid',SUPABASE_SECRET_KEY:'mock',RENT_FROM:'mail@example.invalid',RESEND_API_KEY:'fake',VERCEL_ENV:'production'}
+ const api=load('app/api/statements/route.ts',{process:{env},Uint8Array,require:n=>n.includes('supabase')?{createClient:()=>db}:n.includes('receiptText')?text:n.includes('statements')?model:n==='./pdf'?{makeStatement:async()=>Buffer.from('PDF')}:require(n),fetch:async(_,init)=>{mail.push(JSON.parse(init.body));return Response.json({id:'msg'})}})
+ const request=(op,x={})=>api.POST(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({id:'a',op,...x})}))
+ const {stamp}=await(await request('read')).json()
+ const args={stamp,to:'tenant@example.invalid',confirm:true}
+ assert.equal((await request('send',{...args,confirm:false})).status,400)
+ assert.equal((await request('preview',args)).status,200)
+ assert.equal(mail.length,0)
+ assert.equal((await(await request('send',args)).json()).state,'accepted')
+ assert.equal(mail[0].reply_to,src.reply.email)
+ assert.equal(mail[0].attachments[0].content,'UERG')
+ assert.equal(events.at(-1).op,'finish')
+ src.rows[0].paid=100
+ assert.equal((await request('send',args)).status,409)
+ assert.equal(mail.length,1)
+})

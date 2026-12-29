@@ -39,7 +39,7 @@ function createEmptyContract(): DetailUiContract {
     dobaNeurcita: false,
     najemVyse: null,
     periodicitaNajmu: '',
-    denPlatby: '',
+    denPlatby: '25',
     kaucePotreba: false,
     kauceCastka: null,
     pozadovanyDatumKauce: null,

@@ -224,3 +224,32 @@ Platnost odkazu sama nedokládá shodu PDF. Po přepsání nebo opětovném tisk
 Zrušený doklad může být přesnou kopií původního PDF a přesto již neplatit. Oprava úhrady
 zneplatní doklad, další vystavení jej označí jako nahrazený. Ověření nenahrazuje elektronický podpis.
 Limit je 30 dotazů za kalendářní minutu na adresu. Kód není číslo dokladu.
+
+### 133 – bonusy, předpisy a vyúčtování
+
+Spustit po migraci 132 včetně. Kontroly bonus, dokumenty a pouze_server mají vrátit true.
+První spuštění nemění žádné částky, existující smlouvy, EL ani úhrady. Nové smlouvy nabízejí
+25. den předchozího měsíce. Platné smlouvy používají uloženou splatnost.
+
+1. V EL otevřete Platební plán a ikonu Bonus za včasnou úhradu. V editaci zadáte pevnou částku,
+   den v předchozím měsíci (výchozí 17. včetně) a požadavek bezdlužnosti. Uložení aktualizuje
+   návrhy a nově vytvořené měsíce. Zkontrolujte i starší návrhy před schválením.
+   Schválené měsíce zůstávají beze změny. Při kopírování zkontrolujte i převzatý bonus.
+2. V Platby → Předpisy nájemníků otevřete schválený měsíc a obálku v detailu.
+   Bonus se počítá z úhrad s datem přijetí nejpozději v den bonusu. Při požadavku bezdlužnosti
+   se vyhodnotí dřívější platné schválené předpisy stejného pronajímatele a nájemníka splatné
+   do kontrolního dne. Záložka Bonus dovolí nárok pozastavit nebo doplnit jiný dluh a datum jeho
+   doplacení pouze pro tento měsíc. Tato podmínka nevytváří další pohledávku.
+3. Pro platební PDF nastavte ověřený IBAN a VS ve smlouvě. Před termínem se nabídnou QR
+   pro kladné zbývající částky. Jiný dluh se hradí samostatně. Automatická připomínka přes
+   starší rozesílku vynechává předpisy s bonusem. Před odesláním zkontrolujte náhled a adresáta.
+   Vystavení a odeslání vždy ukládá vlastní PDF do historie, včetně původních částek.
+   Přijetí poskytovatelem nedokládá doručení. Nejasný výsledek ověřte před opakováním u Resend.
+4. Vyúčtování spojuje evidované měsíce kalendářního roku podle pronajímatele, jednotky a nájemníka
+   napříč smlouvami. Ověřte úplnost měsíců. Vyberte služby podle názvu, doplňte spotřebu a cenu
+   nebo zadejte skutečné náklady přímo. Shodné názvy se sčítají. Ruční náklad má přednost.
+   Uložte disketou. Doklad vyžaduje soulad rozpisu služeb, schválené platné řádky a náklady.
+5. Výsledek = přijaté platby minus předpisy po bonusu plus předepsané vyúčtovatelné zálohy
+   minus skutečné náklady. Kladné saldo je přeplatek. Částečné platby bez rozpisu zůstávají
+   nerozdělené. Neprobíhá automatická vratka ani převod kreditu na další měsíc.
+   Veřejné ověření dokládá podobu dokumentu při vystavení. Aktuální zůstatek kontrolujte v aplikaci.

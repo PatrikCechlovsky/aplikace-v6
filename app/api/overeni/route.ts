@@ -56,7 +56,7 @@ export async function POST(req: Request) {
     })
     if (error || !data) return unavailable()
     if (data.state === 'limited') return respond({ state: 'limited' }, 429)
-    if (!['valid', 'void', 'replaced'].includes(data.state)) return respond({ state: 'unknown' })
+    if (!['valid', 'void', 'replaced', 'issued'].includes(data.state)) return respond({ state: 'unknown' })
     const { state, number, issued, date, period, amount, kind, matches } = data
     return respond({ state, number, issued, date, period, amount, kind, matches })
   } catch {

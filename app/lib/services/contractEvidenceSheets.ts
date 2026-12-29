@@ -420,6 +420,10 @@ async function copyEvidenceSheetData(fromSheetId: string, toSheetId: string) {
       })
     }
 
+    const { error: bonusError } = await supabase.rpc('bonus_settings', {
+      target: toSheetId, mode: 'copy', settings: { source: fromSheetId },
+    })
+    if (bonusError && bonusError.code !== 'PGRST202') throw new Error(bonusError.message)
     logger.debug('copyEvidenceSheetData success')
   } catch (err: any) {
     logger.error('copyEvidenceSheetData failed', err)

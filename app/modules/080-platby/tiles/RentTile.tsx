@@ -1,4 +1,5 @@
 'use client'
+import Statements from './Statements'
 import ReceiptDocument from './ReceiptDocument'
 import PaymentList from '@/app/UI/PaymentList'
 import BillForm from '../../060-smlouva/components/BillForm'
@@ -29,6 +30,8 @@ type Contract = {
   sheets: { number: number; start: string; end: string; total: number }[] | null
 }
 type Bill = BillLinks & {
+  bonus?: import('@/app/lib/bonus').Bonus
+
   owner_id: string
   unit_id: string
   archived?: boolean
@@ -60,7 +63,7 @@ type Snapshot = Partial<Receipt> & {
   due?: string
   reason?: string
 }
-type Mode = 'view' | 'edit' | 'pay' | 'correct' | 'receipt' | 'document' | 'create'
+type Mode = 'statements' | 'view' | 'edit' | 'pay' | 'correct' | 'receipt' | 'document' | 'create'
 const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', card: 'Karta', other: 'Jiné' }
 export type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 
@@ -103,7 +106,7 @@ function SettlementPreview({ bills, year }: { bills: Bill[]; year: string }) {
   function totals(rows: Bill[]) {
     const approved = rows.filter((row) => row.confirmed && row.valid)
     const sum = (field: 'rent' | 'services' | 'paid') => approved.reduce((a, row) => a + row[field], 0)
-    const rent = sum('rent')
+    const rent = sum('rent') - approved.reduce((v, r) => v + (r.bonus?.earned || 0), 0)
     const services = sum('services')
     const paid = sum('paid')
     return (
@@ -319,8 +322,8 @@ export default function RentTile({
   const bills = (board?.bills || []).filter(
     (b) =>
       contracts.some((c) => c.id === b.contract_id) &&
-      (!minimum || b.rent + b.services >= Number(minimum)) &&
-      (!maximum || b.rent + b.services <= Number(maximum)) &&
+      (!minimum || b.rent + b.services - (b.bonus?.earned || 0) >= Number(minimum)) &&
+      (!maximum || b.rent + b.services - (b.bonus?.earned || 0) <= Number(maximum)) &&
       (annual ? b.period.startsWith(year + '-') : b.period.startsWith(month)) &&
       (!time ||
         (time === 'past'
@@ -381,7 +384,7 @@ export default function RentTile({
   ]
   const rows = bills.map((x) => ({
     ...x,
-    total: x.rent + x.services,
+    total: x.rent + x.services - (x.bonus?.earned || 0),
     status: state(x),
     number: contracts.find((y) => y.id === x.contract_id)?.number || '',
 
@@ -660,6 +663,15 @@ export default function RentTile({
     ) : b && c && view === 'payments' ? (
       <section className="hb-rent detail-form" key={b.id}>
         {error && <p role="alert">{error}</p>}
+        {mode === 'statements' && (
+          <Statements
+            id={b.id}
+            close={() => {
+              setMode('view')
+              reload((v) => v + 1)
+            }}
+          />
+        )}
         {mode === 'view' && (
           <BillForm
             key={receiptVisit}
@@ -688,6 +700,13 @@ export default function RentTile({
                         showReceipts(true)
                       }
                     }}
+                  />
+                )}
+                {editable(b) && b.confirmed && (
+                  <RentIcon
+                    icon="email"
+                    label="Předpis, bonus a roční vyúčtování"
+                    onClick={() => setMode('statements')}
                   />
                 )}
                 {canPay && <RentIcon icon="add" label="Zapsat úhradu" onClick={() => inspect(b.id, 'pay')} />}
@@ -848,174 +867,183 @@ export default function RentTile({
             </div>
           </section>
         )}
-        {editable(b) && mode !== 'view' && mode !== 'receipt' && mode !== 'document' && (
-          <>
-            <form
-              className="detail-form__section detail-form__grid detail-form__grid--narrow"
-              onSubmit={(e) => {
-                e.preventDefault()
-                const form = e.currentTarget
-                const p = Object.fromEntries(new FormData(form))
-                if (
-                  mode === 'pay' &&
-                  !window.confirm('Zapsat skutečně přijatou úhradu ' + p.amount + ' Kč pro ' + c.number + '?')
-                )
-                  return
-                if (mode === 'pay' && !form.dataset.key) form.dataset.key = crypto.randomUUID()
+        {editable(b) &&
+          mode !== 'view' &&
+          mode !== 'statements' &&
+          mode !== 'receipt' &&
+          mode !== 'document' && (
+            <>
+              <form
+                className="detail-form__section detail-form__grid detail-form__grid--narrow"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const form = e.currentTarget
+                  const p = Object.fromEntries(new FormData(form))
+                  if (
+                    mode === 'pay' &&
+                    !window.confirm(
+                      'Zapsat skutečně přijatou úhradu ' + p.amount + ' Kč pro ' + c.number + '?',
+                    )
+                  )
+                    return
+                  if (mode === 'pay' && !form.dataset.key) form.dataset.key = crypto.randomUUID()
 
-                const saveDraft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
-                void act(b.id, mode === 'edit' && !b.confirmed ? (saveDraft ? 'draft' : 'confirm') : mode, {
-                  revision: b.changes?.length || 0,
-                  expectedPaid: b.paid,
-                  receipt: mode === 'correct' ? receiptId : undefined,
-                  ...p,
-                  key: form.dataset.key,
-                })
-              }}
-            >
-              <div className="common-actions" style={{ gridColumn: '1 / -1' }}>
-                <b style={{ marginRight: 'auto' }}>
-                  {mode === 'correct' ? 'Oprava úhrady' : paying ? 'Nová úhrada' : 'Úprava předpisu'}
-                </b>
-                {draft && (
-                  <RentIcon type="submit" icon="save" value="draft" label="Uložit návrh" disabled={busy} />
-                )}
-                <RentIcon
-                  type="submit"
-                  icon={draft ? 'check' : 'save'}
-                  disabled={busy}
-                  label={
-                    mode === 'pay'
-                      ? 'Přidat úhradu'
-                      : mode === 'correct'
-                        ? 'Uložit opravu'
-                        : b.confirmed
-                          ? 'Uložit změny'
-                          : 'Potvrdit předpis'
-                  }
-                />
-                <RentIcon
-                  icon="close"
-                  label="Zrušit změny"
-                  disabled={busy}
-                  onClick={() => {
-                    if (mode === 'correct') {
-                      showReceipts(true)
-                      setMode('view')
-                    } else inspect(b.id)
-                  }}
-                />
-              </div>
-              {paying ? (
-                <>
-                  <label className="detail-form__field">
-                    Datum úhrady
-                    <input
-                      className="detail-form__input"
-                      name="date"
-                      type="date"
-                      defaultValue={correction?.date || today()}
-                      max={today()}
-                      required
-                    />
-                  </label>
-                  <label className="detail-form__field">
-                    Částka v Kč
-                    <input
-                      className="detail-form__input"
-                      name="amount"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      max={Number((b.balance + (correction?.amount || 0)).toFixed(2))}
-                      defaultValue={correction?.amount}
-                      required
-                    />
-                  </label>
-
-                  <label className="detail-form__field">
-                    Způsob úhrady
-                    <select
-                      className="detail-form__input"
-                      name="method"
-                      defaultValue={correction?.method || ''}
-                    >
-                      <option value="">Neuvedeno</option>
-                      {Object.entries(methods).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="detail-form__field">
-                    Poznámka
-                    <input
-                      className="detail-form__input"
-                      name="note"
-                      maxLength={500}
-                      defaultValue={correction?.note || ''}
-                    />
-                  </label>
-                  {mode === 'correct' && (
-                    <label className="detail-form__field">
-                      Důvod opravy
-                      <input className="detail-form__input" name="reason" maxLength={500} />
-                    </label>
+                  const saveDraft =
+                    (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
+                  void act(b.id, mode === 'edit' && !b.confirmed ? (saveDraft ? 'draft' : 'confirm') : mode, {
+                    revision: b.changes?.length || 0,
+                    expectedPaid: b.paid,
+                    receipt: mode === 'correct' ? receiptId : undefined,
+                    ...p,
+                    key: form.dataset.key,
+                  })
+                }}
+              >
+                <div className="common-actions" style={{ gridColumn: '1 / -1' }}>
+                  <b style={{ marginRight: 'auto' }}>
+                    {mode === 'correct' ? 'Oprava úhrady' : paying ? 'Nová úhrada' : 'Úprava předpisu'}
+                  </b>
+                  {draft && (
+                    <RentIcon type="submit" icon="save" value="draft" label="Uložit návrh" disabled={busy} />
                   )}
-                </>
-              ) : (
-                <>
-                  <label className="detail-form__field">
-                    Splatnost
-                    <input
-                      className="detail-form__input"
-                      type="date"
-                      name="due"
-                      required
-                      defaultValue={b.due || ''}
-                    />
-                  </label>
-                  <label className="detail-form__field">
-                    Nájemné
-                    <input
-                      className="detail-form__input"
-                      name="rent"
-                      type="number"
-                      defaultValue={b.rent}
-                      min="0"
-                      step="0.01"
-                      required
-                    />
-                  </label>
-                  <label className="detail-form__field">
-                    Služby
-                    <input
-                      className="detail-form__input"
-                      name="services"
-                      type="number"
-                      defaultValue={b.services}
-                      min="0"
-                      step="0.01"
-                      required
-                    />
-                  </label>
-                  <label className="detail-form__field">
-                    {b.full_month
-                      ? 'Důvod změny (při úpravě povinný)'
-                      : 'Neúplný měsíc · ověřte částku a uveďte důvod'}
-                    <input
-                      className="detail-form__input"
-                      name="reason"
-                      maxLength={500}
-                      required={b.confirmed || !b.full_month}
-                    />
-                  </label>
-                </>
-              )}
-            </form>
-          </>
-        )}
+                  <RentIcon
+                    type="submit"
+                    icon={draft ? 'check' : 'save'}
+                    disabled={busy}
+                    label={
+                      mode === 'pay'
+                        ? 'Přidat úhradu'
+                        : mode === 'correct'
+                          ? 'Uložit opravu'
+                          : b.confirmed
+                            ? 'Uložit změny'
+                            : 'Potvrdit předpis'
+                    }
+                  />
+                  <RentIcon
+                    icon="close"
+                    label="Zrušit změny"
+                    disabled={busy}
+                    onClick={() => {
+                      if (mode === 'correct') {
+                        showReceipts(true)
+                        setMode('view')
+                      } else inspect(b.id)
+                    }}
+                  />
+                </div>
+                {paying ? (
+                  <>
+                    <label className="detail-form__field">
+                      Datum úhrady
+                      <input
+                        className="detail-form__input"
+                        name="date"
+                        type="date"
+                        defaultValue={correction?.date || today()}
+                        max={today()}
+                        required
+                      />
+                    </label>
+                    <label className="detail-form__field">
+                      Částka v Kč
+                      <input
+                        className="detail-form__input"
+                        name="amount"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        max={Number(
+                          (b.balance + (b.bonus?.earned || 0) + (correction?.amount || 0)).toFixed(2),
+                        )}
+                        defaultValue={correction?.amount}
+                        required
+                      />
+                    </label>
+
+                    <label className="detail-form__field">
+                      Způsob úhrady
+                      <select
+                        className="detail-form__input"
+                        name="method"
+                        defaultValue={correction?.method || ''}
+                      >
+                        <option value="">Neuvedeno</option>
+                        {Object.entries(methods).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="detail-form__field">
+                      Poznámka
+                      <input
+                        className="detail-form__input"
+                        name="note"
+                        maxLength={500}
+                        defaultValue={correction?.note || ''}
+                      />
+                    </label>
+                    {mode === 'correct' && (
+                      <label className="detail-form__field">
+                        Důvod opravy
+                        <input className="detail-form__input" name="reason" maxLength={500} />
+                      </label>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <label className="detail-form__field">
+                      Splatnost
+                      <input
+                        className="detail-form__input"
+                        type="date"
+                        name="due"
+                        required
+                        defaultValue={b.due || ''}
+                      />
+                    </label>
+                    <label className="detail-form__field">
+                      Nájemné
+                      <input
+                        className="detail-form__input"
+                        name="rent"
+                        type="number"
+                        defaultValue={b.rent}
+                        min="0"
+                        step="0.01"
+                        required
+                      />
+                    </label>
+                    <label className="detail-form__field">
+                      Služby
+                      <input
+                        className="detail-form__input"
+                        name="services"
+                        type="number"
+                        defaultValue={b.services}
+                        min="0"
+                        step="0.01"
+                        required
+                      />
+                    </label>
+                    <label className="detail-form__field">
+                      {b.full_month
+                        ? 'Důvod změny (při úpravě povinný)'
+                        : 'Neúplný měsíc · ověřte částku a uveďte důvod'}
+                      <input
+                        className="detail-form__input"
+                        name="reason"
+                        maxLength={500}
+                        required={b.confirmed || !b.full_month}
+                      />
+                    </label>
+                  </>
+                )}
+              </form>
+            </>
+          )}
       </section>
     ) : (
       <div className="hb-rent">
@@ -1215,7 +1243,7 @@ export default function RentTile({
                               <td key={i}>
                                 {b ? (
                                   <button type="button" onClick={() => inspect(b.id)}>
-                                    {money(b.rent + b.services)}
+                                    {money(b.rent + b.services - (b.bonus?.earned || 0))}
                                     <br />
                                     {state(b)}
                                   </button>
