@@ -112,7 +112,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
               ? (p) => el('output', {}, p.amount + ' ' + p.vs)
               : { supabase, getIcon: () => '◆' }
     const app = window.ReactDOM.createRoot(document.querySelector('main'))
-    window.firstPayment = () => {bills[1].confirmed=true;window.mount('first')}
+    window.firstPayment = () => {bills[1].confirmed=true;bills[1].bonus={amount:800,earned:0,deadline:'2019-12-17'};window.mount('first')}
     window.mount = (key) =>
       app.render(
         el(window.exports.default, {
@@ -202,6 +202,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '1')
   await pay.click()
   await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('6000')
   await page.getByRole('button', { name: 'Zrušit změny' }).click()
   await page.getByText('Úhrady', { exact: true }).click()
   await expect(page.getByTitle('Opravit úhradu')).toBeEnabled()
@@ -236,10 +237,22 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     .toMatchObject({ p_op: 'correct', p: { receipt: 'test', amount: '14000', expectedPaid: 15000 } })
   await expect(page.getByTitle('Opravit úhradu')).toBeEnabled()
   await page.getByTitle('Nová úhrada').click()
-  await expect(page.getByLabel('Částka v Kč')).toHaveValue('')
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('6000')
+  await expect(page.getByLabel('Předepsáno')).not.toBeEditable()
+  await expect(page.getByText('Plně uhrazeno')).toBeVisible()
+  await page.getByLabel('Částka v Kč').fill('5000')
+  await expect(page.locator('output')).toContainText(/Zbývá doplatit 1\s000/)
+  await page.getByLabel('Částka v Kč').fill('6800')
+  await expect(page.locator('output')).toContainText('Přeplatek 800')
   await page.evaluate(()=>window.firstPayment())
-  await expect(page.getByLabel('Částka v Kč')).toHaveAttribute('max','21000')
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('21000')
   await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
+  await page.getByLabel('Datum úhrady').fill('2019-12-17')
+  await expect(page.locator('output')).toContainText('Přeplatek 800')
+  await page.getByLabel('Částka v Kč').fill('20200')
+  await expect(page.locator('output')).toContainText('Plně uhrazeno')
+  await page.getByLabel('Datum úhrady').fill('2019-12-18')
+  await expect(page.locator('output')).toContainText('Zbývá doplatit 800')
 })
 
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {

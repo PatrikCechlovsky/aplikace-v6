@@ -396,6 +396,7 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const settlementSql=readFileSync('supabase/migrations/139_el_settlement.sql','utf8')
     await db.exec(settlementSql)
     await db.exec(settlementSql)
+    await db.exec(readFileSync('supabase/migrations/141_payment_credit.sql','utf8'))
     const correction=(id,change=null)=>db.query('select correct_el_line($1,$2)',[id,change&&JSON.stringify(change)])
     await assert.rejects(correction(uid(7)),/kopii EL/)
     await db.exec(`begin;update contracts set periodicita_najmu='mesic' where cislo_smlouvy='NEXT';update contract_evidence_sheets set status='active',is_archived=false where id='${draftId}'`)
@@ -453,6 +454,13 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     assert.equal(past.rent,950)
     await rpc('approve',{expected:await historic(),ids:[past.id]},draftId)
     const payPast=(amount,expectedPaid,key,revision=0)=>db.query("select rent_write($1,'pay',$2)",[past.id,JSON.stringify({amount,expectedPaid,key,revision,method:'cash',date:'2025-07-02'})])
+    await db.exec('savepoint credit')
+    const credit={amount:past.rent+past.services+800,expectedPaid:0,key:uid(1),revision:0,method:'cash',date:'2025-07-02',allowCredit:true}
+    await db.query("select rent_write($1,'pay',$2)",[past.id,JSON.stringify(credit)])
+    assert.equal((await historic()).rows[0].paid,credit.amount)
+    await db.query("select rent_write($1,'correct',$2)",[past.id,JSON.stringify({...credit,expectedPaid:credit.amount,receipt:credit.key,amount:credit.amount-100})])
+    assert.equal((await historic()).rows[0].paid,credit.amount-100)
+    await db.exec('rollback to credit')
     await payPast(100,0,uid(1))
     const blockedOp=async (op,rx)=>{
       await db.exec('savepoint check_lock')

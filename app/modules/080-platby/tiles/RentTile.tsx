@@ -905,6 +905,7 @@ export default function RentTile({
                   void act(b.id, mode === 'edit' && !b.confirmed ? (saveDraft ? 'draft' : 'confirm') : mode, {
                     revision: b.changes?.length || 0,
                     expectedPaid: b.paid,
+                    allowCredit: paying && Number(p.amount) > b.balance + (correction?.amount || 0),
                     receipt: mode === 'correct' ? receiptId : undefined,
                     ...p,
                     key: form.dataset.key,
@@ -946,63 +947,7 @@ export default function RentTile({
                 </div>
                 {paying ? (
                   <>
-                    <label className="detail-form__field">
-                      Datum úhrady
-                      <input
-                        className="detail-form__input"
-                        name="date"
-                        type="date"
-                        defaultValue={correction?.date || today()}
-                        max={today()}
-                        required
-                      />
-                    </label>
-                    <label className="detail-form__field">
-                      Částka v Kč
-                      <input
-                        className="detail-form__input"
-                        name="amount"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        max={Number(
-                          (b.balance + (b.bonus?.earned || 0) + (correction?.amount || 0)).toFixed(2),
-                        )}
-                        defaultValue={correction?.amount}
-                        required
-                      />
-                    </label>
-
-                    <label className="detail-form__field">
-                      Způsob úhrady
-                      <select
-                        className="detail-form__input"
-                        name="method"
-                        defaultValue={correction?.method || ''}
-                      >
-                        <option value="">Neuvedeno</option>
-                        {Object.entries(methods).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="detail-form__field">
-                      Poznámka
-                      <input
-                        className="detail-form__input"
-                        name="note"
-                        maxLength={500}
-                        defaultValue={correction?.note || ''}
-                      />
-                    </label>
-                    {mode === 'correct' && (
-                      <label className="detail-form__field">
-                        Důvod opravy
-                        <input className="detail-form__input" name="reason" maxLength={500} />
-                      </label>
-                    )}
+                    <PaymentFields key={b.id+':'+(correction?.id||'new')} bill={b} correction={correction} />
                   </>
                 ) : (
                   <>
@@ -1289,4 +1234,98 @@ export default function RentTile({
       </div>
     </div>
   )
+}
+
+function PaymentFields({bill,correction}:{bill:Bill;correction?:Receipt}) {
+  const [date,setDate]=useState(correction?.date || today())
+  const [amount,setAmount]=useState(String(correction?.amount ?? bill.balance))
+  const cents=(n:number)=>Math.round(n*100)
+  const gross=cents(bill.rent)+cents(bill.services)
+  const paid=cents(bill.paid)-cents(correction?.amount||0)
+  const incoming=cents(Number(amount))
+  const bonus=bill.bonus
+  // Match hb_rent.bonus_value, excluding the original receipt during correction.
+  const possible=bonus && !bonus.blocked && bonus.deadline<=bill.due &&
+    bonus.amount<=bill.rent && (!bonus.debt_free || !bonus.debt) ? cents(bonus.amount) : 0
+  const early=bonus ? (bill.history||[]).reduce((sum,r)=>
+    r.id!==correction?.id && r.date<=bonus.deadline ? sum+cents(r.amount) : sum,0) : 0
+  const timely=bonus && date<=bonus.deadline ? incoming : 0
+  const earned=early+timely>=gross-possible ? possible : 0
+  const remaining=gross-earned-paid-incoming
+  const valid=date && date<=today() && incoming>0 && incoming<=99999999999999 && Math.abs(Number(amount)*100-incoming)<0.001
+  return <>
+    <h3 className="detail-form__section-title" style={{gridColumn:'1/-1'}}>Údaje předpisu</h3>
+    {[
+      ['Nájemník',bill.tenant_name],['Jednotka',bill.unit_name],
+      ['Období',bill.period.slice(5,7)+'/'+bill.period.slice(0,4)],['Splatnost',fmt(bill.due)],
+      ['Předepsáno',money(gross/100)],['Přiznaná sleva',money(bonus?.earned||0)],
+      ['Již uhrazeno',money(bill.paid)],[bill.balance<0?'Stávající přeplatek':'Zbývá uhradit',money(Math.abs(bill.balance))]
+    ].map(([label,value])=><label key={label} className="detail-form__field">{label}
+      <input className="detail-form__input" value={value} readOnly />
+    </label>)}
+    <h3 className="detail-form__section-title" style={{gridColumn:'1/-1'}}>Údaje úhrady</h3>
+    <label className="detail-form__field">
+      Datum úhrady
+      <input
+        className="detail-form__input"
+        name="date"
+        type="date"
+        value={date} onChange={e=>setDate(e.target.value)}
+        max={today()}
+        required
+      />
+    </label>
+    <label className="detail-form__field">
+      Částka v Kč
+      <input
+        className="detail-form__input"
+        name="amount"
+        type="number"
+        min="0.01"
+        step="0.01"
+        max="999999999999.99"
+        value={amount} onChange={e=>setAmount(e.target.value)}
+        required
+      />
+    </label>
+
+    <label className="detail-form__field">
+      Způsob úhrady
+      <select
+        className="detail-form__input"
+        name="method"
+        defaultValue={correction?.method || ''}
+      >
+        <option value="">Neuvedeno</option>
+        {Object.entries(methods).map(([k, v]) => (
+          <option key={k} value={k}>
+            {v}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label className="detail-form__field">
+      Poznámka
+      <input
+        className="detail-form__input"
+        name="note"
+        maxLength={500}
+        defaultValue={correction?.note || ''}
+      />
+    </label>
+    {correction && (
+      <label className="detail-form__field">
+        Důvod opravy
+        <input className="detail-form__input" name="reason" maxLength={500} />
+      </label>
+    )}
+    <output style={{gridColumn:'1/-1'}} aria-live="polite">
+      {valid ? <>
+        {bonus && <div>Sleva po uložení {money(earned/100)} · termín {fmt(bonus.deadline)}</div>}
+        <span style={{fontWeight:600,color:remaining<0?'#2563eb':remaining>0?'#b45309':'#047857'}}>
+          {remaining<0?'Přeplatek '+money(-remaining/100):remaining>0?'Zbývá doplatit '+money(remaining/100):'Plně uhrazeno'}
+        </span>
+      </> : 'Zkontrolujte datum a částku úhrady.'}
+    </output>
+  </>
 }
