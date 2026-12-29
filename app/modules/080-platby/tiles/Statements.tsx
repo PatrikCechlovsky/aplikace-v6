@@ -41,6 +41,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   const [error, warn] = useState('')
   const [message, tell] = useState('')
   const [busy, lock] = useState(false)
+  const [revision,setRevision]=useState(false)
   const [preview,setPreview]=useState(false)
   const [pdf, display] = useState('')
   const annual = tab === 'Vyúčtování'
@@ -58,6 +59,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   }
   async function refresh() {
     const i: Info = await request('read')
+    setRevision(false)
     set(i)
     address(i.src.email || '')
     update(serviceItems(i.src))
@@ -108,6 +110,12 @@ export default function Statements({ id, close }: { id: string; close: () => voi
     )
   const s = info.src
   const { row, messages, title } = describeStatement(s, annual)
+  const saved=info.history.find(h=>h.subject?.startsWith('Předpis platby'))
+  const showSaved=tab==='Předpis' && saved && !revision
+  const openOriginal=(entry:Entry)=>run(async()=>{
+    setPreview(false)
+    display(await request('download',{ticket:entry.id}))
+  })
   const b = row.bonus
   const result = annualResult(s, items)
   const dirty = JSON.stringify(items) !== JSON.stringify(serviceItems(s))
@@ -157,7 +165,9 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                     }),
                   !dirty,
                 )}
-              {(annual || tab === 'Předpis') && (
+              {showSaved && saved && icon('view','Otevřít uložené PDF',()=>openOriginal(saved))}
+              {showSaved && !disable && icon('add','Připravit novou verzi předpisu',()=>setRevision(true))}
+              {(annual || (tab === 'Předpis' && !showSaved)) && (
                 <>
                   {icon('view', 'Náhled PDF', () => issue('preview'), disable)}
                   {icon(
@@ -188,8 +198,14 @@ export default function Statements({ id, close }: { id: string; close: () => voi
         <>
           <DetailTabs items={tabs.map(t=>({id:'statement-'+t,label:t,disabled:busy || (dirty && t!==tab)}))}
             activeId={'statement-'+tab} ariaLabel="Dokumenty předpisu"
-            onChange={key=>{go(key.slice('statement-'.length));warn('');tell('')}} />
-          {(annual || tab==='Předpis') && <div className="detail-form__grid detail-form__grid--narrow">
+            onChange={key=>{setRevision(false);go(key.slice('statement-'.length));warn('');tell('')}} />
+          {showSaved && saved && <div className="detail-form__grid detail-form__grid--narrow">
+            <label className="detail-form__field">Uložené PDF<input className="detail-form__input" value={saved.subject} readOnly /></label>
+            <label className="detail-form__field">Vystaveno<input className="detail-form__input" value={time(saved.issued)} readOnly /></label>
+            <label className="detail-form__field">Adresát<input className="detail-form__input" value={saved.recipient||'—'} readOnly /></label>
+            <label className="detail-form__field">Stav<input className="detail-form__input" value={states[saved.status]} readOnly /></label>
+          </div>}
+          {(annual || (tab==='Předpis' && !showSaved)) && <div className="detail-form__grid detail-form__grid--narrow">
             <label className="detail-form__field">Jednotka<input className="detail-form__input" value={s.unit} readOnly /></label>
             <label className="detail-form__field">Nájemník<input className="detail-form__input" value={s.tenant} readOnly /></label>
             {!annual && <>
@@ -405,14 +421,14 @@ export default function Statements({ id, close }: { id: string; close: () => voi
               )}
             </>
           )}
-          {tab === 'Předpis' && disable && (
+          {tab === 'Předpis' && !showSaved && disable && (
             <p>
               {row.balance <= 0
                 ? 'Předpis nemá neuhrazený zůstatek.'
                 : 'Zkontrolujte schválení a splatnost předpisu.'}
             </p>
           )}
-          {(annual || tab === 'Předpis') && !disable && (
+          {(annual || tab === 'Předpis') && !showSaved && !disable && (
             <div className="detail-form__grid detail-form__grid--narrow">
               <label>
                 Odesílatel
@@ -444,10 +460,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
               filterPlaceholder="Hledat dokument nebo adresáta" emptyText="Zatím žádné dokumenty."
               columns={['PDF','Vystaveno','Dokument','Adresát','Stav','Výsledek odeslání'].map(key=>({key,label:key,width:key==='PDF'?64:key==='Dokument'?320:188}))}
               rows={info.history.filter(h=>[h.subject,h.recipient,states[h.status],time(h.issued)].join(' ').toLowerCase().includes(filter.trim().toLowerCase())).map(h=>({
-                id:h.id,data:{PDF:icon('view','Otevřít dokument',()=>run(async()=>{
-                  setPreview(false)
-                  display(await request('download',{ticket:h.id}))
-                })),Vystaveno:time(h.issued),Dokument:<details><summary>{h.subject}</summary><p style={{whiteSpace:'pre-wrap'}}>{h.body}</p></details>,
+                id:h.id,data:{PDF:icon('view','Otevřít dokument',()=>openOriginal(h)),Vystaveno:time(h.issued),Dokument:<details><summary>{h.subject}</summary><p style={{whiteSpace:'pre-wrap'}}>{h.body}</p></details>,
                 Adresát:h.recipient||'—',Stav:states[h.status],'Výsledek odeslání':h.finished?time(h.finished):'—'}
               }))} />
           )}

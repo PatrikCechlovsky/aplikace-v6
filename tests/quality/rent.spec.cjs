@@ -798,7 +798,8 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
       const x=JSON.parse(options.body)
       if(x.op==='send'){window.sent=x;return Response.json({state:'accepted'})}
       if(x.op==='costs')src.items=x.items
-      return Response.json({src,history:[],stamp:'1',from:'Test <sender@example.invalid>'})
+      if(x.op==='download'){window.downloaded=x.ticket;return new Response('PDF')}
+      return Response.json({src,history:window.sent?[{id:'stored',subject:'Předpis platby · 02/2027',issued:'2027-01-01',status:'accepted'}]:[],stamp:'1',from:'Test <sender@example.invalid>'})
     }
     window.require=n=>n==='react'?window.React:n.includes('DetailTabs')?window.tabs:n.includes('ListView')?()=>null:n.includes('receiptText')?window.text:n.includes('statements')?window.model:{getIcon:()=>'*',supabase:{auth:{getSession:async()=>({data:{session:{access_token:'fake'}}})}}}
   })
@@ -825,6 +826,11 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
   await send.click()
   await expect.poll(()=>page.evaluate(()=>window.sent?.to)).toBe('recipient@example.invalid')
   await expect(page.getByRole('tab',{name:'Historie'})).toHaveAttribute('aria-selected','true')
+  await page.getByRole('tab',{name:'Předpis'}).click()
+  await expect(send).toHaveCount(0)
+  await page.getByTitle('Otevřít uložené PDF').click()
+  await expect.poll(()=>page.evaluate(()=>window.downloaded)).toBe('stored')
+  await expect(page.getByTitle('Vystavit a uložit do historie')).toHaveCount(0)
 })
 
 test('Společná tabulka • sloupce a ovládání na telefonu, dvousloupcový formulář na počítači', async ({page})=>{

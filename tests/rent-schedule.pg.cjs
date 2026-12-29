@@ -495,6 +495,15 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await assert.rejects(statement('issue',{expected:report.src}),/změnily/)
     await statement('issue',{expected:(await statement('read')).src,ticket:uid(8),annual:true,snapshot:{number:'V1'},hash:'d'.repeat(64),pdf:Buffer.alloc(500,1).toString('base64')})
     assert.equal((await statement('read')).history.length,1)
+    await db.exec(readFileSync('supabase/migrations/140_statement_files.sql','utf8'))
+    const filesFor=async(kind,id)=>(await db.query('select statement_files($1,$2) as f',[kind,id])).rows[0].f
+    assert.deepEqual(await filesFor('rent_bill',ids[4]),[])
+    const originalPdf=Buffer.alloc(500,2).toString('base64')
+    await statement('issue',{expected:(await statement('read')).src,ticket:uid(9),annual:false,snapshot:{number:'N1'},hash:'7'.repeat(64),pdf:originalPdf})
+    const sheet=(await one("select sheet_id from hb_rent.bills where id='"+ids[4]+"'")).sheet_id
+    assert.equal((await filesFor('rent_bill',ids[4]))[0].id,uid(9))
+    assert.equal((await filesFor('contract_evidence_sheets',sheet))[0].id,uid(9))
+    assert.equal((await statement('download',{ticket:uid(9)})).replace(/\s/g,''),originalPdf)
     const verify=async(key='a'.repeat(64),file=null)=>(await db.query('select verify_receipt($1,$2,$3) as v',['1'.repeat(64),key,file])).rows[0].v
     assert.equal((await verify('d'.repeat(64))).state,'issued')
     const receipt = (await one("select id from hb_rent.receipts where bill='" + ids[4] + "'")).id
@@ -569,6 +578,8 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     )
     await db.exec('set role authenticated')
     await db.exec(`set test.uid='${uid(2)}'`)
+    assert.deepEqual(await filesFor('contract_evidence_sheets',sheet),[])
+    assert.deepEqual(await filesFor('rent_bill',ids[4]),[])
     assert.equal((await files()).length, 0)
     assert.equal((await one("select receipt_pdf('" + doc + "') as data")).data, null)
     assert.equal((await overview()).length, 0)

@@ -391,6 +391,20 @@ export async function listAttachments(args: ListAttachmentsArgs): Promise<Attach
         version_id:f.id,version_number:1,version_created_at:f.issued,version_created_by:f.actor,mime_type:'application/pdf'
       })
     }
+    if (entityType === 'rent_bill' || entityType === 'contract_evidence_sheets') {
+      const {data: docs,error}=await supabase.rpc('statement_files',{kind:entityType, entity:args.entityId})
+      if(error && error.code!=='PGRST202') throw new Error('Předpisy se nepodařilo načíst.')
+      const states: Record<string,string>={accepted:'Přijato službou',issued:'Vystaveno',failed:'Chyba odeslání',pending:'Odesílání',unknown:'Výsledek neznámý'}
+      if(Array.isArray(docs)) for(const d of docs) {
+        const name='Předpis '+d.period+' · '+d.unit+' · '+d.number
+        rows.push({
+          id:d.id,entity_type:'statement',entity_id:d.bill,file_path:'statement:'+d.bill+':'+d.id,
+          file_name:name.replaceAll('/','-')+'.pdf',title:name,description:states[d.status]||d.status,
+          is_archived:false,created_at:d.issued,created_by:d.actor,updated_at:null,updated_by:null,
+          version_id:d.id,version_number:1,version_created_at:d.issued,version_created_by:d.actor,mime_type:'application/pdf'
+        })
+      }
+    }
     rows.sort((a,b)=>(b.version_created_at||'').localeCompare(a.version_created_at||''))
   }
 
@@ -462,6 +476,18 @@ export async function loadUserDisplayNames(ids: (string | null | undefined)[]): 
 // 5) ACTION HANDLERS
 // ==================================================
 export async function getAttachmentSignedUrl({ filePath, expiresInSeconds = 60 }: GetSignedUrlArgs): Promise<string> {
+  if(filePath.startsWith('statement:')){
+    const [,id,ticket]=filePath.split(':')
+    const {data}=await supabase.auth.getSession()
+    if(!data.session) throw new Error('Přihlaste se.')
+    const response=await fetch('/api/statements',{method:'POST',
+      headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+      body:JSON.stringify({id,ticket,op:'download'})})
+    if(!response.ok) throw new Error('Předpis není dostupný.')
+    const url=URL.createObjectURL(await response.blob())
+    setTimeout(()=>URL.revokeObjectURL(url),expiresInSeconds*1000)
+    return url
+  }
   if(filePath.startsWith('receipt:')){
     const {data,error}=await supabase.rpc('receipt_pdf',{doc_id:filePath.slice(8)})
     if(error || typeof data!=='string') throw new Error('Potvrzení není dostupné.')

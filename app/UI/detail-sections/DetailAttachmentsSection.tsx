@@ -630,7 +630,7 @@ export default function DetailAttachmentsSection({
 
   const canEditAttachment = useCallback(
     (row: AttachmentRow | null) => {
-      if (!row || row.entity_type === 'receipt') return false
+      if (!row || row.entity_type === 'receipt' || row.entity_type === 'statement') return false
       if (canWriteAll) return true
       if (!currentUserId) return false
       return row.created_by === currentUserId
@@ -781,7 +781,7 @@ export default function DetailAttachmentsSection({
       // open
       setExpandedDocId(documentId)
   
-      const receipt=rows.find(row=>row.id===documentId && row.entity_type==='receipt')
+      const receipt=rows.find(row=>row.id===documentId && (row.entity_type==='receipt'||row.entity_type==='statement'))
       if(receipt){
         setVersionsByDocId(prev=>({...prev,[documentId]:[{...receipt,document_id:documentId,version_number:1,mime_type:'application/pdf',file_size:null}]}))
         return
