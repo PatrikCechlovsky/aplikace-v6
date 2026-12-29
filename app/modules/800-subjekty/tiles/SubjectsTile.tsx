@@ -6,6 +6,7 @@
 // - t=subjects-list (list + detail)
 // - id + vm (detail: read/edit/create)
 
+import { contactGaps } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -171,6 +172,7 @@ function mapDetailSubjectToUi(detail: DetailUiSubject, subjectTypeMap: Record<st
 function toRow(l: UiSubject): ListViewRow<UiSubject> {
   return {
     id: l.id,
+    missing: contactGaps(l),
     data: {
       subjectTypeLabel: l.subjectTypeColor ? (
         <span className="generic-type__name-badge" style={{ backgroundColor: l.subjectTypeColor }}>

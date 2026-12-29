@@ -736,3 +736,9 @@ Nejdříve ověřit v Supabase Data API aktivaci a vystavení public, případn�
 **SEC-08 – kontrola 21 a zkouška 22.** V DEV je rls_auto_enable bez kolize jména, napojená na vytvoření tabulky. Ponechat aktivní. Místní model ověřil 40 prázdných tabulek s RLS, ochranu proti neprázdnému cíli i chybějícímu triggeru a návrat změn. Soukromý skript 22-dev-zkouska.sql je vedle exportu mimo Git. Zkouška v reálném DEV dosud neprovedena, trvalý import neschválen. Před ním ověřit dopad RLS na 10 dalších tabulek a připravit minimální práva pro aplikaci.
 
 **SEC-08 – zkouška 22 v DEV prošla.** Vlastník potvrdil 40 prázdných tabulek s RLS během transakce ukončené ROLLBACK. Soukromý návrh 23 je připraven mimo Git. Místní test prokázal návrat při zděděném grantu, úspěšné uložení v paměti a odmítnutí druhého importu. Trvalý import v Supabase čeká na schválení. Aplikační oprávnění a syntetická data zatím nejsou připravena k nasazení.
+
+### SQL 138 • Historie a úplnost
+- [x] Oddělit opravu textu služeb od přepočtu. Zobrazit historii v záložce Systém.
+- [x] Povolit dodatečné doplnění kontaktu. Vykřičník v seznamech subjektů, pronajímatelů, nájemníků, nemovitostí, jednotek, smluv, EL, služeb EL, katalogu služeb a nájemních předpisů.
+- [ ] Po spuštění SQL 138 ověřit právo pro Hněvice a opravu ukončeného EL na produkci. Ověřit volitelnost e-mailu v produkčním schématu.
+- [ ] U dalších seznamů stanovit konkrétní chybějící údaje podle účelu. Zvážit filtr neúplných záznamů.

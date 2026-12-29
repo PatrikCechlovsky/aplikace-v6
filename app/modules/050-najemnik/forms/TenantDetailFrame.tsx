@@ -3,6 +3,7 @@
 // FILE: app/modules/050-najemnik/forms/TenantDetailFrame.tsx
 // PURPOSE: Detail view pro nájemníka (read/edit mode) - bez role/permissions
 
+import { contactGaps, emailIssue } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
@@ -556,14 +557,11 @@ export default function TenantDetailFrame({
         // Validace podle typu subjektu
         const missingFields: string[] = []
 
-        // E-mail je vždy povinný
-        if (!v.email?.trim()) {
-          missingFields.push('E-mail')
-        }
-
-        // Adresa je vždy povinná (minimálně město)
-        if (!v.city?.trim()) {
-          missingFields.push('Město')
+        const gaps = contactGaps(v)
+        const invalidEmail = emailIssue(v.email)
+        if (invalidEmail) {
+          toast.showWarning(invalidEmail)
+          return null
         }
 
         // Pro fyzické osoby (osoba, osvc, zastupce)
@@ -594,7 +592,7 @@ export default function TenantDetailFrame({
           subjectType,
 
           // displayName je povinné v DB - fallback na název firmy nebo email
-          displayName: v.displayName.trim() || v.companyName.trim() || v.email.trim() || 'Bez názvu',
+          displayName: v.displayName.trim() || v.companyName.trim() || [v.firstName,v.lastName].filter(Boolean).join(' ').trim() || v.email.trim() || 'Bez názvu',
           email: v.email.trim() || null,
           phone: v.phone.trim() || null,
           isArchived: v.isArchived,
@@ -626,7 +624,8 @@ export default function TenantDetailFrame({
         const saved = await saveTenant(input)
         logger.log('Tenant saved', { id: saved.id })
 
-        toast.showSuccess('Nájemník byl úspěšně uložen')
+        if (gaps.length) toast.showWarning('Uloženo. Zbývá doplnit ' + gaps.join(', '))
+        else toast.showSuccess('Nájemník byl úspěšně uložen')
 
         // Aktualizovat resolvedTenant s uloženými daty
         const updated: UiTenant = {

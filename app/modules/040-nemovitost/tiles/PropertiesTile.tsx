@@ -125,6 +125,7 @@ const mapRowToUi = mapPropertyRowToUi
 function toRow(p: UiProperty): ListViewRow<UiProperty> {
   return {
     id: p.id,
+    missing: [!p.city ? 'město' : '', !p.houseNumber ? 'číslo domu' : '', !p.zip ? 'PSČ' : ''].filter(Boolean),
     data: {
       propertyTypeName: p.propertyTypeColor ? (
         <span className="generic-type__name-badge" style={{ backgroundColor: p.propertyTypeColor, color: getContrastTextColor(p.propertyTypeColor) }}>

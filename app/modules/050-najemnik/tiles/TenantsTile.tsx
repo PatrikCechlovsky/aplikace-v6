@@ -8,6 +8,7 @@
 // - id + vm (detail: read/edit/create)
 // - am=1 (attachments manager from detail)
 
+import { contactGaps } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -72,6 +73,7 @@ export function mapTenantRowToUi(row: TenantsListRow, subjectTypeMap: Record<str
     displayName: row.display_name ?? '',
     email: row.email ?? '',
     phone: row.phone ?? null,
+    city: row.city ?? null,
     createdAt: row.created_at ?? '',
     isArchived: !!row.is_archived,
 
@@ -101,6 +103,7 @@ function mapRowToUi(row: TenantsListRow, subjectTypeMap: Record<string, SubjectT
 function toRow(l: UiTenant): ListViewRow<UiTenant> {
   return {
     id: l.id,
+    missing: contactGaps(l),
     data: {
       subjectTypeLabel: l.subjectTypeColor ? (
         <span className="generic-type__name-badge" style={{ backgroundColor: l.subjectTypeColor }}>
@@ -185,6 +188,7 @@ type UiTenant = {
   dic?: string | null
   
   // Address
+  city?: string | null
   fullAddress?: string | null
 
   // Metadata z subject_types

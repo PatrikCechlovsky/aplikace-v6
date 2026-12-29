@@ -205,7 +205,9 @@ export default function EvidenceIndex(props: Props) {
         'Začátek smlouvy':e.start,
         'Konec smlouvy':e.end??'',
       }
-      return { id: e.id, raw: e, data }
+      return { id: e.id, raw: e, data, missing: [!e.valid_from ? 'začátek platnosti EL' : '',
+        !e.pay_day ? 'den splatnosti' : '', !e.signed ? 'datum podpisu smlouvy' : '',
+        e.bonus_amount && !e.bonus_day ? 'den bonusu' : ''].filter(Boolean) }
     })
     .filter(
       ({ data, raw: e }) =>

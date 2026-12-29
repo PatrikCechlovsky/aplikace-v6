@@ -337,6 +337,13 @@ export default function RentTile({
   )
   const b = board?.bills.find((x) => x.id === opened)
 
+  function missingPaymentData(bill: Bill) {
+    if (!bill.valid || !bill.confirmed || bill.balance <= 0 || bill.archived) return []
+    const info=board?.contracts.find(contract=>contract.id===bill.contract_id)
+    if(!info || info.archived)return []
+    return [!info.iban ? 'IBAN pro QR' : '', !info.vs ? 'variabilní symbol pro QR' : '',
+      info.channel==='email' && !info.contact?.trim() ? 'e-mail pro rozesílku' : ''].filter(Boolean)
+  }
   const c = board?.contracts.find((x) => x.id === b?.contract_id)
   const chosen = bills.find((x) => x.id === selected)
   const receiptId = receipt ?? (!receiptQuery && b?.history?.length === 1 ? b.history[0].id : undefined)
@@ -1188,6 +1195,7 @@ export default function RentTile({
                 rows={rows.map((x) => ({
                   id: x.id,
                   raw: x,
+                  missing: missingPaymentData(x),
                   data: {
                     unit_name: (
                       <button type="button" className="hb-open" onClick={() => inspect(x.id)}>

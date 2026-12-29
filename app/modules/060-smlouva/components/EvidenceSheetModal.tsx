@@ -4,6 +4,7 @@
 
 'use client'
 
+import ElTextHistory from './ElTextHistory'
 import {supabase} from '@/app/lib/supabaseClient'
 import {evidenceStatus} from '@/app/lib/evidenceStatus'
 import React, { useEffect, useState } from 'react'
@@ -312,6 +313,7 @@ export default function EvidenceSheetModal({
   }
 
   const systemBlocks = [
+    {title:'Opravy textů služeb',visible:!!sheet && sheet.status!=='draft',content:sheet && <ElTextHistory key={sheet.id} id={sheet.id} />},
     {
       title: 'Metadata',
       visible: true,
@@ -448,6 +450,7 @@ export default function EvidenceSheetModal({
             servicesContent: (
               <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} onSaved={async()=>setSheet(await getEvidenceSheet(sheet.id))}
                 validFrom={sheet.valid_from} validTo={sheet.valid_to}
+                allowText={(sheet.status==='archived' || (sheet.status==='active' && (!readOnly || sheet.is_archived || (!!sheet.valid_to && sheet.valid_to < new Date().toISOString().slice(0,10))))) && !dirty && !isProcessing}
                 allowCorrection={canEdit && sheet.status==='active' && !dirty && !isProcessing}
               sheetId={sheet.id}
                 readOnly={isLocked || dirty}

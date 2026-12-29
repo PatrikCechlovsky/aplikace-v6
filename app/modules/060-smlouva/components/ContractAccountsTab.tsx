@@ -94,6 +94,7 @@ export default function ContractAccountsTab({
                 </option>
               ))}
             </select>
+            {!tenantAccountId && <small role="status">⚠ Účet lze doplnit před vrácením přeplatku.</small>}
           </div>
 
           <div className="detail-form__field">
@@ -111,6 +112,7 @@ export default function ContractAccountsTab({
                 </option>
               ))}
             </select>
+            {!landlordAccountId && <small role="status">⚠ Pro platební údaje je potřeba účet příjemce.</small>}
           </div>
         </div>
 

@@ -64,6 +64,9 @@ export type ContractsListRow = {
 
   landlord_name?: string | null
   tenant_full_name?: string
+  tenant_email?: string | null
+  tenant_account_id?: string | null
+  landlord_account_id?: string | null
   tenant_name?: string | null
   property_name?: string | null
   unit_name?: string | null
@@ -86,7 +89,7 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
         id,
         cislo_smlouvy,
         stav,
-        landlord_id,
+        landlord_id, tenant_account_id, landlord_account_id,
         tenant_id,
         property_id,
         unit_id,
@@ -99,7 +102,7 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
         created_at,
         evidence_sheets:contract_evidence_sheets(status, valid_from, valid_to, is_archived),
         landlord:subjects!contracts_landlord_id_fkey(display_name),
-        tenant:subjects!contracts_tenant_id_fkey(display_name,first_name,last_name),
+        tenant:subjects!contracts_tenant_id_fkey(display_name,first_name,last_name,email),
         property:properties!contracts_property_id_fkey(display_name),
         unit:units!contracts_unit_id_fkey(display_name)
       `
@@ -140,6 +143,7 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
     return {
       ...row,
       landlord_name: landlord?.display_name ?? null,
+      tenant_email: tenant?.email ?? null,
       tenant_full_name: [tenant?.first_name, tenant?.last_name].filter(Boolean).join(' '),
       tenant_name: tenant?.display_name || [tenant?.first_name, tenant?.last_name].filter(Boolean).join(' ') || null,
       property_name: property?.display_name ?? null,

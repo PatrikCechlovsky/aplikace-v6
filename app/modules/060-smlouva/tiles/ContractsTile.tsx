@@ -68,6 +68,7 @@ type UiContractRow = {
   status: string
   isExpired: boolean
   expiryKind: 'contract' | 'evidence' | 'both' | null
+  missing?: string[]
   tenantFullName?: string
   tenantName: string
   unitName: string
@@ -188,6 +189,9 @@ function mapRowToUi(row: ContractsListRow): UiContractRow {
     status: getExpiredStatusLabel(effectiveExpiryKind, manualStatusLabel),
     isExpired: !!effectiveExpiryKind,
     expiryKind: effectiveExpiryKind,
+    missing: [!row.tenant_email?.trim() ? 'e-mail nájemníka pro odesílání' : '',
+      !row.landlord_account_id ? 'účet pronajímatele ve smlouvě' : '',
+      !row.tenant_account_id ? 'účet nájemníka pro vratky' : ''].filter(Boolean),
     tenantFullName: row.tenant_full_name,
     tenantName: row.tenant_name || '—',
     unitName: row.unit_name || '—',
@@ -224,6 +228,7 @@ function toRow(c: UiContractRow): ListViewRow<UiContractRow> {
 
   return {
     id: c.id,
+    missing: c.missing,
     data: {
       ...c.details,
       contractNumber: c.contractNumber,

@@ -159,7 +159,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                     'email',
                     'Vystavit a odeslat e-mail',
                     () => issue('send'),
-                    disable || !to || !info.from,
+                    disable || !to.trim() || !info.from,
                   )}
                 </>
               )}
@@ -430,6 +430,8 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                   value={to}
                   onChange={(e) => address(e.target.value)}
                 />
+                {!to.trim() && <small role="alert">Pro odeslání doplňte e-mail adresáta.</small>}
+                {!annual && !s.bank && <small role="alert">Pro předpis s QR doplňte IBAN a variabilní symbol.</small>}
               </label>
               <label style={{ gridColumn: '1/-1' }}>
                 Text e-mailu

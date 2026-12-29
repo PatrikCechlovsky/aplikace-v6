@@ -65,6 +65,7 @@ type Props = {
   validFrom?: string | null
   validTo?: string | null
   allowCorrection?: boolean
+  allowText?: boolean
   readOnly?: boolean
   onSaved?: () => Promise<void>
   onCountChange?: (count: number) => void
@@ -119,7 +120,7 @@ function buildEmptyFormValue(): ServiceFormValue {
     amount: null,
     periodicityId: null,
     billingPeriodicityId: null,
-    payerSide: 'landlord',
+    payerSide: 'tenant',
     isRebillable: true,
     splitToUnits: false,
     splitBasis: '',
@@ -129,7 +130,7 @@ function buildEmptyFormValue(): ServiceFormValue {
   }
 }
 
-export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=false, onSaved, validFrom, validTo, readOnly = false, onCountChange, onAttachmentsChanged }: Props) {
+export default function EvidenceSheetServicesTab({ sheetId, allowText=false, allowCorrection=false, onSaved, validFrom, validTo, readOnly = false, onCountChange, onAttachmentsChanged }: Props) {
   const toast = useToast()
 
   const [services, setServices] = useState<EvidenceSheetServiceRow[]>([])
@@ -174,7 +175,19 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
     })
     return ()=>{live=false}
   },[allowCorrection,sheetId])
-  const mayEdit=!readOnly || (allowCorrection && correction)
+  const [textSheet,setTextSheet]=useState<string|null>(null)
+  useEffect(()=>{
+    let live=true
+    setTextSheet(null)
+    if(allowText) void supabase.rpc('edit_el_text',{target:sheetId}).then(({data,error})=>{
+      if(live && !error && data===sheetId)setTextSheet(sheetId)
+    })
+    return ()=>{live=false}
+  },[allowText,sheetId])
+  const textAccess=allowText && textSheet===sheetId
+  const [onlyText,setOnlyText]=useState(false)
+  const textOnly=readOnly && textAccess && (!correction || onlyText)
+  const mayEdit=!readOnly || (allowCorrection && correction) || textAccess
   const [formValue, setFormValue] = useState<ServiceFormValue>(() => buildEmptyFormValue())
   const [isCustomService, setIsCustomService] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -284,7 +297,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
       ...prev,
       periodicityId: prev.periodicityId ?? monthlyId,
       billingPeriodicityId: prev.billingPeriodicityId ?? yearlyId,
-      payerSide: prev.payerSide ?? 'landlord',
+      payerSide: 'tenant',
     }))
   }, [detailMode, periodicities])
 
@@ -372,7 +385,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
         amount: row.unit_price ?? null,
         periodicityId: row.payment_period ?? null,
         billingPeriodicityId: row.settlement_period ?? null,
-        payerSide: 'landlord',
+        payerSide: 'tenant',
         isRebillable: true,
         splitToUnits: false,
         splitBasis: '',
@@ -402,6 +415,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
       toast.showWarning('Nejprve vyberte službu')
       return
     }
+    setOnlyText(false)
     selectService(selectedId)
     setDetailMode('edit')
     setViewMode('detail')
@@ -462,7 +476,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
   const handleSave = useCallback(async () => {
     if (detailMode === 'read' || !mayEdit || saving) return
 
-    if (!isCustomService && !formValue.serviceId) {
+    if (!textOnly && !isCustomService && !formValue.serviceId) {
       toast.showWarning('Vyberte službu z katalogu nebo zapněte režim "Vlastní služba".')
       return
     }
@@ -477,12 +491,22 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
 
       const current = detailMode==='edit' ? services.find(item=>item.id===selectedId) : undefined
       if(detailMode==='edit' && !current) throw Error('Obnovte seznam služeb.')
-      const {categoryId,billingTypeId,sheetId:unitId,vatRateId,payerSide,isRebillable,splitToUnits,splitBasis,note}=formValue
+      if(textOnly && current){
+        const {error}=await supabase.rpc('edit_el_text',{target:sheetId,item:current.id,stamp:current.updated_at,label:formValue.name.trim(),memo:formValue.note})
+        if(error)throw Error(error.message)
+        await reloadServices()
+        await onSaved?.()
+        toast.showSuccess('Text služby uložen')
+        setViewMode('list')
+        setDetailMode('read')
+        return
+      }
+      const {categoryId,billingTypeId,sheetId:unitId,vatRateId,splitToUnits,splitBasis,note}=formValue
       const perPerson=/osob|person/i.test([units.find(c=>c.id===unitId)?.name,billingTypes.find(c=>c.id===billingTypeId)?.name].join(' '))
       if(allowCorrection && !window.confirm('Opravit službu na aktivním EL? Při změně částky se přepočítají dosud neschválené měsíční návrhy tohoto EL.'))return
       const id=await saveEvidenceSheetServices(sheetId,[{
         id:current?.id, updated_at:current?.updated_at,
-        el_options:{categoryId,billingTypeId,sheetId:unitId,vatRateId,payerSide,isRebillable,splitToUnits,splitBasis,note},
+        el_options:{categoryId,billingTypeId,sheetId:unitId,vatRateId,payerSide:'tenant',isRebillable:false,splitToUnits,splitBasis,note},
         service_id:isCustomService?null:formValue.serviceId||null, service_name:formValue.name.trim(),
         payment_period:formValue.periodicityId, settlement_period:formValue.billingPeriodicityId,
         unit_type:perPerson?'person':unitId?'flat':current?.unit_type??'flat',
@@ -502,7 +526,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
     } finally {
       setSaving(false)
     }
-  }, [detailMode, formValue, isCustomService, reloadServices, selectedId, services, toast, sheetId, validFrom, validTo, onSaved, units,billingTypes,mayEdit,saving,allowCorrection])
+  }, [detailMode, formValue, isCustomService, reloadServices, selectedId, services, toast, sheetId, validFrom, validTo, onSaved, units,billingTypes,mayEdit,saving,allowCorrection,textOnly])
 
   const handleSortChange = useCallback(
     (nextSort: ListViewSortState) => {
@@ -590,10 +614,12 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
       const isActive = !!item.active
       return {
         ...row,
+        missing: [!line.payment_period ? 'periodicita plateb' : '',
+          !line.settlement_period ? 'periodicita vyúčtování' : ''].filter(Boolean),
         data: {
           ...row.data,
-          payer:line.el_options?.payerSide==='tenant'?'Nájemník':line.el_options?.payerSide==='landlord'?'Pronajímatel':'—',
-          rebill:line.el_options?.isRebillable==null?'—':line.el_options.isRebillable?'Ano':'Ne',
+          payer:'Nájemník',
+          rebill:'—',
           split:line.el_options?.splitToUnits==null?'—':line.el_options.splitToUnits?'Ano':'Ne',
           basis:line.el_options?.splitToUnits?line.el_options.splitBasis:'—',
           note:line.el_options?.note||'—',
@@ -630,7 +656,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
 
   const selectedRow = useMemo(() => services.find((s) => s.id === selectedId) ?? null, [services, selectedId])
   const selectedIndex = useMemo(() => (selectedId ? services.findIndex((s) => s.id === selectedId) : -1), [services, selectedId])
-  const isFormReadOnly = !mayEdit || saving || detailMode === 'read'
+  const isFormReadOnly = textOnly || !mayEdit || saving || detailMode === 'read'
   const canGoPrevious = selectedIndex > 0
   const canGoNext = selectedIndex >= 0 && selectedIndex < services.length - 1
   const positionLabel = selectedIndex >= 0 ? `${selectedIndex + 1}/${services.length}` : null
@@ -653,7 +679,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
       {viewMode === 'list' && (
         <>
           <section className="detail-form__section">
-            {blocked && <div role="status" className="detail-form__hint">{blocked}</div>}
+            {blocked && !textAccess && <div role="status" className="detail-form__hint">{blocked}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 className="detail-form__section-title">Služby měsíčně · {money.format(services.reduce((sum,s)=>sum+(s.is_archived?0:Number(s.total_amount)),0))}</h3>
             </div>
@@ -856,6 +882,10 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
             <div className="detail-subdetail__content">
               {activeTab === 'form' && (
                 <div className="detail-form__grid detail-form__grid--narrow">
+                {textAccess && detailMode==='edit' && <div className="detail-form__field detail-form__field--span-2">
+                  {correction && <label><input type="checkbox" checked={onlyText} disabled={saving} onChange={ev=>{if(selectedId)selectService(selectedId);setOnlyText(ev.target.checked)}} /> Opravit pouze text</label>}
+                  {textOnly && <span role="status"> Oprava názvu a poznámky bez změny částek a úhrad</span>}
+                </div>}
                 <div className="detail-form__field detail-form__field--span-2" style={{ padding: 12, background: 'var(--color-bg-secondary)', borderRadius: 4 }}>
                 <label className="detail-form__label" style={{ marginBottom: 8 }}>
                   Typ služby
@@ -941,14 +971,14 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
                 </div>
               )}
 
-              {isCustomService && (
+              {(isCustomService || textOnly) && (
                 <div className="detail-form__field detail-form__field--span-2">
                   <label className="detail-form__label">Název služby</label>
                   <input
                     className="detail-form__input"
                     value={formValue.name}
                     onChange={(e) => setFormValue((prev) => ({ ...prev, name: e.target.value }))}
-                    readOnly={isFormReadOnly || allowCorrection}
+                    readOnly={textOnly ? saving || detailMode==='read' : isFormReadOnly || allowCorrection}
                   />
                 </div>
               )}
@@ -1069,27 +1099,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
 
               <div className="detail-form__field">
                 <label className="detail-form__label">Kdo hradí</label>
-                <select
-                  className="detail-form__input"
-                  value={formValue.payerSide}
-                  onChange={(e) => setFormValue((prev) => ({ ...prev, payerSide: e.target.value as 'tenant' | 'landlord' }))}
-                  disabled={isFormReadOnly}
-                >
-                  <option value="tenant">Nájemník</option>
-                  <option value="landlord">Pronajímatel</option>
-                </select>
-              </div>
-
-              <div className="detail-form__field">
-                <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 22 }}>
-                  <input
-                    type="checkbox"
-                    checked={formValue.isRebillable}
-                    onChange={(e) => setFormValue((prev) => ({ ...prev, isRebillable: e.target.checked }))}
-                    disabled={isFormReadOnly}
-                  />
-                  <span>Lze přeúčtovat</span>
-                </label>
+                <input className="detail-form__input" readOnly value="Nájemník" />
               </div>
 
               <div className="detail-form__field">
@@ -1149,7 +1159,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowCorrection=fals
                   className="detail-form__input"
                   value={formValue.note}
                   onChange={(e) => setFormValue((prev) => ({ ...prev, note: e.target.value }))}
-                  readOnly={isFormReadOnly}
+                  readOnly={!mayEdit || saving || detailMode==='read'}
                 />
               </div>
             </div>

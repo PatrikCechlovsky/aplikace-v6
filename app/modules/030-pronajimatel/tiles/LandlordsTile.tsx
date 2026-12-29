@@ -6,6 +6,7 @@
 // - t=landlords-list (list + detail)
 // - id + vm (detail: read/edit/create)
 
+import { contactGaps } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -74,6 +75,7 @@ export function mapLandlordRowToUi(row: LandlordsListRow, subjectTypeMap: Record
     displayName: row.display_name ?? '',
     email: row.email ?? '',
     phone: row.phone ?? null,
+    city: row.city ?? null,
     createdAt: row.created_at ?? '',
     isArchived: !!row.is_archived,
 
@@ -118,6 +120,7 @@ function mapDetailLandlordToUi(detail: DetailUiLandlord, subjectTypeMap: Record<
     displayName: detail.displayName ?? '',
     email: detail.email ?? null,
     phone: detail.phone ?? null,
+    city: detail.city ?? null,
     subjectType: detail.subjectType ?? null,
     isArchived: detail.isArchived ?? null,
     createdAt: detail.createdAt ?? '',
@@ -141,6 +144,7 @@ function mapDetailLandlordToUi(detail: DetailUiLandlord, subjectTypeMap: Record<
 function toRow(l: UiLandlord): ListViewRow<UiLandlord> {
   return {
     id: l.id,
+    missing: contactGaps(l),
     data: {
       subjectTypeLabel: l.subjectTypeColor ? (
         <span className="generic-type__name-badge" style={{ backgroundColor: l.subjectTypeColor }}>
@@ -225,6 +229,7 @@ type UiLandlord = {
   dic?: string | null
   
   // Address
+  city?: string | null
   fullAddress?: string | null
 
   // Metadata z subject_types

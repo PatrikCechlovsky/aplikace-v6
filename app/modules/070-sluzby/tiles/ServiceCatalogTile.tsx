@@ -64,7 +64,8 @@ function mapRowToUi(row: ServiceCatalogRow): UiServiceCatalog {
 
 const toRow = (e: UiServiceCatalog): ListViewRow<UiServiceCatalog> => {
   const row = buildServiceCatalogListRow(e)
-  return { ...row, raw: e } as ListViewRow<UiServiceCatalog>
+  return { ...row, raw: e, missing: [!e.categoryId ? 'kategorie' : '',
+    !e.billingTypeId ? 'typ účtování' : '', !e.unitId ? 'měrná jednotka' : ''].filter(Boolean) } as ListViewRow<UiServiceCatalog>
 }
 const getSortValue = (e: UiServiceCatalog | undefined, key: string): string | number => getServiceCatalogSortValue(e, key)
 

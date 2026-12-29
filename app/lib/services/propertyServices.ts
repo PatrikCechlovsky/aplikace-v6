@@ -101,7 +101,7 @@ export async function savePropertyService(input: SavePropertyServiceInput): Prom
     amount: input.amount ?? null,
     periodicity_id: input.periodicity_id ?? null,
     billing_periodicity_id: input.billing_periodicity_id ?? null,
-    payer_side: input.payer_side ?? 'tenant',
+    payer_side: 'landlord',
     is_rebillable: input.is_rebillable ?? true,
     split_to_units: input.split_to_units ?? false,
     split_basis: input.split_basis ?? null,

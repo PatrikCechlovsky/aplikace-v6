@@ -182,6 +182,8 @@ function toRow(u: UiUnitRow): ListViewRow<UiUnitRow> {
   
   return {
     id: u.id,
+    missing: [!u.propertyId ? 'nemovitost' : '', !u.landlordId ? 'pronajímatel' : '',
+      !u.doorNumber && /byt|apartmán/i.test(u.unitTypeName || '') ? 'číslo dveří' : ''].filter(Boolean),
     data: {
       unitTypeName: u.unitTypeColor ? (
         <span className="generic-type__name-badge" style={{ backgroundColor: u.unitTypeColor, color: getContrastTextColor(u.unitTypeColor) }}>

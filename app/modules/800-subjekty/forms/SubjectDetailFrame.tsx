@@ -4,6 +4,7 @@
 // PURPOSE: Detail view pro subjekt (read/edit/create) se stejným vzhledem jako pronajímatel
 // NOTES: Používá stejný formulář jako pronajímatel, ale ukládá role bez vynucení pronajímatele
 
+import { contactGaps, emailIssue } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
@@ -462,14 +463,11 @@ export default function SubjectDetailFrame({
         // Validace podle typu subjektu
         const missingFields: string[] = []
 
-        // E-mail je vždy povinný
-        if (!v.email?.trim()) {
-          missingFields.push('E-mail')
-        }
-
-        // Adresa je vždy povinná (minimálně město)
-        if (!v.city?.trim()) {
-          missingFields.push('Město')
+        const gaps = contactGaps(v)
+        const invalidEmail = emailIssue(v.email)
+        if (invalidEmail) {
+          toast.showWarning(invalidEmail)
+          return null
         }
 
         // Pro fyzické osoby (osoba, osvc, zastupce)
@@ -499,7 +497,7 @@ export default function SubjectDetailFrame({
           subjectType,
 
           // displayName je povinné v DB - fallback na název firmy nebo email
-          displayName: v.displayName.trim() || v.companyName.trim() || v.email.trim() || 'Bez názvu',
+          displayName: v.displayName.trim() || v.companyName.trim() || [v.firstName,v.lastName].filter(Boolean).join(' ').trim() || v.email.trim() || 'Bez názvu',
           email: v.email.trim() || null,
           phone: v.phone.trim() || null,
           isArchived: v.isArchived,
@@ -539,7 +537,8 @@ export default function SubjectDetailFrame({
         const saved = await saveSubject(input)
         logger.log('Subject saved', { id: saved.id })
 
-        toast.showSuccess('Subjekt byl úspěšně uložen')
+        if (gaps.length) toast.showWarning('Uloženo. Zbývá doplnit ' + gaps.join(', '))
+        else toast.showSuccess('Subjekt byl úspěšně uložen')
 
         // Aktualizovat resolvedSubject s uloženými daty
         const updated: UiSubject = {

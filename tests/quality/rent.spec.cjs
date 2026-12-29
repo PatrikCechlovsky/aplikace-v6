@@ -817,9 +817,12 @@ test('Společná tabulka • sloupce a ovládání na telefonu, dvousloupcový f
     const el=window.React.createElement
     window.ReactDOM.createRoot(document.querySelector('main')).render(el(window.list.default,{
       settingsKey:'test',filterValue:'',onFilterChange:()=>{},toolbarRightSlot:el('button',{},'Upravit záznam'),
-      columns:['Jednotka','Periodicita vyúčtování'].map(key=>({key,label:key,width:220})),rows:[{id:1,data:{Jednotka:'A2'}}]
+      columns:['Jednotka','Periodicita vyúčtování'].map(key=>({key,label:key,width:220})),rows:[{id:1,missing:['telefon'],data:{Jednotka:'A2'}}]
     }))
   })
+  await page.getByRole('button',{name:'Doplnit – telefon'}).click()
+  await expect(page.getByRole('status')).toContainText('telefon')
+  await page.getByLabel('Zavřít upozornění').click()
   await page.getByTitle('Nastavit sloupce').click()
   await page.locator('.lvcols__item').filter({hasText:'Periodicita vyúčtování'}).getByTitle('Skrýt').click()
   await page.getByText('Použít',{exact:true}).click()

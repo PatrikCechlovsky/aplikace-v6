@@ -132,7 +132,7 @@ function buildFormValueFromRow(row: UnitServiceRow): ServiceFormValue {
     amount: row.amount ?? row.catalog_base_price ?? null,
     periodicityId: row.periodicity_id ?? null,
     billingPeriodicityId: row.billing_periodicity_id ?? null,
-    payerSide: (row.payer_side as 'tenant' | 'landlord') ?? 'tenant',
+    payerSide: 'landlord',
     isRebillable: row.is_rebillable ?? true,
     splitToUnits: row.split_to_units ?? false,
     splitBasis: row.split_basis ?? '',
@@ -576,7 +576,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
         amount: formValue.amount ?? null,
         periodicity_id: formValue.periodicityId || null,
         billing_periodicity_id: formValue.billingPeriodicityId || null,
-        payer_side: formValue.payerSide,
+        payer_side: 'landlord',
         is_rebillable: formValue.isRebillable,
         split_to_units: formValue.splitToUnits,
         split_basis: formValue.splitBasis || null,
@@ -1194,15 +1194,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
 
               <div className="detail-form__field">
                 <label className="detail-form__label">Kdo hradí</label>
-                <select
-                  className="detail-form__input"
-                  value={formValue.payerSide}
-                  onChange={(e) => setFormValue((prev) => ({ ...prev, payerSide: e.target.value as 'tenant' | 'landlord' }))}
-                  disabled={isFormReadOnly}
-                >
-                  <option value="tenant">Nájemník</option>
-                  <option value="landlord">Pronajímatel</option>
-                </select>
+                <input className="detail-form__input" readOnly value="Pronajímatel" />
               </div>
 
               <div className="detail-form__field">

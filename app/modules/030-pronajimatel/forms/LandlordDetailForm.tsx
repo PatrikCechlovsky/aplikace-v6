@@ -5,6 +5,7 @@
 // Struktura stejná jako "Můj účet", ale bez přihlašovacích údajů
 // Sekce: Osobní údaje -> Adresa -> Základní údaje (email, telefon)
 
+import { contactGaps, emailIssue } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchAres } from '@/app/lib/services/ares'
 import InputWithHistory from '@/app/UI/InputWithHistory'
@@ -116,7 +117,7 @@ function validatePersonalIdNumber(value: string): string | null {
 
 // Validace PSČ (formát: XXXXX nebo XXX XX)
 function validateZip(value: string): string | null {
-  if (!value) return 'PSČ je povinné'
+  if (!value) return null
   
   const cleaned = value.replace(/\s+/g, '')
   
@@ -141,15 +142,7 @@ function validatePhone(value: string): string | null {
 }
 
 // Validace emailu
-function validateEmail(value: string): string | null {
-  if (!value) return 'Email je povinný'
-  
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-    return 'Neplatný formát emailu'
-  }
-  
-  return null
-}
+const validateEmail = emailIssue
 
 // =====================
 // 3) COMPONENT
@@ -248,70 +241,9 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {}
 
-    // Email - povinný
-    const emailError = validateEmail(val.email)
-    if (emailError) {
-      newErrors.email = emailError
-    }
-
-    // Adresa - povinná pole
-    if (!val.street?.trim()) {
-      newErrors.street = 'Ulice je povinná'
-    }
-    if (!val.houseNumber?.trim()) {
-      newErrors.houseNumber = 'Číslo popisné je povinné'
-    }
-    if (!val.city?.trim()) {
-      newErrors.city = 'Město je povinné'
-    }
-    const zipError = validateZip(val.zip)
-    if (zipError) {
-      newErrors.zip = zipError
-    }
-
-    // Pro osoby (osoba, osvc, zastupce) - povinná pole
-    if (isPerson) {
-      // Telefon - povinný pro osoby
-      if (!val.phone) {
-        newErrors.phone = 'Telefon je povinný'
-      } else {
-        const phoneError = validatePhone(val.phone)
-        if (phoneError) {
-          newErrors.phone = phoneError
-        }
-      }
-
-      // Rodné číslo - povinné pro osoby
-      if (!val.personalIdNumber) {
-        newErrors.personalIdNumber = 'Rodné číslo je povinné'
-      } else {
-        const personalIdError = validatePersonalIdNumber(val.personalIdNumber)
-        if (personalIdError) {
-          newErrors.personalIdNumber = personalIdError
-        }
-      }
-
-      // Datum narození - povinné pro osoby
-      if (!val.birthDate) {
-        newErrors.birthDate = 'Datum narození je povinné'
-      }
-
-      // Typ dokladu a číslo dokladu - povinné pro osoby
-      if (!val.idDocType) {
-        newErrors.idDocType = 'Typ dokladu je povinný'
-      }
-      if (!val.idDocNumber?.trim()) {
-        newErrors.idDocNumber = 'Číslo dokladu je povinné'
-      }
-    } else {
-      // Pro firmy - telefon volitelný, ale pokud je vyplněný, musí být validní
-      if (val.phone) {
-        const phoneError = validatePhone(val.phone)
-        if (phoneError) {
-          newErrors.phone = phoneError
-        }
-      }
-    }
+    const checks = {email: validateEmail(val.email), phone: validatePhone(val.phone),
+      zip: validateZip(val.zip), personalIdNumber: isPerson ? validatePersonalIdNumber(val.personalIdNumber) : null}
+    for (const [field, message] of Object.entries(checks)) if (message) newErrors[field] = message
 
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
@@ -445,7 +377,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
           <div className="detail-form__grid detail-form__grid--narrow">
             <div className="detail-form__field">
               <label className="detail-form__label">
-                Datum narození {isPerson && <span className="detail-form__required">*</span>}
+                Datum narození
               </label>
               <input
                 className="detail-form__input"
@@ -453,17 +385,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
                 value={val.birthDate || ''}
                 readOnly={readOnly}
                 onChange={(e) => update({ birthDate: e.target.value })}
-                onBlur={(e) => {
-                  if (isPerson && !e.target.value) {
-                    setErrors((prev) => ({ ...prev, birthDate: 'Datum narození je povinné' }))
-                  } else {
-                    setErrors((prev) => {
-                      const next = { ...prev }
-                      delete next.birthDate
-                      return next
-                    })
-                  }
-                }}
               />
               {errors.birthDate && (
                 <div className="detail-form__error">{errors.birthDate}</div>
@@ -472,7 +393,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
 
             <div className="detail-form__field">
               <label className="detail-form__label">
-                Rodné číslo {isPerson && <span className="detail-form__required">*</span>}
+                Rodné číslo
               </label>
               <input
                 className="detail-form__input"
@@ -482,9 +403,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
                 readOnly={readOnly}
                 onChange={(e) => update({ personalIdNumber: e.target.value })}
                 onBlur={(e) => {
-                  if (isPerson && !e.target.value) {
-                    setErrors((prev) => ({ ...prev, personalIdNumber: 'Rodné číslo je povinné' }))
-                  } else {
                     const error = validatePersonalIdNumber(e.target.value)
                     setErrors((prev) => {
                       const next = { ...prev }
@@ -495,7 +413,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
                       }
                       return next
                     })
-                  }
                 }}
                 placeholder="YYMMDD/XXXX nebo YYMMDDXXXX"
               />
@@ -509,7 +426,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
           <div className="detail-form__grid detail-form__grid--narrow">
             <div className="detail-form__field">
               <label className="detail-form__label">
-                Druh dokladu {isPerson && <span className="detail-form__required">*</span>}
+                Druh dokladu
               </label>
               {readOnly ? (
                 <input
@@ -545,7 +462,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
 
             <div className="detail-form__field">
               <label className="detail-form__label">
-                Číslo dokladu {isPerson && <span className="detail-form__required">*</span>}
+                Číslo dokladu
               </label>
               <input
                 className="detail-form__input"
@@ -554,17 +471,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
                 value={val.idDocNumber}
                 readOnly={readOnly}
                 onChange={(e) => update({ idDocNumber: e.target.value })}
-                onBlur={(e) => {
-                  if (isPerson && !e.target.value.trim()) {
-                    setErrors((prev) => ({ ...prev, idDocNumber: 'Číslo dokladu je povinné' }))
-                  } else {
-                    setErrors((prev) => {
-                      const next = { ...prev }
-                      delete next.idDocNumber
-                      return next
-                    })
-                  }
-                }}
                 placeholder="Číslo dokladu"
               />
               {errors.idDocNumber && (
@@ -715,7 +621,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
             <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">
-              Ulice <span className="detail-form__required">*</span>
+              Ulice
             </label>
             <input
               className="detail-form__input"
@@ -724,17 +630,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
               value={val.street}
               readOnly={readOnly}
               onChange={(e) => update({ street: e.target.value })}
-              onBlur={(e) => {
-                if (!e.target.value.trim()) {
-                  setErrors((prev) => ({ ...prev, street: 'Ulice je povinná' }))
-                } else {
-                  setErrors((prev) => {
-                    const next = { ...prev }
-                    delete next.street
-                    return next
-                  })
-                }
-              }}
               placeholder="Název ulice"
             />
             {errors.street && (
@@ -744,7 +639,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
 
           <div className="detail-form__field">
             <label className="detail-form__label">
-              Číslo popisné <span className="detail-form__required">*</span>
+              Číslo popisné
             </label>
             <input
               className="detail-form__input"
@@ -753,17 +648,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
               value={val.houseNumber}
               readOnly={readOnly}
               onChange={(e) => update({ houseNumber: e.target.value })}
-              onBlur={(e) => {
-                if (!e.target.value.trim()) {
-                  setErrors((prev) => ({ ...prev, houseNumber: 'Číslo popisné je povinné' }))
-                } else {
-                  setErrors((prev) => {
-                    const next = { ...prev }
-                    delete next.houseNumber
-                    return next
-                  })
-                }
-              }}
               placeholder="123"
             />
             {errors.houseNumber && (
@@ -776,7 +660,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">
-              Město <span className="detail-form__required">*</span>
+              Město
             </label>
             <input
               className="detail-form__input"
@@ -785,17 +669,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
               value={val.city}
               readOnly={readOnly}
               onChange={(e) => update({ city: e.target.value })}
-              onBlur={(e) => {
-                if (!e.target.value.trim()) {
-                  setErrors((prev) => ({ ...prev, city: 'Město je povinné' }))
-                } else {
-                  setErrors((prev) => {
-                    const next = { ...prev }
-                    delete next.city
-                    return next
-                  })
-                }
-              }}
               placeholder="Název města"
             />
             {errors.city && (
@@ -805,7 +678,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
 
           <div className="detail-form__field">
             <label className="detail-form__label">
-              PSČ <span className="detail-form__required">*</span>
+              PSČ
             </label>
             <input
               className="detail-form__input"
@@ -837,7 +710,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">
-              Stát <span className="detail-form__required">*</span>
+              Stát
             </label>
             <select
               className="detail-form__input"
@@ -861,6 +734,9 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
       <div className="detail-form__section">
         <div className="detail-form__section-title">Kontaktní údaje</div>
 
+        {contactGaps(val).length>0 && <div role="status" className="detail-form__field detail-form__field--span-2">
+          ⚠ K doplnění · {contactGaps(val).join(', ')}
+        </div>}
         {/* Zobrazované jméno + Email */}
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
@@ -879,7 +755,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
 
           <div className="detail-form__field">
             <label className="detail-form__label">
-              E-mail <span className="detail-form__required">*</span>
+              E-mail
             </label>
             <InputWithHistory
               historyId="landlord.email"
@@ -912,7 +788,7 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">
-              Telefon {isPerson && <span className="detail-form__required">*</span>}
+              Telefon
             </label>
             <InputWithHistory
               historyId="landlord.phone"
@@ -923,9 +799,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
               readOnly={readOnly}
               onChange={(e) => update({ phone: e.target.value })}
               onBlur={(e) => {
-                if (isPerson && !e.target.value) {
-                  setErrors((prev) => ({ ...prev, phone: 'Telefon je povinný' }))
-                } else {
                   const error = validatePhone(e.target.value)
                   setErrors((prev) => {
                     const next = { ...prev }
@@ -936,7 +809,6 @@ const LandlordDetailForm = React.forwardRef<LandlordDetailFormRef, LandlordDetai
                     }
                     return next
                   })
-                }
               }}
               placeholder="+420 999 874 564"
             />

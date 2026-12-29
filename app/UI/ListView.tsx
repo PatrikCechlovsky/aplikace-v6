@@ -38,6 +38,7 @@ export type ListViewRow<TData = any> = {
   id: string | number
   data: Record<string, React.ReactNode>
   className?: string
+  missing?: string[]
   raw?: TData
 }
 
@@ -139,6 +140,8 @@ export default function ListView<TData = any>({
   tableWrapperMaxHeight,
 }: ListViewProps<TData>) {
   const [prefs,setPrefs]=useState<ViewPrefs>({})
+  const [issueId,setIssueId]=useState<string|number|null>(null)
+  const issues=issueId===null ? undefined : rows.find(row=>row.id===issueId)?.missing
   const [drawer,open]=useState(false)
   const managed=!!settingsKey && !onColumnSettings && base.length>1
   const edited=useRef(false)
@@ -242,6 +245,10 @@ export default function ListView<TData = any>({
         </div>
       </div>
 
+      {!!issues?.length && <div role="status" style={{padding:'6px 10px',overflowWrap:'anywhere'}}>
+        <button type="button" className="common-actions__btn" aria-label="Zavřít upozornění" onClick={()=>setIssueId(null)}>×</button>
+        {' Doplnit – '+issues.join(', ')}
+      </div>}
       <div className="listview__table-wrapper" style={tableWrapperStyle}>
         <table className="generic-type__table" style={{ tableLayout: 'fixed' }}>
           <thead>
@@ -333,10 +340,17 @@ export default function ListView<TData = any>({
 
                 return (
                   <tr key={row.id} className={rowClassNames} onClick={() => onRowClick?.(row)} onDoubleClick={() => onRowDoubleClick?.(row)}>
-                    {columns.map((col) => {
+                    {columns.map((col, index) => {
                       const alignClass = getAlignClass(col.align)
                       return (
                         <td key={col.key} className={['generic-type__cell', alignClass].filter(Boolean).join(' ')} style={getColStyle(col.width)}>
+                          {index===0 && !!row.missing?.length && (
+                            <button type="button" aria-expanded={row.id===issueId}
+                              onClick={ev=>{ev.stopPropagation();setIssueId(row.id===issueId?null:row.id)}}
+                              onDoubleClick={ev=>ev.stopPropagation()} aria-label={'Doplnit – '+row.missing.join(', ')}
+                              title={'Doplnit – '+row.missing.join(', ')}
+                              style={{display:'inline-block',border:0,padding:0,cursor:'pointer',background:'#ffcf42',color:'#332500',borderRadius:'50%',fontWeight:800,textAlign:'center',width:18,lineHeight:'18px',marginRight:5}}>!</button>
+                          )}
                           {row.data[col.key] ?? null}
                         </td>
                       )

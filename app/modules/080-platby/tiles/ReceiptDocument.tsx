@@ -351,6 +351,7 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
               value={to}
               onChange={(e) => address(e.target.value)}
             />
+            {!to.trim() && <small role="alert">Pro odeslání doplňte e-mail adresáta.</small>}
           </label>
           <label className="detail-form__field">
             Předmět
@@ -423,7 +424,7 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
                 className="common-actions__btn"
                 title="Odeslat e-mail"
                 aria-label="Odeslat e-mail"
-                disabled={!i.mail || busy || !body.trim() || !subject.trim()}
+                disabled={!i.mail || !to.trim() || busy || !body.trim() || !subject.trim()}
               >
                 {getIcon('email')}
               </button>
