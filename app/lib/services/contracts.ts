@@ -28,7 +28,6 @@ function isActiveInRange(start: string | null, end: string | null, indefinite: b
    ========================= */
 
 export type ContractsListParams = {
-  searchText?: string
   includeArchived?: boolean
   limit?: number
   landlordId?: string | null
@@ -64,6 +63,7 @@ export type ContractsListRow = {
   created_at: string | null
 
   landlord_name?: string | null
+  tenant_full_name?: string
   tenant_name?: string | null
   property_name?: string | null
   unit_name?: string | null
@@ -76,7 +76,6 @@ export type ContractsListRow = {
 }
 
 export async function listContracts(params: ContractsListParams = {}): Promise<ContractsListRow[]> {
-  const search = (params.searchText ?? '').trim()
   const includeArchived = !!params.includeArchived
   const limit = params.limit ?? 500
 
@@ -100,7 +99,7 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
         created_at,
         evidence_sheets:contract_evidence_sheets(status, valid_from, valid_to, is_archived),
         landlord:subjects!contracts_landlord_id_fkey(display_name),
-        tenant:subjects!contracts_tenant_id_fkey(display_name),
+        tenant:subjects!contracts_tenant_id_fkey(display_name,first_name,last_name),
         property:properties!contracts_property_id_fkey(display_name),
         unit:units!contracts_unit_id_fkey(display_name)
       `
@@ -111,11 +110,6 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
 
   if (!includeArchived) {
     q = q.or('is_archived.is.null,is_archived.eq.false')
-  }
-
-  if (search) {
-    const s = `%${search}%`
-    q = q.or([`cislo_smlouvy.ilike.${s}`, `stav.ilike.${s}`].join(','))
   }
 
   if (params.landlordId) {
@@ -146,7 +140,8 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
     return {
       ...row,
       landlord_name: landlord?.display_name ?? null,
-      tenant_name: tenant?.display_name ?? null,
+      tenant_full_name: [tenant?.first_name, tenant?.last_name].filter(Boolean).join(' '),
+      tenant_name: tenant?.display_name || [tenant?.first_name, tenant?.last_name].filter(Boolean).join(' ') || null,
       property_name: property?.display_name ?? null,
       unit_name: unit?.display_name ?? null,
     } as ContractsListRow

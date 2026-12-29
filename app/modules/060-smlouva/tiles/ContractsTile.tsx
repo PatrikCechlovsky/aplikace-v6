@@ -68,6 +68,7 @@ type UiContractRow = {
   status: string
   isExpired: boolean
   expiryKind: 'contract' | 'evidence' | 'both' | null
+  tenantFullName?: string
   tenantName: string
   unitName: string
   propertyName: string
@@ -187,6 +188,7 @@ function mapRowToUi(row: ContractsListRow): UiContractRow {
     status: getExpiredStatusLabel(effectiveExpiryKind, manualStatusLabel),
     isExpired: !!effectiveExpiryKind,
     expiryKind: effectiveExpiryKind,
+    tenantFullName: row.tenant_full_name,
     tenantName: row.tenant_name || '—',
     unitName: row.unit_name || '—',
     propertyName: row.property_name || '—',
@@ -408,7 +410,7 @@ export default function ContractsTile({
       setLoading(true)
       setError(null)
       try {
-        const rows = await listContracts({ includeArchived: showArchived, searchText: filterText })
+        const rows = await listContracts({ includeArchived: showArchived })
         if (!mounted) return
         setContracts(rows.map(mapRowToUi))
       } catch (err: any) {
@@ -424,14 +426,14 @@ export default function ContractsTile({
     return () => {
       mounted = false
     }
-  }, [showArchived, filterText,revision])
+  }, [showArchived, revision])
 
   const filteredContracts = useMemo(() => {
     const q = normalizeString(filterText)
     if (!q) return contracts
 
     return contracts.filter((c) => {
-      const hay = [c.contractNumber, c.status, c.tenantName, c.unitName, c.propertyName, c.paymentState]
+      const hay = [c.contractNumber, c.status, c.tenantName, c.tenantFullName, c.unitName, c.propertyName, c.paymentState]
         .join(' ')
       return normalizeString(hay).includes(q)
     })
