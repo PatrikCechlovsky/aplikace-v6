@@ -824,23 +824,15 @@ export default function RentTile({
           />
         )}
         {mode === 'document' && correction && documentsAllowed(b) && (
-          <>
-            <div className="common-actions">
-              <RentIcon
-                icon="close"
-                label="Zavřít potvrzení"
-                onClick={() => {
-                  showReceipts(true)
-                  setMode('view')
-                }}
-              />
-            </div>
-            <ReceiptDocument
-              key={correction.id}
-              id={correction.id}
-              changed={() => refreshDocs((n) => n + 1)}
-            />
-          </>
+          <ReceiptDocument
+            key={correction.id}
+            id={correction.id}
+            changed={() => refreshDocs((n) => n + 1)}
+            close={() => {
+              showReceipts(true)
+              setMode('view')
+            }}
+          />
         )}
         {mode === 'receipt' && correction && (
           <section className="detail-form__section">

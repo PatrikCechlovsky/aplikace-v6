@@ -765,6 +765,11 @@ test('080 • vystavení potvrzení a ruční opakované odeslání bez sítě',
       window.React.createElement(window.ReceiptDocument, { id: 'x', changed: () => {} }),
     ),
   )
+  await page.setViewportSize({width:375,height:720})
+  await page.addStyleTag({path:path.join(dir,'rent.css')})
+  await expect(page.getByLabel('Plátce')).toHaveValue('Eva Bílá')
+  await expect(page.getByLabel('Částka')).not.toBeEditable()
+  await expect(page.locator('header').getByTitle('Zavřít potvrzení')).toBeVisible()
   await page.getByTitle('Vystavit a uložit PDF').click()
   await page.getByTitle('Připravit e-mail').click()
   await expect(page.getByLabel('Předmět')).toHaveValue(/částečné úhradě/)

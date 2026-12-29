@@ -13,7 +13,7 @@ function load(file, extra = {}) {
     },
   }).outputText
   if (file.endsWith('pdf.ts')) vm.compileFunction(js, ['exports', 'require', 'HB_RECEIPT_FONT'])(
-    exports, extra.require, fs.readFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')).toString('base64'),
+    exports, n=>n.includes('paymentLayout')?load('app/api/paymentLayout.ts'):extra.require(n), fs.readFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf')).toString('base64'),
   )
   else vm.runInNewContext(js, { exports, Buffer, Response, AbortSignal, process, require, ...extra })
   return exports
@@ -171,7 +171,10 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  const s={today:'2027-01-01',target:'a',unit:'Byt',owner:'Majitel',tenant:'Nájemník',bank:{iban:'CZ7603000000000076327632',vs:'001'},year:2027,rows:[row],items:[{name:'Voda',include:true,cost:'7000',quantity:'',price:''}]}
  assert.equal(model.requestAmounts(row).reduced,37200)
  assert.match(model.describeStatement(s,false).messages.join(' '),/dluh/)
- assert.ok((await pdf.makeStatement(s,false,'P1','abc')).length>500)
+ const monthly=await require('pdf-lib').PDFDocument.load(await pdf.makeStatement(s,false,'P1','abc'))
+ assert.equal(monthly.getPageCount(),1)
+ assert.match(monthly.getTitle(),/Předpis platby/)
+ assert.equal(monthly.getPage(0).node.Annots().size(),1)
  assert.ok((await pdf.makeStatement({...s,bank:null},false,'P2','abc')).length>500)
  row.bonus.available=false
  row.bonus.earned=800

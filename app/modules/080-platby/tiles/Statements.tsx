@@ -148,7 +148,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
     })
   return (
     <section className="detail-form__section">
-      <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 }}>
+      <header className="hb-document-header">
         <h3 className="detail-form__section-title">{annual?'Vyúčtování '+s.year:'Předpis '+row.period.slice(5,7)+'/'+row.period.slice(0,4)}</h3>
         <div className="common-actions">
           {!pdf && (
@@ -192,7 +192,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
           <a href={pdf} target="_blank" rel="noreferrer">
             Otevřít PDF
           </a>
-          <iframe title="Dokument" src={pdf} style={{ width: '100%', height: '65vh' }} />
+          <iframe title="Dokument" src={pdf} className="hb-document-preview" />
         </>
       ) : (
         <>
@@ -200,9 +200,9 @@ export default function Statements({ id, close }: { id: string; close: () => voi
             activeId={'statement-'+tab} ariaLabel="Dokumenty předpisu"
             onChange={key=>{setRevision(false);go(key.slice('statement-'.length));warn('');tell('')}} />
           {showSaved && saved && <div className="detail-form__grid detail-form__grid--narrow">
-            <label className="detail-form__field">Uložené PDF<input className="detail-form__input" value={saved.subject} readOnly /></label>
+            <label className="detail-form__field">Uložené PDF<input className="detail-form__input detail-form__input--readonly" value={saved.subject} readOnly /></label>
             <label className="detail-form__field">Vystaveno<input className="detail-form__input" value={time(saved.issued)} readOnly /></label>
-            <label className="detail-form__field">Adresát<input className="detail-form__input" value={saved.recipient||'—'} readOnly /></label>
+            <label className="detail-form__field">Adresát<input className="detail-form__input detail-form__input--readonly" value={saved.recipient||'—'} readOnly /></label>
             <label className="detail-form__field">Stav<input className="detail-form__input" value={states[saved.status]} readOnly /></label>
           </div>}
           {(annual || (tab==='Předpis' && !showSaved)) && <div className="detail-form__grid detail-form__grid--narrow">

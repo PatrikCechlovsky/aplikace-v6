@@ -1,6 +1,7 @@
 declare const HB_RECEIPT_FONT: string
 import { PDFDocument, rgb, PDFName, PDFString } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
+import { paymentHeading, paymentSummary, ink, accent as green, tint } from '../paymentLayout'
 import QRCode from 'qrcode'
 import { advances, describeStatement, requestAmounts, type Source } from '../../lib/statements'
 import { czDate, czAmount } from '../../lib/receiptText'
@@ -10,8 +11,6 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const font = await pdf.embedFont(Buffer.from(HB_RECEIPT_FONT, 'base64'), { subset: true })
-  const green = rgb(0.02, 0.37, 0.34),
-    ink = rgb(0.06, 0.14, 0.22)
   let page = pdf.addPage([595, 842]),
     y = 800
   function line(value: string, size = 11, accent = false, x = 40, w = 515) {
@@ -21,12 +20,15 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     page.drawText(v, { x, y, size: fit, font, color: accent ? green : ink })
   }
   function heading() {
-    line('HOMEBERRY    /    ' + number + '    ·    ' + czDate(s.today), 10, true)
-    y -= 36
-    line(title, 22)
-    y -= 26
+    paymentHeading(page, font, number, title)
+    y = 730
     line(s.unit + '    ·    ' + s.tenant + '    /    ' + s.owner)
     y -= 28
+    if (!annual) {
+      const { due, reduced } = requestAmounts(row)
+      paymentSummary(page, font, reduced === null ? 'K ÚHRADĚ' : 'K ÚHRADĚ BEZ BONUSU', czAmount(due), 'Splatnost ' + czDate(row.due))
+      y = 605
+    }
   }
   function next() {
     page = pdf.addPage([595, 842])
@@ -40,7 +42,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
       y: y - 6,
       width: 519,
       height: 20,
-      color: head ? rgb(0.86, 0.95, 0.94) : rgb(0.96, 0.97, 0.98),
+      color: head ? tint : rgb(0.96, 0.97, 0.98),
     })
     let x = 43
     values.forEach((v, i) => {
@@ -49,6 +51,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     })
     y -= 22
   }
+  pdf.setTitle(title + ' · ' + number)
   heading()
   if (annual) {
     const n = (v: number) => v.toLocaleString('cs-CZ', { minimumFractionDigits: 2 })
@@ -105,7 +108,16 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     if (y < 290) next()
   }
   for (const message of messages) {
-    line(message, 12, true)
+    let part = ''
+    for (const word of message.split(' ')) {
+      const candidate = part ? part + ' ' + word : word
+      if (part && font.widthOfTextAtSize(candidate, 11) > 510) {
+        line(part, 11)
+        y -= 16
+        part = word
+      } else part = candidate
+    }
+    line(part, 11)
     y -= 24
   }
   const qr = async (value: string, x: number, top: number, size: number) => {
@@ -131,19 +143,21 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
   y = 145
   if (token) {
     const link = 'https://aplikace-v6.vercel.app/overeni#' + token
-    await qr(link, 38, 151, 98)
+    await qr(link, 44, 154, 96)
     const a = pdf.context.obj({
       Type: 'Annot',
       Subtype: 'Link',
-      Rect: [38, 53, 335, 151],
+      Rect: [44, 58, 335, 154],
       Border: [0, 0, 0],
       A: { S: 'URI', URI: PDFString.of(link) },
     })
     page.node.set(PDFName.of('Annots'), pdf.context.obj([pdf.context.register(a)]))
   }
-  y = 110
-  line(token ? 'Ověřit původ dokumentu' : 'Náhled bez ověřovacího kódu', 11, true, 146, 390)
+  y = 119
+  line(token ? 'Ověřit původ dokumentu' : 'Náhled bez ověřovacího kódu', 13, true, 148, 390)
   y -= 19
-  line('Stav k ' + czDate(s.today) + ' · částky v Kč', 10, false, 146, 390)
+  line('Stav k ' + czDate(s.today) + ' · částky v Kč', 10, false, 148, 390)
+  y = 46
+  line('Homeberry   /   ' + number, 9, true, 48)
   return Buffer.from(await pdf.save())
 }

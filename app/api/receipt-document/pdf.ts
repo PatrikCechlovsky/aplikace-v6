@@ -1,4 +1,5 @@
 declare const HB_RECEIPT_FONT: string
+import { paymentHeading, paymentSummary, ink, accent, grey } from '../paymentLayout'
 import QRCode from 'qrcode'
 import { PDFName, PDFString, PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
@@ -9,9 +10,6 @@ export async function renderReceipt(s: ReceiptSource, num: string, issued: strin
   const bytes = Buffer.from(HB_RECEIPT_FONT, 'base64')
   const font = await pdf.embedFont(bytes, { subset: true })
   const page = pdf.addPage([595, 842])
-  const ink = rgb(0.08, 0.15, 0.25),
-    accent = rgb(0.02, 0.39, 0.37),
-    grey = rgb(0.29, 0.36, 0.44)
   function text(value: string, x: number, y: number, size = 11, color = ink, width = 490) {
     const v = value.replace(/[\x00-\x1f]/g, ' ').replace(/[\u00a0\u202f]/g, ' ')
     const fit = Math.min(size, (size * width) / Math.max(1, font.widthOfTextAtSize(v, size)))
@@ -19,13 +17,8 @@ export async function renderReceipt(s: ReceiptSource, num: string, issued: strin
     page.drawText(v, { x, y, size: fit, font, color })
   }
   pdf.setTitle('Potvrzení o přijetí platby · ' + num)
-  page.drawRectangle({ x: 48, y: 781, width: 499, height: 4, color: accent })
-  text('POTVRZENÍ   /   ' + num, 48, 749, 11, accent)
-  text('Potvrzení o přijetí platby', 48, 699, 27)
-  page.drawRectangle({ x: 48, y: 578, width: 499, height: 92, color: rgb(0.93, 0.97, 0.96) })
-  text('PŘIJATÁ ČÁSTKA', 66, 642, 10, accent)
-  text(czAmount(s.amount), 66, 600, 26, ink, 280)
-  text(s.kind, 362, 606, 13, accent, 169)
+  paymentHeading(page, font, num, 'Potvrzení o přijetí platby')
+  paymentSummary(page, font, 'PŘIJATÁ ČÁSTKA', czAmount(s.amount), s.kind)
   const fields = [
     ['Příjemce', s.recipient],
     ['Plátce', s.payer],
@@ -37,12 +30,12 @@ export async function renderReceipt(s: ReceiptSource, num: string, issued: strin
     ['Způsob úhrady', methodLabel(s.method)],
   ]
   fields.forEach(([label, value], i) => {
-    const y = 542 - i * 42
-    text(label, 48, y, 11, grey)
+    const y = 598 - i * 48
+    text(label, 40, y, 11, grey)
     text(value, 208, y, 12, ink, 339)
     page.drawLine({
-      start: { x: 48, y: y - 14 },
-      end: { x: 547, y: y - 14 },
+      start: { x: 38, y: y - 14 },
+      end: { x: 557, y: y - 14 },
       thickness: 0.5,
       color: rgb(0.83, 0.86, 0.89),
     })
@@ -55,7 +48,7 @@ export async function renderReceipt(s: ReceiptSource, num: string, issued: strin
       await QRCode.toBuffer(link, { width: 480, margin: 4, errorCorrectionLevel: 'M' }),
     )
     page.drawImage(qr, { x: 44, y: 58, width: 96, height: 96 })
-    text('Ověřit potvrzení', 148, 119, 13, accent)
+    text('Ověřit původ dokumentu', 148, 119, 13, accent)
     text('Naskenujte QR nebo klikněte zde.', 148, 99, 10, grey, 180)
     text('aplikace-v6.vercel.app/overeni', 148, 82, 9, grey)
     const annotation = pdf.context.obj({

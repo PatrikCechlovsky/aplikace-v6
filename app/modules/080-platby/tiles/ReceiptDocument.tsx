@@ -10,6 +10,7 @@ import {
   message,
   czAmount,
   czDate,
+  methodLabel,
   type ReceiptSource,
 } from '@/app/lib/receiptText'
 type EventRow = {
@@ -54,7 +55,8 @@ const states: Record<string, string> = {
   voided: 'Zneplatněno',
 }
 const time = (s: string) => new Date(s).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })
-export default function ReceiptDocument({ id, changed }: { id: string; changed: () => void }) {
+export default function ReceiptDocument({ id, changed, close }: { id: string; changed: () => void; close: () => void }) {
+  const mailId = React.useId()
   const [info, set] = useState<Info>()
   const [error, warn] = useState('')
   const [notice, notify] = useState('')
@@ -136,6 +138,7 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
     return (
       <div role="status">
         {error || 'Načítám potvrzení…'}
+        {action('close', 'Zavřít potvrzení', close)}
         {error && action('sync', 'Zkusit znovu', () => void run(refresh))}
       </div>
     )
@@ -204,71 +207,105 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
     await refresh()
   }
   return (
-    <div className="detail-form__section">
-      <div className="common-actions" style={{ flexWrap: 'wrap' }}>
-        <b style={{ marginRight: 'auto' }}>
-          {i.current
-            ? i.number + ' · ' + time(i.issued) + ' · Odesláno ' + sent.length + '×'
-            : 'Náhled potvrzení'}
-        </b>
-        {action('eye', 'Náhled PDF', () => show('pdf'))}
-        {!i.current &&
-          action(
-            'file',
-            'Vystavit a uložit PDF',
-            () =>
-              void run(async () => {
-                if (
-                  !window.confirm('Vystavit potvrzení na ' + czAmount(s.amount) + ' a uložit PDF do příloh?')
-                )
-                  return
-                await request('issue', { expected: i.source })
-                changed()
-                show('pdf')
-                await refresh()
-              }),
-            !i.eligible || !url,
-          )}
-        {i.current && (
-          <>
-            {action(
-              'download',
-              'Stáhnout PDF',
-              () => {
-                const a = document.createElement('a')
-                a.href = url
-                a.download = i.filename
-                a.click()
-              },
-              !url,
+    <section className="detail-form__section">
+      <header className="hb-document-header">
+        <h3 className="detail-form__section-title">
+          {panel === 'mail' ? 'Odeslání potvrzení' : i.current ? 'Potvrzení o přijetí platby' : 'Náhled potvrzení'}
+        </h3>
+        {panel === 'mail' ? (
+            <div className="common-actions">
+              <button
+                type="submit" form={mailId}
+                className="common-actions__btn"
+                title="Odeslat e-mail"
+                aria-label="Odeslat e-mail"
+                disabled={!i.mail || !to.trim() || busy || !body.trim() || !subject.trim()}
+              >
+                {getIcon('email')}
+              </button>
+              {action('close', 'Zrušit', () => show('pdf'))}
+            </div>
+        ) : (
+          <div className="common-actions">
+            {panel !== 'pdf' && action('eye', 'Náhled PDF', () => show('pdf'))}
+            {!i.current &&
+              action(
+                'file',
+                'Vystavit a uložit PDF',
+                () =>
+                  void run(async () => {
+                    if (
+                      !window.confirm('Vystavit potvrzení na ' + czAmount(s.amount) + ' a uložit PDF do příloh?')
+                    )
+                      return
+                    await request('issue', { expected: i.source })
+                    changed()
+                    show('pdf')
+                    await refresh()
+                  }),
+                !i.eligible || !url,
+              )}
+            {i.current && (
+              <>
+                {action(
+                  'download',
+                  'Stáhnout PDF',
+                  () => {
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = i.filename
+                    a.click()
+                  },
+                  !url,
+                )}
+                {panel === 'pdf' && action('print', 'Tisk', () => frame.current?.contentWindow?.print(), !url)}
+                {action('email', sent.length ? 'Odeslat znovu' : 'Připravit e-mail', compose, !i.eligible)}
+              </>
             )}
-            {panel === 'pdf' && action('print', 'Tisk', () => frame.current?.contentWindow?.print(), !url)}
-            {action('email', sent.length ? 'Odeslat znovu' : 'Připravit e-mail', compose, !i.eligible)}
-          </>
+            {panel !== 'history' && action('history', 'Historie potvrzení', () => {
+              select(undefined)
+              show('history')
+            })}
+            {action(
+              'sync',
+              'Obnovit',
+              () =>
+                void run(async () => {
+                  show('pdf')
+                  await refresh()
+                }),
+            )}
+            {action('close', 'Zavřít potvrzení', close)}
+          </div>
         )}
-        {action('history', 'Historie potvrzení', () => {
-          select(undefined)
-          show('history')
-        })}
-        {action(
-          'sync',
-          'Obnovit',
-          () =>
-            void run(async () => {
-              show('pdf')
-              await refresh()
-            }),
-        )}
-      </div>
+      </header>
+      {panel !== 'mail' && (
+        <div className="detail-form__grid detail-form__grid--narrow">
+          {[
+            ['Plátce', s.payer], ['Jednotka', s.unit],
+            ['Datum úhrady', czDate(s.date)], ['Částka', czAmount(s.amount)],
+            ['Způsob úhrady', methodLabel(s.method)], ['Období', s.period.slice(5,7)+'/'+s.period.slice(0,4)],
+            ...(i.current ? [['Číslo potvrzení', i.number], ['Vystaveno', time(i.issued)]] : []),
+          ].map(([label,value]) => (
+            <label key={label} className="detail-form__field">{label}
+              <input className="detail-form__input detail-form__input--readonly" readOnly value={value} />
+            </label>
+          ))}
+          {i.current && <span>Odesláno {sent.length}×</span>}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {panel === 'pdf' && url && (
+        <>
+        <a href={url} target="_blank" rel="noreferrer">Otevřít PDF</a>
         <iframe
           ref={frame}
           title="Potvrzení o přijetí platby"
           src={url}
-          style={{ width: '100%', height: '65vh', border: 0 }}
+          className="hb-document-preview"
         />
+        </>
       )}
       {panel === 'history' && (
         <>
@@ -321,7 +358,7 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
         </>
       )}
       {panel === 'mail' && (
-        <form
+        <form id={mailId}
           className="detail-form__grid detail-form__grid--narrow"
           onSubmit={(e) => {
             e.preventDefault()
@@ -418,21 +455,10 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
                   : 'Zkontrolujte kontakt u pronajímatele a nastavení odesílatele v Resend.'}
               </p>
             )}
-            <div className="common-actions">
-              <button
-                type="submit"
-                className="common-actions__btn"
-                title="Odeslat e-mail"
-                aria-label="Odeslat e-mail"
-                disabled={!i.mail || !to.trim() || busy || !body.trim() || !subject.trim()}
-              >
-                {getIcon('email')}
-              </button>
-              {action('close', 'Zrušit', () => show('pdf'))}
-            </div>
+
           </div>
         </form>
       )}
-    </div>
+    </section>
   )
 }
