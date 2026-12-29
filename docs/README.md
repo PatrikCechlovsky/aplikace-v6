@@ -1,5 +1,8 @@
 # 📚 Dokumentace – Aplikace Pronajímatel v6
 
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
+
+
 Vítejte v dokumentaci projektu! Tento dokument slouží jako navigace.
 
 ---

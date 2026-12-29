@@ -1,4 +1,7 @@
 # /docs/04-modules.md
+
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
+
 ## Popis: Kompletní specifikace modulového systému, struktury modulů, konfigurace, načítání, dynamiky a pravidel.
 ---
 

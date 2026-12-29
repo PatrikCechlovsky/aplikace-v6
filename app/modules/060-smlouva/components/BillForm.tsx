@@ -270,7 +270,7 @@ export default function BillForm({
         (loading
           ? 'Načítám…'
           : !error && (
-              <ListView
+              <ListView settingsKey="BillForm.lines"
                 filterValue=""
                 onFilterChange={() => {}}
                 toolbarLeftSlot={<b>{tab === tabs[1] ? 'Rozpis podle EL' : 'Přijaté úhrady'}</b>}

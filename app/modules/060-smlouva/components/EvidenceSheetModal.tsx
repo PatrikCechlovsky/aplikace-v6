@@ -4,6 +4,7 @@
 
 'use client'
 
+import {supabase} from '@/app/lib/supabaseClient'
 import {evidenceStatus} from '@/app/lib/evidenceStatus'
 import React, { useEffect, useState } from 'react'
 import SheetPlan from './SheetPlan'
@@ -168,6 +169,10 @@ export default function EvidenceSheetModal({
   const createDraft = async (copy: boolean) => {
     if (!sheet || sheet.is_archived || isProcessing || archived || sheet.status !== 'active') return
 
+    if (pendingValue || changedBonus || generation.enabled || (!copy && people.pending)) {
+      toast.showWarning('Nejdříve uložte nebo zrušte rozpracované změny EL.')
+      return
+    }
     if (copy && contractValidTo && sheet.valid_to && sheet.valid_to > contractValidTo) {
       toast.showWarning(`Platný do nesmí být později než konec smlouvy ${contractValidTo}.`)
       return
@@ -189,6 +194,15 @@ export default function EvidenceSheetModal({
         validTo: copy ? sheet.valid_to : contractValidTo ?? null,
         contractValidTo: contractValidTo ?? null,
       })
+      if(copy && people.pending){
+        const previous=(await listEvidenceSheetUsers(newSheet.id)).map(u=>u.tenant_user_id).filter(Boolean)
+        const {error}=await supabase.rpc('sheet_people',{target:newSheet.id,selected:people.pending.ids,previous_ids:previous,expected_status:'draft'})
+        if(error){
+          toast.showWarning('Kopie existuje. Zkontrolujte výběr osob v konceptu. '+error.message)
+          onSheetCreated?.(newSheet.id)
+          return
+        }
+      }
       toast.showSuccess(copy ? 'Evidenční list zkopírován.' : 'Nový koncept vytvořen.')
       if (onSheetCreated) {
         onSheetCreated(newSheet.id)
@@ -237,6 +251,10 @@ export default function EvidenceSheetModal({
             return
           }
           if (id === 'save' && canEdit && sheet && !isProcessing && dirty) {
+            if(sheet.status==='active' && people.pending && people.pending.ids.length+1!==sheet.total_persons){
+              if(window.confirm('Počet osob se změní. Vytvořit koncept navazujícího EL s vybranými osobami a přepočítat služby? Před aktivací zkontrolujte platnost.')) await createDraft(true)
+              return
+            }
             validate(pendingValue?.rentAmount ?? sheet.rent_amount)
             setIsProcessing(true)
             try {
@@ -337,14 +355,14 @@ export default function EvidenceSheetModal({
             Stav: <strong>{evidenceStatus(sheet)}</strong>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        {(!onRegisterCommonActions || !onRegisterCommonActionHandler) && <div className="common-actions">
           {!archived && !sheet.is_archived && sheet.status !== 'archived' && readOnly && (
             <button type="button" className="common-actions__btn" title="Upravit" aria-label="Upravit"
               onClick={onEdit}>
               {getIcon('edit')}<span className="common-actions__label">Upravit</span>
             </button>
           )}
-          {!onRegisterCommonActions && canEdit && dirty && (
+          {canEdit && dirty && (
             <button type="button" className="common-actions__btn" title="Uložit" disabled={isProcessing}
               onClick={() => handler.current('save')}>{getIcon('save')}</button>
           )}
@@ -368,7 +386,7 @@ export default function EvidenceSheetModal({
             <span className="common-actions__icon">{getIcon('close' as IconKey)}</span>
             <span className="common-actions__label">Zavřít</span>
           </button>
-        </div>
+        </div>}
       </div>
 
 
@@ -390,6 +408,7 @@ export default function EvidenceSheetModal({
             },
             detailContent: (
               <EvidenceSheetDetailForm
+                selectedCount={people.pending ? people.pending.ids.length+1 : undefined}
                 sheet={sheet}
                 bonus={bonus}
                 bonusError={bonusError}
@@ -427,9 +446,9 @@ export default function EvidenceSheetModal({
                 onSheetCreated?.(sheet.id)
               }} />,
             servicesContent: (
-              <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} contractNumber={contractNumber}
+              <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} onSaved={async()=>setSheet(await getEvidenceSheet(sheet.id))}
                 sheetId={sheet.id}
-                readOnly={isLocked}
+                readOnly={isLocked || dirty}
                 onCountChange={setServicesCount}
               />
             ),

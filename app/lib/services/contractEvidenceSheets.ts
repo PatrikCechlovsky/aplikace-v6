@@ -135,7 +135,22 @@ export type EvidenceSheetUserRow = {
   updated_at: string
 }
 
+type ServiceOptions = {
+  categoryId?:string|null
+  billingTypeId?:string|null
+  sheetId?:string|null
+  vatRateId?:string|null
+  payerSide?:'tenant'|'landlord'
+  isRebillable?:boolean
+  splitToUnits?:boolean
+  splitBasis?:string
+  note?:string
+}
 export type EvidenceSheetServiceRow = {
+  catalog?:ServiceOptions
+  el_options?:ServiceOptions
+  payment_period?: string | null
+  settlement_period?: string | null
   id: string
   sheet_id: string
   service_id: string | null
@@ -161,6 +176,11 @@ export type EvidenceSheetServiceRow = {
 }
 
 export type EvidenceSheetServiceInput = {
+  el_options?:ServiceOptions
+  payment_period?: string | null
+  settlement_period?: string | null
+  id?: string
+  updated_at?: string
   service_id?: string | null
   service_name: string
   unit_type: 'flat' | 'person'
@@ -299,7 +319,7 @@ export async function createEvidenceSheetDraft(params: {
 
   if (source) {
     try {
-      await copyEvidenceSheetData(source.id, inserted.id)
+      await copyEvidenceSheetData(source.id, inserted.id, source.total_persons)
     } catch (err) {
       logger.error('Incomplete EL draft', err)
       throw new Error('Koncept byl založen, ale kopírování se nedokončilo. Zkontrolujte uživatele a služby před aktivací.')
@@ -349,7 +369,7 @@ export async function deleteEvidenceSheetDraft(sheetId: string): Promise<void> {
   }
 }
 
-async function copyEvidenceSheetData(fromSheetId: string, toSheetId: string) {
+async function copyEvidenceSheetData(fromSheetId: string, toSheetId: string, sourcePersons:number) {
   logger.debug('copyEvidenceSheetData', { fromSheetId, toSheetId })
 
   try {
@@ -361,7 +381,7 @@ async function copyEvidenceSheetData(fromSheetId: string, toSheetId: string) {
 
     logger.debug('copyEvidenceSheetData loaded data', { usersCount: users.length, servicesCount: services.length })
 
-    const totalPersons = 1 + users.length
+    const totalPersons = Math.max(sourcePersons || 1, 1 + users.length)
 
     await setEvidenceSheetUsers(
       toSheetId,
@@ -376,13 +396,17 @@ async function copyEvidenceSheetData(fromSheetId: string, toSheetId: string) {
         }))
     )
 
+    // A legacy import can have a contractual headcount before the names are linked.
+    if(totalPersons !== 1+users.filter(u=>u.tenant_user_id).length){
+      await updateEvidenceSheet(toSheetId,{total_persons:totalPersons})
+    }
     logger.debug('copyEvidenceSheetData users set')
 
     const serviceIds = services.filter((s) => !!s.service_id).map((s) => s.service_id as string)
     const serviceUnitInfo = await loadServiceUnitInfo(serviceIds)
     const unitArea = sheet?.contract_id ? await getContractUnitArea(sheet.contract_id) : null
 
-    const updatedServices = services.map((s, idx) => {
+    const updatedServices = services.filter(s=>!s.is_archived).map((s, idx) => {
       const serviceInfo = s.service_id ? serviceUnitInfo[s.service_id] : null
       const unitName = serviceInfo?.unitName ?? null
       const billingTypeName = serviceInfo?.billingTypeName ?? null
@@ -398,6 +422,9 @@ async function copyEvidenceSheetData(fromSheetId: string, toSheetId: string) {
       return {
         service_id: s.service_id ?? null,
         service_name: s.service_name,
+        el_options:s.el_options,
+        payment_period: s.payment_period,
+        settlement_period: s.settlement_period,
         unit_type: s.unit_type,
         unit_price: Number(s.unit_price),
         quantity,
@@ -409,16 +436,6 @@ async function copyEvidenceSheetData(fromSheetId: string, toSheetId: string) {
     await saveEvidenceSheetServices(toSheetId, updatedServices)
 
     logger.debug('copyEvidenceSheetData services set')
-
-    if (sheet) {
-      const servicesTotal = updatedServices.reduce((sum, s) => sum + s.total_amount, 0)
-      const totalAmount = (sheet.rent_amount ?? 0) + servicesTotal
-      await updateEvidenceSheet(toSheetId, {
-        total_persons: totalPersons,
-        services_total: servicesTotal,
-        total_amount: totalAmount,
-      })
-    }
 
     const { error: bonusError } = await supabase.rpc('bonus_settings', {
       target: toSheetId, mode: 'copy', settings: { source: fromSheetId },
@@ -515,7 +532,7 @@ export async function listEvidenceSheetServices(sheetId: string): Promise<Eviden
         service:service_id(
           id,
           name,
-          base_price,
+          base_price, category_id, billing_type_id, unit_id, vat_rate_id,
           category:category_id(name, color),
           billing_type:billing_type_id(name, color),
           unit:unit_id(name),
@@ -542,6 +559,7 @@ export async function listEvidenceSheetServices(sheetId: string): Promise<Eviden
       ...row,
       service_id: row.service_id ?? service?.id ?? null,
       service_name: row.service_name ?? service?.name ?? '',
+      catalog:{categoryId:service?.category_id,billingTypeId:service?.billing_type_id,sheetId:service?.unit_id,vatRateId:service?.vat_rate_id},
       catalog_base_price: service?.base_price ?? null,
       category_name: category?.name ?? null,
       category_color: category?.color ?? null,
@@ -553,20 +571,8 @@ export async function listEvidenceSheetServices(sheetId: string): Promise<Eviden
   })
 }
 
-export async function saveEvidenceSheetServices(sheetId: string, services: EvidenceSheetServiceInput[]): Promise<void> {
-  logger.debug('saveEvidenceSheetServices', { sheetId, count: services.length })
-
-  const { error: deleteErr } = await supabase
-    .from('contract_evidence_sheet_services')
-    .delete()
-    .eq('sheet_id', sheetId)
-
-  if (deleteErr) {
-    logger.error('saveEvidenceSheetServices delete failed', deleteErr)
-    throw new Error(`Nepodařilo se uložit služby evidenčního listu: ${deleteErr.message}`)
-  }
-
-  if (services.length) {
+export async function saveEvidenceSheetServices(sheetId: string, services: EvidenceSheetServiceInput[]): Promise<string | null> {
+    if (!services.length) return null
     const sheet = await getEvidenceSheet(sheetId)
     const serviceIds = services.filter((s) => !!s.service_id).map((s) => s.service_id as string)
     const serviceUnitInfo = await loadServiceUnitInfo(serviceIds)
@@ -587,10 +593,13 @@ export async function saveEvidenceSheetServices(sheetId: string, services: Evide
       const total = resolveEvidenceSheetAmount(s.unit_price, quantity)
 
       return {
-        sheet_id: sheetId,
+        id:s.id, updated_at:s.updated_at,
         service_id: s.service_id ?? null,
         service_name: s.service_name,
-        unit_type: s.unit_type,
+        el_options:s.el_options,
+        payment_period: s.payment_period,
+        settlement_period: s.settlement_period,
+        unit_type: isPersonUnit([unitName,billingTypeName].join(' ')) ? 'person' : s.unit_type,
         unit_price: s.unit_price,
         quantity,
         total_amount: total,
@@ -600,46 +609,14 @@ export async function saveEvidenceSheetServices(sheetId: string, services: Evide
       }
     })
 
-    const { error: insertErr } = await supabase
-      .from('contract_evidence_sheet_services')
-      .insert(payload)
-
-    if (insertErr) {
-      logger.error('saveEvidenceSheetServices insert failed', insertErr)
-      throw new Error(`Nepodařilo se uložit služby evidenčního listu: ${insertErr.message}`)
-    }
-
-    const servicesTotal = payload.reduce((sum, item) => sum + item.total_amount, 0)
-    const updatedSheet = await getEvidenceSheet(sheetId)
-    const totalAmount = (updatedSheet?.rent_amount ?? 0) + servicesTotal
-
-    if (updatedSheet) {
-      await updateEvidenceSheet(sheetId, { services_total: servicesTotal, total_amount: totalAmount })
-    }
-    return
-  }
-
-  const sheet = await getEvidenceSheet(sheetId)
-  const servicesTotal = 0
-  const totalAmount = (sheet?.rent_amount ?? 0) + servicesTotal
-
-  if (sheet) {
-    await updateEvidenceSheet(sheetId, { services_total: servicesTotal, total_amount: totalAmount })
-  }
+    const {data,error}=await supabase.rpc('save_el_lines',{target:sheetId,changes:payload})
+    if(error)throw new Error(error.code==='PGRST202'?'Pro uložení služeb je třeba SQL 136.':error.message)
+    return data
 }
 
-export async function setEvidenceSheetServiceArchived(id: string, isArchived: boolean): Promise<void> {
-  logger.debug('setEvidenceSheetServiceArchived', { id, isArchived })
-
-  const { error } = await supabase
-    .from('contract_evidence_sheet_services')
-    .update({ is_archived: isArchived })
-    .eq('id', id)
-
-  if (error) {
-    logger.error('setEvidenceSheetServiceArchived failed', error)
-    throw new Error(`Nepodařilo se archivovat službu: ${error.message}`)
-  }
+export async function setEvidenceSheetServiceArchived(sheetId:string,id:string,isArchived:boolean): Promise<void> {
+  const {error}=await supabase.rpc('save_el_lines',{target:sheetId,changes:[{id,archive:isArchived}]})
+  if(error)throw new Error(error.message)
 }
 
 /**

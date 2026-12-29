@@ -433,14 +433,23 @@ function SavedContractEvidenceSheets({
         <section className="detail-form__section">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 className="detail-form__section-title">Seznam evidenčních listů</h3>
-            <div style={{ display: 'flex', gap: 8 }}>
+
+          </div>
+
+          {loading ? (
+            <div className="detail-form__hint">Načítám evidenční listy...</div>
+
+          ) : (
+            <ListView
+              toolbarRightSlot={
+            <div className="common-actions">
               {!readOnly && (
                 <button
                   type="button"
                   className="common-actions__btn"
                   onClick={handleCreate}
                   disabled={hasDraft}
-                  title={hasDraft ? 'Nejprve smažte nebo uvolněte existující koncept.' : undefined}
+                  title={hasDraft ? 'Nejprve smažte nebo uvolněte existující koncept.' : 'Nový evidenční list'}
                 >
                   <span className="common-actions__icon">{getIcon('add' as IconKey)}</span>
                   <span className="common-actions__label">Nový</span>
@@ -448,12 +457,12 @@ function SavedContractEvidenceSheets({
               )}
               {selectedId && (
                 <>
-                  <button type="button" className="common-actions__btn" onClick={() => openDetailRead()}>
+                  <button title="Číst" aria-label="Číst" type="button" className="common-actions__btn" onClick={() => openDetailRead()}>
                     <span className="common-actions__icon">{getIcon('eye' as IconKey)}</span>
                     <span className="common-actions__label">Číst</span>
                   </button>
                   {!readOnly && (
-                    <button type="button" className="common-actions__btn" onClick={openDetailEdit}>
+                    <button title="Editovat" aria-label="Editovat" type="button" className="common-actions__btn" onClick={openDetailEdit}>
                       <span className="common-actions__icon">{getIcon('edit' as IconKey)}</span>
                       <span className="common-actions__label">Editovat</span>
                     </button>
@@ -465,27 +474,20 @@ function SavedContractEvidenceSheets({
                     </button>
                   )}
                   {!selectedSheet?.is_archived && selectedSheet?.status === 'draft' && !readOnly && (
-                    <button type="button" className="common-actions__btn" onClick={handleReleaseFromList}>
+                    <button title="Uvolnit" aria-label="Uvolnit" type="button" className="common-actions__btn" onClick={handleReleaseFromList}>
                       <span className="common-actions__icon">{getIcon('approve' as IconKey)}</span>
                       <span className="common-actions__label">Uvolnit</span>
                     </button>
                   )}
                   {selectedIsLastDraft && !readOnly && (
-                    <button type="button" className="common-actions__btn" onClick={handleDeleteDraft}>
+                    <button title="Smazat" aria-label="Smazat" type="button" className="common-actions__btn" onClick={handleDeleteDraft}>
                       <span className="common-actions__icon">{getIcon('trash' as IconKey)}</span>
                       <span className="common-actions__label">Smazat</span>
                     </button>
                   )}
                 </>
               )}
-            </div>
-          </div>
-
-          {loading ? (
-            <div className="detail-form__hint">Načítám evidenční listy...</div>
-
-          ) : (
-            <ListView
+            </div>}
               columns={columns}
               rows={listRows}
               showArchived={archive}
@@ -554,9 +556,9 @@ function SavedContractEvidenceSheets({
             <h3 className="detail-form__section-title" style={{ marginBottom: 0 }}>
               Detail evidenčního listu
             </h3>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap:'wrap', gap: 8 }}>
               {!selectedSheet?.is_archived && selectedSheet?.status === 'active' && !readOnly && (
-                <button
+                <button title="Kopírovat" aria-label="Kopírovat"
                   type="button"
                   className="common-actions__btn common-actions__btn--icon-only"
                   onClick={handleCopySheet}
@@ -566,19 +568,8 @@ function SavedContractEvidenceSheets({
                   <span className="common-actions__label">Kopírovat</span>
                 </button>
               )}
-              {!selectedSheet?.is_archived && selectedSheet?.status === 'draft' && !readOnly && (
-                <button
-                  type="button"
-                  className="common-actions__btn common-actions__btn--icon-only"
-                  onClick={handleReleaseFromList}
-                  disabled={isProcessing}
-                >
-                  <span className="common-actions__icon">{getIcon('approve' as IconKey)}</span>
-                  <span className="common-actions__label">Uvolnit</span>
-                </button>
-              )}
               {selectedIsLastDraft && !readOnly && (
-                <button
+                <button title="Smazat" aria-label="Smazat"
                   type="button"
                   className="common-actions__btn common-actions__btn--icon-only"
                   onClick={handleDeleteDraft}
@@ -588,7 +579,7 @@ function SavedContractEvidenceSheets({
                   <span className="common-actions__label">Smazat</span>
                 </button>
               )}
-              <button
+              <button title="Zavřít" aria-label="Zavřít"
                 type="button"
                 className="common-actions__btn common-actions__btn--icon-only"
                 onClick={() => setViewMode('list')}

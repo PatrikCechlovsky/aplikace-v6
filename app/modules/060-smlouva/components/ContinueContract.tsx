@@ -231,7 +231,7 @@ export function ContractChain({ id }: { id: string }) {
   if (!rows.length) return null
   return (
     <section>
-      <ListView
+      <ListView settingsKey="ContinueContract.lines"
         filterValue=""
         onFilterChange={() => {}}
         toolbarLeftSlot={<b>Navazující smlouvy</b>}

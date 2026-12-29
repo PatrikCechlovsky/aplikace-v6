@@ -284,7 +284,7 @@ export default function EquipmentAttachmentsModal({
 
         {/* Upload Form */}
         {!showUploadForm && (
-          <button
+          <button title="Přidat přílohu" aria-label="Přidat přílohu"
             type="button"
             onClick={() => setShowUploadForm(true)}
             className="common-actions__btn"

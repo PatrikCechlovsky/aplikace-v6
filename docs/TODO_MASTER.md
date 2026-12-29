@@ -9,9 +9,22 @@ Pravidla:
 
 ---
 
-## 28. 12. 2026 • Homeberry – pořadí dalších prací
+## 29. 12. 2026 • aktuální stav a další kontrola
 
-**Začít detailem předpisu a opravou úhrady v 060 a 080.** Na obou obrazovkách ověřit společné řešení. Ostatní moduly převádět při jejich dalších úpravách. Starší plány níže jsou podklady, při rozporu platí tento seznam.
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
+
+- [x] SQL 129 a 130 potvrzené. Ruční e-mail s PDF, historie, kontakty pro odpověď a veřejná kontrola dokumentu vyzkoušené. SQL 133 potvrzené.
+- [x] Pravidlo slevy na EL, generování návrhů bez předchozí úhrady, cílený přístup zástupce ke správě plánů Hněvic.
+- [x] Připravené změny 135 a 136 pro osoby, platby a periodicitu vyúčtování. Dvousloupcové finance, výběr osob a sloupců, odstraněné duplicitní ikony hlavního EL.
+- [x] Inventura 52 míst se společnou tabulkou. U všech 47 datových seznamů je zapojené nastavení sloupců. Lokální kontrola prošla ve 108 automatických a 16 prohlížečových testech.
+- [ ] Po SQL 134 ověřit v produkci 135 a 136. Vyzkoušet A2, jména pěti osob, 5 × 140 Kč, kopii, platnost, období služeb, součet a zachování potvrzených plateb. Ověřit i účet bez pověření.
+- [ ] Porovnat podklady 133 předpisů s aktuální databází, doplnit data úhrad Radouňské a doložit zbývající úhrady. Prověřit dva plátce A4, bonusy a nevkládat duplicitně již přijaté platby.
+- [ ] Zkontrolovat mapování povolených polí detailu na sloupce každého modulu podle role. Projít osm samostatných tabulek plateb, pět nehotových vazeb a dynamické ikony. Ověřit na telefonu i počítači ve všech hustotách a obou stylech. Zbývá i ruční průchod všech akcí a překryvů na reálných datech.
+- [ ] Ověřit při ročním vyúčtování skutečné náklady a období. U jiných než měsíčních plateb a ročního vyúčtování doplnit pravidla pro automatické výpočty.
+
+## 28. 12. 2026 • předchozí plán a výsledky
+
+Starší plán doplňuje aktuální kontrolu z 29. 12. 2026. Při rozporu má přednost novější zápis.
 
 ### Ověřený výchozí stav
 
@@ -29,14 +42,14 @@ Pravidla:
 ### Potvrzení o úhradě • 130
 
 - [x] Uživatel potvrdil SQL 129. Implementováno vystavení PDF, jednotlivé a opakované ruční odeslání, historie, odkaz v přílohách a zneplatnění po opravě. [Postup a nastavení](modules/080-payments/README.md).
-- [ ] Spustit SQL 130, ověřit nastavení serveru, vazby PDF a ruční e-mail na kontrolní adresu. Ověřit více dílčích úhrad. Automatické odesílání potvrzení zůstává vypnuté.
-- [ ] Doplnit skutečného plátce u plateb třetí osobou, další účely plateb, ověření platnosti dokumentu, stav doručení a společný přehled komunikace. Zvážit samostatné šablony pronajímatelů.
+- [ ] Ověřit více dílčích úhrad. Automatické odesílání potvrzení zůstává vypnuté.
+- [ ] Doplnit skutečného plátce u plateb třetí osobou, další účely plateb, stav doručení a společný přehled komunikace. Zvážit samostatné šablony pronajímatelů.
 - [ ] U předpisů vyjasnit různé termíny ve smlouvách a přílohách, podmínky bonusů a pravidla pro dva QR kódy. Otestovat předpisy ručně před automatizací. Připravit číslované smlouvy a šablonu EL pro budoucí přílohu.
 
 ### Stav práce 28. 12. 2026 • společné formuláře
 
 - [x] Společný detail předpisu, tabulka úhrad, formulář opravy v Platbách, volitelné bankovní účty smlouvy, výběr sloupců a součtů v plánu EL a předpisech. Místní testy 101/101 a 12/12.
-- [ ] Potvrdit spuštění SQL 129 a ověřit v produkci změnu bez způsobu a důvodu. Ověřit i návrat do dlouhého seznamu, ovládání sloupců na telefonu a oprávnění příloh. Navázat na otevřené body níže včetně pokročilých filtrů, připnutí sloupců a návazností plateb.
+- [ ] Ověřit v produkci změnu bez způsobu a důvodu. Ověřit i návrat do dlouhého seznamu, ovládání sloupců na telefonu a oprávnění příloh. Navázat na otevřené body níže včetně pokročilých filtrů, připnutí sloupců a návazností plateb.
 
 ### 1. Nyní – předpis a úhrada
 

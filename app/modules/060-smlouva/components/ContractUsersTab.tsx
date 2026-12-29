@@ -4,6 +4,8 @@
 
 'use client'
 
+import { getIcon } from '@/app/UI/icons'
+import ListView from '@/app/UI/ListView'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { listTenantUsers, type TenantUser } from '@/app/lib/services/tenantUsers'
 import { listContractUsers, setContractUsers } from '@/app/lib/services/contractUsers'
@@ -30,6 +32,7 @@ export default function ContractUsersTab({
   onSelectionCountChange,
 }: Props) {
   const toast = useToast()
+  const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [users, setUsers] = useState<SelectableUser[]>([])
   const [dirty, setDirty] = useState(false)
@@ -93,7 +96,7 @@ export default function ContractUsersTab({
         return next
       })
     },
-    [initialSelected, readOnly]
+    [initialSelected, readOnly],
   )
 
   const selectAll = useCallback(() => {
@@ -149,26 +152,17 @@ export default function ContractUsersTab({
   return (
     <div className="detail-form">
       <section className="detail-form__section">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}
+        >
           <h3 className="detail-form__section-title">
             Seznam uživatelů
-            <span style={{ marginLeft: 12, fontWeight: 400, fontSize: 13, color: 'var(--color-text-subtle)' }}>
+            <span
+              style={{ marginLeft: 12, fontWeight: 400, fontSize: 13, color: 'var(--color-text-subtle)' }}
+            >
               Počet celkem: {selectedCount} uživatelů
             </span>
           </h3>
-          {!readOnly && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="common-actions__btn" onClick={selectAll}>
-                Vybrat všechny
-              </button>
-              <button type="button" className="common-actions__btn" onClick={clearAll}>
-                Vyčistit výběr
-              </button>
-              <button type="button" className="common-actions__btn" onClick={handleSave} disabled={!dirty}>
-                Uložit výběr
-              </button>
-            </div>
-          )}
         </div>
 
         <div className="detail-form__hint" style={{ marginBottom: 12 }}>
@@ -177,41 +171,85 @@ export default function ContractUsersTab({
 
         {loading && <div className="detail-form__hint">Načítám uživatele…</div>}
 
-        {!loading && users.length === 0 && <div className="detail-form__hint">Zatím žádní uživatelé nájemníka.</div>}
+        {!loading && users.length === 0 && (
+          <div className="detail-form__hint">Zatím žádní uživatelé nájemníka.</div>
+        )}
 
         {!loading && users.length > 0 && (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Vybrat</th>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Jméno</th>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Příjmení</th>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Datum narození</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((user) => (
-                  <tr
-                    key={user.id}
-                    style={{ borderBottom: '1px solid var(--color-border-soft)' }}
+          <ListView
+            settingsKey="060.Contract.people"
+            filterValue={filter}
+            onFilterChange={setFilter}
+            filterPlaceholder="Hledat osobu"
+            tableWrapperMaxHeight={360}
+            columns={[
+              { key: 'selected', label: 'Vybrat', width: 80 },
+              { key: 'first', label: 'Jméno', width: 130 },
+              { key: 'last', label: 'Příjmení', width: 155 },
+
+              { key: 'birth', label: 'Datum narození', width: 155 },
+            ]}
+            toolbarRightSlot={
+              !readOnly && (
+                <div className="common-actions">
+                  <button
+                    type="button"
+                    className="common-actions__btn"
+                    title="Vybrat všechny osoby"
+                    aria-label="Vybrat všechny osoby"
+                    onClick={selectAll}
                   >
-                    <td style={{ padding: '8px' }}>
+                    {getIcon('check')}
+                  </button>
+                  <button
+                    type="button"
+                    className="common-actions__btn"
+                    title="Vyčistit výběr"
+                    aria-label="Vyčistit výběr"
+                    onClick={clearAll}
+                  >
+                    {getIcon('minus')}
+                  </button>
+                  <button
+                    type="button"
+                    className="common-actions__btn"
+                    title="Uložit výběr"
+                    aria-label="Uložit výběr"
+                    onClick={handleSave}
+                    disabled={!dirty}
+                  >
+                    {getIcon('save')}
+                  </button>
+                </div>
+              )
+            }
+            rows={[
+              ...users
+                .filter((u) =>
+                  (u.first_name + ' ' + u.last_name)
+                    .toLocaleLowerCase('cs')
+                    .includes(filter.trim().toLocaleLowerCase('cs')),
+                )
+                .map((user) => ({
+                  id: user.id,
+                  data: {
+                    selected: (
                       <input
                         type="checkbox"
+                        aria-label={user.first_name + ' ' + user.last_name}
                         checked={user.selected}
                         onChange={() => toggleUser(user.id)}
                         disabled={readOnly}
                       />
-                    </td>
-                    <td style={{ padding: '8px' }}>{user.first_name}</td>
-                    <td style={{ padding: '8px' }}>{user.last_name}</td>
-                    <td style={{ padding: '8px' }}>{user.birth_date ? new Date(user.birth_date).toLocaleDateString('cs-CZ') : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    ),
+                    first: user.first_name,
+                    last: user.last_name,
+                    company: '—',
+                    birth: user.birth_date ? new Date(user.birth_date).toLocaleDateString('cs-CZ') : '—',
+                  },
+                })),
+            ]}
+          />
         )}
       </section>
     </div>

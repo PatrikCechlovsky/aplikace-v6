@@ -5,7 +5,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { listEvidenceSheetServices, saveEvidenceSheetServices, setEvidenceSheetServiceArchived, type EvidenceSheetServiceInput, type EvidenceSheetServiceRow } from '@/app/lib/services/contractEvidenceSheets'
+import { listEvidenceSheetServices, saveEvidenceSheetServices, setEvidenceSheetServiceArchived, type EvidenceSheetServiceRow } from '@/app/lib/services/contractEvidenceSheets'
 import { listServiceCatalog, type ServiceCatalogRow } from '@/app/lib/services/serviceCatalog'
 import { supabase } from '@/app/lib/supabaseClient'
 import { useToast } from '@/app/UI/Toast'
@@ -29,17 +29,25 @@ import '@/app/styles/components/DetailForm.css'
 
 const logger = createLogger('EvidenceSheetServicesTab')
 
-import { hneviceAdvance } from '@/app/lib/statements'
+
 
 const SERVICE_CATALOG_VIEW_KEY='060.el.monthly.services'
 const columns = [
   ...SERVICE_CATALOG_BASE_COLUMNS.slice(0,2),
   {key:'monthly',label:'Měsíčně',width:130,align:'right' as const},
-  {key:'settle',label:'Obvyklý režim',width:150},
+  {key:'settle',label:'Periodicita vyúčtování',width:190},
+  {key:'payment',label:'Periodicita platby',width:165},
+  {key:'start',label:'Platí od',width:125},
+  {key:'end',label:'Platí do',width:125},
   {key:'quantity',label:'Počet',width:80,align:'right' as const},
   ...SERVICE_CATALOG_BASE_COLUMNS.slice(3,5),
   SERVICE_CATALOG_BASE_COLUMNS[2],
-  ...SERVICE_CATALOG_BASE_COLUMNS.slice(5)
+  ...SERVICE_CATALOG_BASE_COLUMNS.slice(5),
+  {key:'payer',label:'Kdo hradí',width:140},
+  {key:'rebill',label:'Lze přeúčtovat',width:135},
+  {key:'split',label:'Rozpočítat',width:130},
+  {key:'basis',label:'Základ rozpočtu',width:165},
+  {key:'note',label:'Poznámka',width:240}
 ]
 const money = new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK'})
 function category(name:string) {
@@ -53,11 +61,11 @@ function category(name:string) {
 type DetailMode = 'read' | 'edit' | 'create'
 
 type Props = {
-  contractNumber?: string|null
   sheetId: string
   validFrom?: string | null
   validTo?: string | null
   readOnly?: boolean
+  onSaved?: () => Promise<void>
   onCountChange?: (count: number) => void
   onAttachmentsChanged?: () => void
 }
@@ -120,7 +128,7 @@ function buildEmptyFormValue(): ServiceFormValue {
   }
 }
 
-export default function EvidenceSheetServicesTab({ sheetId, contractNumber, validFrom, validTo, readOnly = false, onCountChange, onAttachmentsChanged }: Props) {
+export default function EvidenceSheetServicesTab({ sheetId, onSaved, validFrom, validTo, readOnly = false, onCountChange, onAttachmentsChanged }: Props) {
   const toast = useToast()
 
   const [services, setServices] = useState<EvidenceSheetServiceRow[]>([])
@@ -275,7 +283,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
           supabase.from('generic_types').select('id, name, color').eq('category', 'service_billing_types').eq('active', true).order('order_index'),
           supabase.from('generic_types').select('id, name').eq('category', 'service_units').eq('active', true).order('order_index'),
           supabase.from('generic_types').select('id, name').eq('category', 'vat_rates').eq('active', true).order('order_index'),
-          supabase.from('generic_types').select('id, name').eq('category', 'service_periodicities').eq('active', true).order('order_index'),
+          supabase.from('generic_types').select('id:code, name').eq('category', 'service_periodicities').eq('active', true).order('order_index'),
         ])
 
         if (cats.error) throw cats.error
@@ -344,29 +352,31 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
       setFormValue({
         serviceId: row.service_id ?? '',
         name: row.service_name ?? '',
-        categoryId: null,
         billingTypeId: null,
-        sheetId: null,
         vatRateId: null,
         amount: row.unit_price ?? null,
-        periodicityId: null,
-        billingPeriodicityId: null,
+        periodicityId: row.payment_period ?? null,
+        billingPeriodicityId: row.settlement_period ?? null,
         payerSide: 'landlord',
         isRebillable: true,
         splitToUnits: false,
         splitBasis: '',
         note: '',
+        ...row.catalog,
+        categoryId:row.catalog?.categoryId ?? categories.find(c=>c.name===category(row.service_name)[0])?.id ?? null,
+        sheetId:row.catalog?.sheetId ?? (row.unit_type==='person'?units.find(c=>/osob/i.test(c.name))?.id??null:null),
+        ...row.el_options,
         validFrom: row.valid_from ?? null,
         validTo: row.valid_to ?? null,
       })
       setIsCustomService(!row.service_id)
     },
-    [services]
+    [services,categories,units]
   )
 
-  const openDetailRead = useCallback(() => {
-    if (!selectedId) return
-    selectService(selectedId)
+  const openDetailRead = useCallback((id=selectedId) => {
+    if (!id) return
+    selectService(id)
     setDetailMode('read')
     setViewMode('detail')
     setActiveTab('form')
@@ -450,87 +460,24 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
     try {
       setSaving(true)
 
-      // Načíst existující služby
-      const existingServices = await listEvidenceSheetServices(sheetId)
-
-      // Najít, jestli editujeme existující nebo přidáváme novou
-      const editingExisting = selectedId && detailMode === 'edit'
-      
-      let payload: EvidenceSheetServiceInput[]
-      
-      if (editingExisting) {
-        // Editace - aktualizovat existující službu
-        payload = existingServices.map((s) =>
-          s.id === selectedId
-            ? {
-                service_id: formValue.serviceId || null,
-                service_name: formValue.name || '',
-                unit_type: s.unit_type,
-                unit_price: formValue.amount ?? 0,
-                quantity: s.quantity,
-                total_amount: (formValue.amount ?? 0) * s.quantity,
-                order_index: s.order_index,
-                valid_from: validFrom || null,
-                valid_to: validTo || null,
-              }
-            : {
-                service_id: s.service_id,
-                service_name: s.service_name,
-                unit_type: s.unit_type,
-                unit_price: s.unit_price,
-                quantity: s.quantity,
-                total_amount: s.total_amount,
-                order_index: s.order_index,
-                valid_from: s.valid_from || null,
-                valid_to: s.valid_to || null,
-              }
-        )
-      } else {
-        // Nová služba - přidat na konec
-        const maxOrderIndex = existingServices.length > 0 
-          ? Math.max(...existingServices.map((s) => s.order_index ?? 0)) 
-          : -1
-        
-        payload = [
-          ...existingServices.map((s) => ({
-            service_id: s.service_id,
-            service_name: s.service_name,
-            unit_type: s.unit_type,
-            unit_price: s.unit_price,
-            quantity: s.quantity,
-            total_amount: s.total_amount,
-            order_index: s.order_index,
-            valid_from: s.valid_from || null,
-            valid_to: s.valid_to || null,
-          })),
-          {
-            service_id: formValue.serviceId || null,
-            service_name: formValue.name || '',
-            unit_type: 'flat',
-            unit_price: formValue.amount ?? 0,
-            quantity: 1,
-            total_amount: formValue.amount ?? 0,
-            order_index: maxOrderIndex + 1,
-            valid_from: validFrom || null,
-            valid_to: validTo || null,
-          },
-        ]
-      }
-
-      await saveEvidenceSheetServices(sheetId, payload)
-
+      const current = detailMode==='edit' ? services.find(item=>item.id===selectedId) : undefined
+      if(detailMode==='edit' && !current) throw Error('Obnovte seznam služeb.')
+      const {categoryId,billingTypeId,sheetId:unitId,vatRateId,payerSide,isRebillable,splitToUnits,splitBasis,note}=formValue
+      const perPerson=/osob|person/i.test([units.find(c=>c.id===unitId)?.name,billingTypes.find(c=>c.id===billingTypeId)?.name].join(' '))
+      const id=await saveEvidenceSheetServices(sheetId,[{
+        id:current?.id, updated_at:current?.updated_at,
+        el_options:{categoryId,billingTypeId,sheetId:unitId,vatRateId,payerSide,isRebillable,splitToUnits,splitBasis,note},
+        service_id:isCustomService?null:formValue.serviceId||null, service_name:formValue.name.trim(),
+        payment_period:formValue.periodicityId, settlement_period:formValue.billingPeriodicityId,
+        unit_type:perPerson?'person':unitId?'flat':current?.unit_type??'flat',
+        quantity:current?.unit_type==='person'&&!perPerson&&unitId?1:current?.quantity??1, unit_price:formValue.amount??0,total_amount:0,
+        order_index:current?.order_index??Math.max(-1,...services.map(s=>s.order_index))+1,
+        valid_from:formValue.validFrom||validFrom||null,valid_to:formValue.validTo||validTo||null,
+      }])
+      setSelectedId(id)
       await reloadServices()
+      await onSaved?.()
       toast.showSuccess('Služba uložena')
-
-      if (!selectedId && services.length >= 0) {
-        const next = await listEvidenceSheetServices(sheetId)
-        const last = next[next.length - 1]
-        if (last) {
-          setSelectedId(last.id)
-          selectService(last.id)
-        }
-      }
-
       setDetailMode('read')
       setViewMode('detail')
     } catch (e: any) {
@@ -539,7 +486,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
     } finally {
       setSaving(false)
     }
-  }, [detailMode, formValue, isCustomService, reloadServices, selectedId, selectService, services.length, toast, sheetId])
+  }, [detailMode, formValue, isCustomService, reloadServices, selectedId, services, toast, sheetId, validFrom, validTo, onSaved, units,billingTypes])
 
   const handleSortChange = useCallback(
     (nextSort: ListViewSortState) => {
@@ -569,7 +516,8 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
     async (serviceId: string, nextActive: boolean) => {
       if (readOnly) return
       try {
-        await setEvidenceSheetServiceArchived(serviceId, !nextActive)
+        await setEvidenceSheetServiceArchived(sheetId,serviceId, !nextActive)
+        await onSaved?.()
         if (!nextActive && selectedId === serviceId) {
           setSelectedId(null)
         }
@@ -579,28 +527,31 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
         toast.showError(e?.message ?? 'Chyba při archivaci služby')
       }
     },
-    [readOnly, reloadServices, selectedId, toast]
+    [readOnly, reloadServices, selectedId, toast,sheetId,onSaved]
   )
 
   const listItems = useMemo<ServiceCatalogListItem[]>(() => {
     return services.map((row) => {
       const [fallback,color]=category(row.service_name??'')
-      const name=row.category_name||fallback
+      const options=row.el_options
+      const cat=categories.find(c=>c.id===options?.categoryId)
+      const billing=billingTypes.find(c=>c.id===options?.billingTypeId)
+      const name=cat?.name||row.category_name||fallback
       return ({
       id: row.id,
       name: row.service_name ?? '—',
       categoryId: null,
       categoryName: name,
-      categoryColor: row.category_color || categories.find(c=>c.name===name)?.color || color,
-      billingTypeName: row.billing_type_name ?? '—',
-      billingTypeColor: row.billing_type_color ?? null,
-      unitName: row.unit_name || (row.unit_type==='person'?'osoba':'—'),
+      categoryColor: cat?.color || row.category_color || categories.find(c=>c.name===name)?.color || color,
+      billingTypeName: billing?.name ?? row.billing_type_name ?? '—',
+      billingTypeColor: billing?.color ?? row.billing_type_color ?? null,
+      unitName: units.find(c=>c.id===options?.sheetId)?.name || row.unit_name || (row.unit_type==='person'?'osoba':'—'),
       basePrice: row.unit_price ?? null,
-      vatRateName: row.vat_rate_name ?? '—',
+      vatRateName: vatRates.find(c=>c.id===options?.vatRateId)?.name ?? row.vat_rate_name ?? '—',
       active: !(row.is_archived ?? false),
       isArchived: !!row.is_archived,
     })})
-  }, [services,categories])
+  }, [services,categories,billingTypes,units,vatRates])
 
   const filteredItems = useMemo(() => {
     const q = searchText.trim().toLowerCase()
@@ -625,9 +576,17 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
         ...row,
         data: {
           ...row.data,
+          payer:line.el_options?.payerSide==='tenant'?'Nájemník':line.el_options?.payerSide==='landlord'?'Pronajímatel':'—',
+          rebill:line.el_options?.isRebillable==null?'—':line.el_options.isRebillable?'Ano':'Ne',
+          split:line.el_options?.splitToUnits==null?'—':line.el_options.splitToUnits?'Ano':'Ne',
+          basis:line.el_options?.splitToUnits?line.el_options.splitBasis:'—',
+          note:line.el_options?.note||'—',
           quantity:line.quantity,
+          start:line.valid_from?.split('-').reverse().join('.')??'—',
+          end:line.valid_to?.split('-').reverse().join('.')??'—',
           monthly:money.format(line.total_amount),
-          settle:contractNumber?.startsWith('HNE-')?(hneviceAdvance(item.name)?'K vyúčtování':'Paušál'):'—',
+          payment:periodicities.find(p=>p.id===line.payment_period)?.name??'—',
+          settle:line.settlement_period==='pausalni'?'Paušální':periodicities.find(p=>p.id===line.settlement_period)?.name??'—',
           active: (
             <input
               type="checkbox"
@@ -651,7 +610,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
       if (aVal > bVal) return 1 * dir
       return 0
     })
-  }, [filteredItems, handleArchiveToggle, readOnly, sort,services,contractNumber])
+  }, [filteredItems, handleArchiveToggle, readOnly, sort,services,periodicities])
 
   const selectedRow = useMemo(() => services.find((s) => s.id === selectedId) ?? null, [services, selectedId])
   const selectedIndex = useMemo(() => (selectedId ? services.findIndex((s) => s.id === selectedId) : -1), [services, selectedId])
@@ -680,9 +639,16 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
           <section className="detail-form__section">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 className="detail-form__section-title">Služby měsíčně · {money.format(services.reduce((sum,s)=>sum+(s.is_archived?0:Number(s.total_amount)),0))}</h3>
-              <div style={{ display: 'flex', gap: 8 }}>
+            </div>
+
+            {loading && <div className="detail-form__hint">Načítám služby...</div>}
+
+            {!loading && (
+              <ListView
+                toolbarRightSlot={
+              <div className="common-actions">
                 {!readOnly && (
-                  <button type="button" className="common-actions__btn" onClick={openCreate}>
+                  <button type="button" className="common-actions__btn" title="Nová" aria-label="Nová" onClick={openCreate}>
                     <span className="common-actions__icon">{getIcon('add' as IconKey)}</span>
                     <span className="common-actions__label">Nová</span>
                   </button>
@@ -690,17 +656,17 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
 
                 {selectedId && (
                   <>
-                    <button type="button" className="common-actions__btn" onClick={openDetailRead}>
+                    <button type="button" className="common-actions__btn" title="Detail" aria-label="Detail" onClick={()=>openDetailRead()}>
                       <span className="common-actions__icon">{getIcon('eye' as IconKey)}</span>
                       <span className="common-actions__label">Detail</span>
                     </button>
                     {!readOnly && (
-                      <button type="button" className="common-actions__btn" onClick={openDetailEdit}>
+                      <button type="button" className="common-actions__btn" title="Upravit" aria-label="Upravit" onClick={openDetailEdit}>
                         <span className="common-actions__icon">{getIcon('edit' as IconKey)}</span>
                         <span className="common-actions__label">Upravit</span>
                       </button>
                     )}
-                    <button type="button" className="common-actions__btn" onClick={() => openAttachmentsManager('list')}>
+                    <button type="button" className="common-actions__btn" title="Přílohy" aria-label="Přílohy" onClick={() => openAttachmentsManager('list')}>
                       <span className="common-actions__icon">{getIcon('paperclip' as IconKey)}</span>
                       <span className="common-actions__label">Přílohy</span>
                     </button>
@@ -708,14 +674,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
                 )}
 
               </div>
-            </div>
-
-            {loading && <div className="detail-form__hint">Načítám služby...</div>}
-
-            {!loading && filteredItems.length === 0 && <div className="detail-form__hint">Zatím nejsou přiřazeny žádné služby.</div>}
-
-            {!loading && filteredItems.length > 0 && (
-              <ListView
+                }
                 columns={preparedColumns}
                 rows={sortedRows}
                 filterValue={searchText}
@@ -724,7 +683,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
                 onRowClick={(row) => setSelectedId(String(row.id))}
                 onRowDoubleClick={(row) => {
                   setSelectedId(String(row.id))
-                  openDetailRead()
+                  openDetailRead(String(row.id))
                 }}
                 sort={sort}
                 onSortChange={handleSortChange}
@@ -815,39 +774,39 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
                 </>
               )}
               {detailMode === 'read' && !readOnly && (
-                <button type="button" className="common-actions__btn" onClick={openCreate}>
+                <button type="button" className="common-actions__btn" title="Přidat" aria-label="Přidat" onClick={openCreate}>
                   <span className="common-actions__icon">{getIcon('add' as IconKey)}</span>
                   <span className="common-actions__label">Přidat</span>
                 </button>
               )}
               {detailMode !== 'read' && selectedId && (
-                <button type="button" className="common-actions__btn" onClick={openDetailRead}>
+                <button type="button" className="common-actions__btn" title="Číst" aria-label="Číst" onClick={()=>openDetailRead()}>
                   <span className="common-actions__icon">{getIcon('eye' as IconKey)}</span>
                   <span className="common-actions__label">Číst</span>
                 </button>
               )}
               {detailMode === 'read' && !readOnly && selectedId && (
-                <button type="button" className="common-actions__btn" onClick={openDetailEdit}>
+                <button type="button" className="common-actions__btn" title="Upravit" aria-label="Upravit" onClick={openDetailEdit}>
                   <span className="common-actions__icon">{getIcon('edit' as IconKey)}</span>
                   <span className="common-actions__label">Upravit</span>
                 </button>
               )}
 
               {(detailMode === 'edit' || detailMode === 'create') && (
-                <button type="button" className="common-actions__btn" onClick={() => void handleSave()} disabled={saving}>
+                <button type="button" className="common-actions__btn" title="Uložit" aria-label="Uložit" onClick={() => void handleSave()} disabled={saving}>
                   <span className="common-actions__icon">{getIcon('save' as IconKey)}</span>
                   <span className="common-actions__label">Uložit</span>
                 </button>
               )}
 
               {selectedId && (
-                <button type="button" className="common-actions__btn" onClick={() => openAttachmentsManager('detail')}>
+                <button type="button" className="common-actions__btn" title="Přílohy" aria-label="Přílohy" onClick={() => openAttachmentsManager('detail')}>
                   <span className="common-actions__icon">{getIcon('paperclip' as IconKey)}</span>
                   <span className="common-actions__label">Přílohy</span>
                 </button>
               )}
 
-              <button type="button" className="common-actions__btn" onClick={closeDetail}>
+              <button type="button" className="common-actions__btn" title="Zavřít" aria-label="Zavřít" onClick={closeDetail}>
                 <span className="common-actions__icon">{getIcon('close' as IconKey)}</span>
                 <span className="common-actions__label">Zavřít</span>
               </button>
@@ -1057,7 +1016,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
               </div>
 
               <div className="detail-form__field">
-                <label className="detail-form__label">Periodicita</label>
+                <label className="detail-form__label">Periodicita platby</label>
                 <select
                   className="detail-form__input"
                   value={formValue.periodicityId ?? ''}
@@ -1082,6 +1041,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
                   disabled={isFormReadOnly}
                 >
                   <option value="">—</option>
+                  <option value="pausalni">Paušální</option>
                   {periodicities.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -1141,7 +1101,7 @@ export default function EvidenceSheetServicesTab({ sheetId, contractNumber, vali
               )}
 
               <div className="detail-form__field detail-form__field--span-2">
-                <label className="detail-form__label">Planost služby: od — do (nataženo z detailu EL)</label>
+                <label className="detail-form__label">Platnost služby podle EL</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: 12, marginBottom: 4, color: 'var(--color-text-subtle)' }}>Platí od</label>

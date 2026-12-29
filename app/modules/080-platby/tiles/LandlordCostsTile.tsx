@@ -264,7 +264,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
       <div className="tile-layout__content" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {error ? <div className="tile-layout__error">{error}</div> : null}
 
-        <ListView
+        <ListView settingsKey="LandlordCostsTile.lines"
           columns={GROUP_COLUMNS}
           rows={rows}
           filterValue={search}

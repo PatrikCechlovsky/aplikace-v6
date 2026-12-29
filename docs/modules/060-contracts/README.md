@@ -1,5 +1,8 @@
 # Modul 060 – Smlouvy
 
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](../../changelogs/2026-12-29-EL-platby.md)
+
+
 [27. 12. 2026 • Vazby, číslování smluv, EL, platby a oprávnění](../VAZBY-A-PLATBY.md)
 
 ## Účel modulu

@@ -1,4 +1,7 @@
 # /docs/01-executive-summary.md
+
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
+
 ## Popis: Komplexní shrnutí projektu Pronajímatel v6 – účel aplikace, hodnoty, moduly, technologie, architektura, UI a stav vývoje.
 ---
 

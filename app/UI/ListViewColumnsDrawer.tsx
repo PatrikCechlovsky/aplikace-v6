@@ -68,13 +68,14 @@ function normalize(columns: ListViewColumn[], v: ColumnsDrawerValue, fixedFirstK
 // 5) ACTION HANDLERS
 // =====================
 
+const noRequiredKeys:string[]=[]
 export default function ListViewColumnsDrawer({
   open,
   title = 'Sloupce',
   columns,
   value,
   fixedFirstKey,
-  requiredKeys = [],
+  requiredKeys = noRequiredKeys,
   sortBy,
   onClose,
   onChange,

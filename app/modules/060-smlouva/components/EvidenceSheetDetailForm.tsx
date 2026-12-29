@@ -135,6 +135,7 @@ export function useSheetBonus(sheetId: string, sheet: EvidenceSheetRow | null) {
 }
 
 type Props = {
+  selectedCount?: number
   bonus: BonusFields | null
   bonusLocked: boolean
   onBonus: (value: BonusFields) => void
@@ -166,6 +167,7 @@ function safeNumber(value: any): number | null {
 
 export default function EvidenceSheetDetailForm({
   sheet,
+  selectedCount,
   bonus: loaded,
   bonusLocked,
   onBonus,
@@ -313,7 +315,7 @@ export default function EvidenceSheetDetailForm({
             <label className="detail-form__label">Počet osob</label>
             <input
               className="detail-form__input detail-form__input--readonly"
-              value={formVal.totalPersons}
+              value={selectedCount ?? formVal.totalPersons}
               readOnly
             />
           </div>
@@ -365,14 +367,7 @@ export default function EvidenceSheetDetailForm({
       <div className="detail-form__section">
         <h3 className="detail-form__section-title">Finance</h3>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))',
-            gap: 16,
-            alignItems: 'end',
-          }}
-        >
+        <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">Nájemné (Kč)</label>
             <input
@@ -418,15 +413,7 @@ export default function EvidenceSheetDetailForm({
             <div style={{ height: 8 }} />
             {bonus.enabled && (
               <>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))',
-                    gap: 16,
-                    alignItems: 'end',
-                  }}
-                >
-                  {' '}
+                <div className="detail-form__grid detail-form__grid--narrow">
                   <label className="detail-form__field">
                     <span className="detail-form__label">Bonus v Kč</span>
                     <input
@@ -496,15 +483,7 @@ export default function EvidenceSheetDetailForm({
               </label>
               <div style={{ height: 8 }} />
               {generation.enabled && (
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))',
-                    gap: 16,
-                    alignItems: 'end',
-                  }}
-                >
-                  {' '}
+                <div className="detail-form__grid detail-form__grid--narrow">
                   <label className="detail-form__field">
                     Od měsíce
                     <input

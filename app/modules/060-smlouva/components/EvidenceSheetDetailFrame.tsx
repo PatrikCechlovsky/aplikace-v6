@@ -257,6 +257,7 @@ export default function EvidenceSheetDetailFrame({
           },
           detailContent: (
             <EvidenceSheetDetailForm
+                selectedCount={people.pending ? people.pending.ids.length+1 : undefined}
               sheet={sheet}
               bonus={bonus} onBonus={setBonus} bonusLocked={!canEdit||isProcessing} bonusError={bonusError}
               generation={generation} onGeneration={setGeneration}
@@ -291,12 +292,12 @@ export default function EvidenceSheetDetailFrame({
                 void onSheetUpdated?.()
               }} />,
             servicesContent: (
-            <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} contractNumber={contractNumber}
+            <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} onSaved={async()=>setSheet(await getEvidenceSheet(sheet.id))}
               sheetId={sheet.id}
               validFrom={sheet.valid_from}
               validTo={sheet.valid_to}
               onCountChange={setServicesCount}
-              readOnly={isLocked}
+              readOnly={isLocked || dirty}
             />
           ),
           systemBlocks,

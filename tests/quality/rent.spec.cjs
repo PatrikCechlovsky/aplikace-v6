@@ -426,7 +426,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
         sheet_number: 1,
         id: 'a',
         status: 'active',
-        rent_amount: 100,
+        rent_amount: 100,total_persons:2,
       }),
       listEvidenceSheets: async () => window.drafts,
       listTenantUsers: async()=>[{id:'u',first_name:'Eva',last_name:'Test'}],
@@ -447,6 +447,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
         ? window.React
         : n.includes('logger')
           ? () => console
+          : n.endsWith('/ListView') ? window.peopleList
           : n.includes('DetailView')
             ? (p) => (p.initialActiveId === 'paymentPlan' ? p.ctx.paymentPlanContent : el('div',{},p.ctx.detailContent,p.ctx.usersContent))
             : n.includes('EvidenceSheetUsersTab')?window.peopleModule:n.includes('EvidenceSheetDetailForm')?window.formModule:n.includes('SheetPlan')
@@ -461,6 +462,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
                     formatDateTime: () => '',
                   }
   })
+  await page.addScriptTag({content:'(function(exports){'+ts.transpileModule(fs.readFileSync(path.join(root,'app/UI/ListView.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}}).outputText+'\nwindow.peopleList=exports;})({});'})
   await page.addScriptTag({content:'(function(exports){'+ts.transpileModule(fs.readFileSync(path.join(root,'app/modules/060-smlouva/components/EvidenceSheetUsersTab.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}}).outputText+'\nwindow.peopleModule=exports;})({});'})
   await page.addScriptTag({content:'(function(exports){'+ts.transpileModule(fs.readFileSync(path.join(root,'app/modules/060-smlouva/components/EvidenceSheetDetailForm.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}}).outputText+'\nwindow.formModule=exports;})({});'})
   await page.addScriptTag({
@@ -499,7 +501,7 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
     }
     window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(Test))
   })
-  await expect(page.getByTitle('Upravit')).toBeVisible()
+  await expect(page.getByTitle('Upravit')).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => window.actions)).toEqual(['add', 'duplicate', 'edit', 'close'])
   await page.evaluate(() => window.invoke('edit'))
   await page.getByLabel('Eva Test').check()
@@ -516,9 +518,10 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
   await page.evaluate(()=>window.invoke('save'))
   await expect.poll(()=>page.evaluate(()=>window.newPlan?.from)).toBe('2026-06')
   expect(await page.evaluate(()=>window.newPlan.day)).toBe(25)
-  await page.getByTitle('Kopírovat EL').click()
+  await expect.poll(()=>page.evaluate(()=>window.actions)).toEqual(['add','duplicate','close'])
+  await page.evaluate(()=>window.invoke('duplicate'))
   await expect.poll(() => page.evaluate(() => window.copied)).toBe('a')
-  await page.getByTitle('Přidat nový EL').click()
+  await page.evaluate(()=>window.invoke('add'))
   await expect.poll(() => page.evaluate(() => window.copied)).toBeNull()
   await expect.poll(() => page.evaluate(() => window.opened)).toBe('new')
   await page.evaluate(() => {
@@ -527,9 +530,8 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
   })
   await expect.poll(() => page.evaluate(() => window.opened)).toBe('existing')
   expect(await page.evaluate(() => window.created)).toBe(2)
-  await page.getByTitle('Zavřít').click()
   await page.evaluate(() => window.invoke('close'))
-  expect(await page.evaluate(() => window.closedCount)).toBe(2)
+  expect(await page.evaluate(() => window.closedCount)).toBe(1)
 })
 
 test('060 • pokračování smlouvy a přehled EL za vybraný rok', async ({ page }) => {
@@ -786,4 +788,37 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
   await page.getByTitle('Uložit náklady a výběr služeb').click()
   await expect(page.getByText('Náklady uloženy.')).toBeVisible()
   await expect(page.getByLabel('Text e-mailu')).toHaveValue(/Nedoplatek 290/)
+})
+
+test('Společná tabulka • sloupce a ovládání na telefonu, dvousloupcový formulář na počítači', async ({page})=>{
+  await page.setViewportSize({width:375,height:720})
+  await page.setContent('<main></main><section class="detail-form__grid detail-form__grid--narrow"><input><input></section>')
+  for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
+  for(const name of ['DetailForm','ListView','ListViewColumnsDrawer'])await page.addStyleTag({path:path.join(root,'app/styles/components',name+'.css')})
+  await page.evaluate(()=>{
+    window.process={env:{}}
+    window.require=n=>n==='react'?window.React:n.includes('ColumnsDrawer')?window.drawer:n.includes('viewPrefs')?
+      {...window.prefs,loadViewPrefs:async()=>window.saved||{},saveViewPrefs:async(k,p)=>{window.saved=p}}:{getIcon:()=>'*'}
+  })
+  for(const [name,file] of [['prefs','lib/services/viewPrefs.ts'],['drawer','UI/ListViewColumnsDrawer.tsx'],['list','UI/ListView.tsx']]){
+    const code=ts.transpileModule(fs.readFileSync(path.join(root,'app',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText
+    await page.addScriptTag({content:'(function(exports){'+code+'\nwindow.'+name+'=exports;})({});'})
+  }
+  await page.evaluate(()=>{
+    const el=window.React.createElement
+    window.ReactDOM.createRoot(document.querySelector('main')).render(el(window.list.default,{
+      settingsKey:'test',filterValue:'',onFilterChange:()=>{},toolbarRightSlot:el('button',{},'Upravit záznam'),
+      columns:['Jednotka','Periodicita vyúčtování'].map(key=>({key,label:key,width:220})),rows:[{id:1,data:{Jednotka:'A2'}}]
+    }))
+  })
+  await page.getByTitle('Nastavit sloupce').click()
+  await page.locator('.lvcols__item').filter({hasText:'Periodicita vyúčtování'}).getByTitle('Skrýt').click()
+  await page.getByText('Použít',{exact:true}).click()
+  await expect(page.locator('thead th')).toHaveCount(1)
+  await expect(page.getByTitle('Nastavit sloupce')).toBeVisible()
+  expect(await page.evaluate(()=>document.body.scrollWidth)).toBeLessThanOrEqual(375)
+  const columns=()=>page.locator('section').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)
+  expect(await columns()).toBe(1)
+  await page.setViewportSize({width:1200,height:850})
+  expect(await columns()).toBe(2)
 })

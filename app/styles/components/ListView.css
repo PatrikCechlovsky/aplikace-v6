@@ -4,6 +4,9 @@
    ========================================= */
 
 .listview {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   --listview-toolbar-h: 36px;
   --listview-bottom-gap: 6px;
   background: var(--color-surface);
@@ -214,4 +217,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+
+.listview__toolbar, .listview__toolbar-left, .listview__toolbar-right {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+}
+.listview__toolbar :is(input, select, button, label) { max-width: 100%; box-sizing: border-box; }
+.listview__toolbar-left .generic-type__filter-input { min-width: 0; flex: 1 1 10rem; }
+.listview__columns-btn { flex: 0 0 auto; }
+@media (max-width: 639px) {
+  .listview__toolbar-left { width: 100%; }
+  .listview__toolbar-right { justify-content: flex-end; }
 }

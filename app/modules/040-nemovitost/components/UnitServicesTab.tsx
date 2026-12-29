@@ -748,7 +748,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {groupView.toolbar}
                 {!readOnly && (
-                  <button type="button" className="common-actions__btn" onClick={openCreate}>
+                  <button title="Nová" aria-label="Nová" type="button" className="common-actions__btn" onClick={openCreate}>
                     <span className="common-actions__icon">{getIcon('add' as IconKey)}</span>
                     <span className="common-actions__label">Nová</span>
                   </button>
@@ -767,17 +767,17 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
 
                 {selectedId && (
                   <>
-                    <button type="button" className="common-actions__btn" onClick={openDetailRead}>
+                    <button title="Detail" aria-label="Detail" type="button" className="common-actions__btn" onClick={openDetailRead}>
                       <span className="common-actions__icon">{getIcon('eye' as IconKey)}</span>
                       <span className="common-actions__label">Detail</span>
                     </button>
                     {!readOnly && (
-                      <button type="button" className="common-actions__btn" onClick={openDetailEdit}>
+                      <button title="Upravit" aria-label="Upravit" type="button" className="common-actions__btn" onClick={openDetailEdit}>
                         <span className="common-actions__icon">{getIcon('edit' as IconKey)}</span>
                         <span className="common-actions__label">Upravit</span>
                       </button>
                     )}
-                    <button type="button" className="common-actions__btn" onClick={() => openAttachmentsManager('list')}>
+                    <button title="Přílohy" aria-label="Přílohy" type="button" className="common-actions__btn" onClick={() => openAttachmentsManager('list')}>
                       <span className="common-actions__icon">{getIcon('paperclip' as IconKey)}</span>
                       <span className="common-actions__label">Přílohy</span>
                     </button>
@@ -899,26 +899,26 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
                 </>
               )}
               {detailMode === 'read' && !readOnly && selectedId && (
-                <button type="button" className="common-actions__btn" onClick={openDetailEdit}>
+                <button title="Upravit" aria-label="Upravit" type="button" className="common-actions__btn" onClick={openDetailEdit}>
                   <span className="common-actions__icon">{getIcon('edit' as IconKey)}</span>
                   <span className="common-actions__label">Upravit</span>
                 </button>
               )}
 
               {(detailMode === 'edit' || detailMode === 'create') && (
-                <button type="button" className="common-actions__btn" onClick={() => void handleSave()} disabled={saving}>
+                <button title="Uložit" aria-label="Uložit" type="button" className="common-actions__btn" onClick={() => void handleSave()} disabled={saving}>
                   <span className="common-actions__icon">{getIcon('save' as IconKey)}</span>
                   <span className="common-actions__label">Uložit</span>
                 </button>
               )}
 
-              <button type="button" className="common-actions__btn" onClick={closeDetail}>
+              <button title="Zavřít" aria-label="Zavřít" type="button" className="common-actions__btn" onClick={closeDetail}>
                 <span className="common-actions__icon">{getIcon('close' as IconKey)}</span>
                 <span className="common-actions__label">Zavřít</span>
               </button>
 
               {selectedId && (
-                <button type="button" className="common-actions__btn" onClick={() => openAttachmentsManager('detail')}>
+                <button title="Přílohy" aria-label="Přílohy" type="button" className="common-actions__btn" onClick={() => openAttachmentsManager('detail')}>
                   <span className="common-actions__icon">{getIcon('paperclip' as IconKey)}</span>
                   <span className="common-actions__label">Přílohy</span>
                 </button>
@@ -1327,7 +1327,7 @@ export default function UnitServicesTab({ unitId, readOnly = false, onCountChang
         <section className="detail-form__section">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 className="detail-form__section-title">Správa příloh</h3>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap:'wrap', gap: 8 }}>
               <button
                 type="button"
                 onClick={() => void attachmentsApiRef.current?.add()}

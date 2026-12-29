@@ -177,18 +177,29 @@ test('050 osoby se filtrují podle nájemníka a archivace', async () => {
 })
 
 test('060/070 výpočet osob, plochy, paušálu a nájemného pouze na správném listu', async () => {
-  const {sheets,tables} = relationsFixture()
+  const {tables} = relationsFixture()
+  const calls=[]
+  const api={from(table){
+    let rows=tables[table]
+    const q={select(){return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},in(){return q},
+      single(){return {data:rows[0]}},maybeSingle(){return q.single()},then(fn){return fn({data:rows})}}
+    return q
+  },async rpc(name,p){calls.push([name,p]);return {data:'saved'}}}
+  const sheets=load('app/lib/services/contractEvidenceSheets.ts',{'../supabaseClient':{supabase:api},'../logger':{default:()=>({debug(){},error(){}})}})
   await sheets.saveEvidenceSheetServices('sheet',[
-    {service_id:'area', unit_type:'flat', unit_price:2, quantity:1},
-    {service_id:'person', unit_type:'person', unit_price:5, quantity:1},
-    {unit_type:'flat', unit_price:7, quantity:2},
+    {service_id:'area',service_name:'Area',unit_type:'flat',unit_price:2,quantity:1},
+    {service_id:'person',service_name:'Person',unit_type:'flat',unit_price:5,quantity:1},
+    {service_name:'Flat',unit_type:'flat',unit_price:7,quantity:2,settlement_period:'pausalni'},
   ])
-  const rows = tables.contract_evidence_sheet_services
-  assert.deepEqual(rows.filter(r=>r.sheet_id==='sheet').map(r=>r.total_amount),[100,15,14])
-  assert.equal(rows.find(r=>r.sheet_id==='separate').service_name,'Other')
-  assert.equal((await sheets.getEvidenceSheet('sheet')).total_amount,1129)
+  assert.equal(calls[0][0],'save_el_lines')
+  assert.equal(calls[0][1].target,'sheet')
+  const rows=Array.from(calls[0][1].changes)
+  assert.deepEqual(rows.map(r=>r.total_amount),[100,15,14])
+  assert.equal(rows[1].unit_type,'person')
+  assert.equal(rows[2].settlement_period,'pausalni')
+  assert.equal(tables.contract_evidence_sheet_services.length,2)
   await sheets.saveEvidenceSheetServices('sheet',[])
-  assert.equal((await sheets.getEvidenceSheet('sheet')).total_amount,1000)
+  assert.equal(calls.length,1)
 })
 
 test('060 neodstraní aktivní list ani starší koncept, archivuje předchozí platnou verzi', async () => {
@@ -247,4 +258,17 @@ for (const scope of ['unit','property']) test('Přílohy skupiny a jejích služ
   assert.equal(rows[1].entity_type,binding)
   assert.equal((await listAttachments({...args,includeArchived:true})).length,3)
   assert.equal((await listAttachments({...args,includeGroupLinks:false})).length,1)
+})
+
+test('EL • vyúčtování podle období, paušál nepatří do záloh ani při změně EL',()=>{
+  const api=load('app/lib/statements.ts',{'./receiptText':{}})
+  const source={items:[],rows:['pausalni','rocne'].map(settlement=>({contract:'HNE-2',services:250,balance:0,valid:true,
+    lines:[{name:'Voda',amount:150,settlement},{name:'Elektřina',amount:100,settlement:'pausalni'}]}))}
+  const items=api.serviceItems(source)
+  assert.equal(items.length,1)
+  assert.equal(items[0].include,true)
+  assert.equal(api.annualResult(source).charges[0].advance,150)
+  assert.equal(api.annualResult(source).incomplete,true)
+  source.items=[{...items[0],include:false}]
+  assert.equal(api.serviceItems(source)[0].include,false)
 })

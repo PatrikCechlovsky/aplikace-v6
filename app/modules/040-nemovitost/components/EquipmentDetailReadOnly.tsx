@@ -160,14 +160,14 @@ export default function EquipmentDetailReadOnly({ equipment, entityType, onClose
 
       {/* Attachments Button */}
       <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid var(--color-border)' }}>
-        <button
+        <button title="Přílohy" aria-label="Přílohy"
           type="button"
           onClick={() => setAttachmentsModalOpen(true)}
           className="common-actions__btn"
           style={{ width: '100%' }}
         >
-          <span className="common-actions__icon">{getIcon('attachment' as IconKey)}</span>
-          <span className="common-actions__label">📎 Přílohy ({0})</span>
+          <span className="common-actions__icon">{getIcon('paperclip' as IconKey)}</span>
+          <span className="common-actions__label">Přílohy</span>
         </button>
       </div>
 

@@ -1,8 +1,9 @@
-// app/styles/components/CommonActions.css
 
 .common-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 6px;
 }
@@ -68,6 +69,7 @@
   font-size: 0.78rem;
   color: var(--color-text-muted);
   padding: 0 4px;
+}
 
 /* Červené close/zavřít tlačítko */
 .common-actions__btn.common-actions__btn--close {
@@ -79,7 +81,6 @@
   border-color: var(--color-danger, #dc2626);
   color: var(--color-danger, #dc2626);
 }
-}
 /* SIDEBAR: dát CommonActions stejný vertikální rytmus jako TopMenu */
 .layout:not(.layout--topmenu) .layout__context .common-actions {
   min-height: 40px;     /* stejná výška řádku */
@@ -87,3 +88,9 @@
   display: flex;
   align-items: center;  /* ikony nebudou sedět na lince */
 }
+
+.layout__context .common-actions > .common-actions__btn[title]:not([data-rent-action]):hover .common-actions__label {
+  opacity: 0 !important;
+  max-width: 0 !important;
+}
+.common-actions__btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

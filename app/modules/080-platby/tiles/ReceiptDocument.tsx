@@ -272,7 +272,7 @@ export default function ReceiptDocument({ id, changed }: { id: string; changed: 
       )}
       {panel === 'history' && (
         <>
-          <ListView
+          <ListView settingsKey="ReceiptDocument.lines"
             filterValue=""
             onFilterChange={() => {}}
             toolbarLeftSlot={<b>Historie</b>}

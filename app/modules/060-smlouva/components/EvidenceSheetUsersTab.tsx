@@ -4,6 +4,7 @@
 
 'use client'
 
+import ListView from '@/app/UI/ListView'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { listTenantUsers, type TenantUser } from '@/app/lib/services/tenantUsers'
 import { listEvidenceSheetUsers } from '@/app/lib/services/contractEvidenceSheets'
@@ -71,6 +72,7 @@ export default function EvidenceSheetUsersTab({
   onCountChange,
 }: Props) {
   const toast = useToast()
+  const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [users, setUsers] = useState<SelectableUser[]>([])
   const [incomplete, setIncomplete] = useState(false)
@@ -187,35 +189,40 @@ export default function EvidenceSheetUsersTab({
         {!loading && users.length === 0 && <div className="detail-form__hint">Zatím žádní spolubydlící.</div>}
 
         {!loading && (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Vybrat</th>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Jméno</th>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Příjmení</th>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Název firmy</th>
-                  <th style={{ padding: '8px', textAlign: 'left', fontWeight: 600 }}>Datum narození</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  style={{
-                    borderBottom: '1px solid var(--color-border-soft)',
-                    background: 'var(--color-bg-subtle)',
-                  }}
-                >
-                  <td style={{ padding: '8px' }}>
-                    <input type="checkbox" checked disabled />
-                  </td>
-                  <td style={{ padding: '8px' }}>{tenantFirstName}</td>
-                  <td style={{ padding: '8px' }}>{tenantLastName}</td>
-                  <td style={{ padding: '8px' }}>{tenantCompanyName}</td>
-                  <td style={{ padding: '8px' }}>{tenantBirthLabel}</td>
-                </tr>
-                {users.map((user) => (
-                  <tr key={user.id} style={{ borderBottom: '1px solid var(--color-border-soft)' }}>
-                    <td style={{ padding: '8px' }}>
+          <ListView
+            settingsKey="060.EvidenceSheet.people"
+            filterValue={filter}
+            onFilterChange={setFilter}
+            filterPlaceholder="Hledat osobu"
+            tableWrapperMaxHeight={360}
+            columns={[
+              { key: 'selected', label: 'Vybrat', width: 80 },
+              { key: 'first', label: 'Jméno', width: 130 },
+              { key: 'last', label: 'Příjmení', width: 155 },
+              { key: 'company', label: 'Název firmy', width: 150 },
+              { key: 'birth', label: 'Datum narození', width: 155 },
+            ]}
+            rows={[
+              {
+                id: 'tenant',
+                data: {
+                  selected: <input type="checkbox" aria-label="Hlavní nájemník" checked disabled />,
+                  first: tenantFirstName,
+                  last: tenantLastName,
+                  company: tenantCompanyName,
+                  birth: tenantBirthLabel,
+                },
+              },
+              ...users
+                .filter((u) =>
+                  (u.first_name + ' ' + u.last_name)
+                    .toLocaleLowerCase('cs')
+                    .includes(filter.trim().toLocaleLowerCase('cs')),
+                )
+                .map((user) => ({
+                  id: user.id,
+                  data: {
+                    selected: (
                       <input
                         type="checkbox"
                         aria-label={user.first_name + ' ' + user.last_name}
@@ -223,18 +230,15 @@ export default function EvidenceSheetUsersTab({
                         onChange={() => toggleUser(user.id)}
                         disabled={readOnly || incomplete}
                       />
-                    </td>
-                    <td style={{ padding: '8px' }}>{user.first_name}</td>
-                    <td style={{ padding: '8px' }}>{user.last_name}</td>
-                    <td style={{ padding: '8px' }}>—</td>
-                    <td style={{ padding: '8px' }}>
-                      {user.birth_date ? new Date(user.birth_date).toLocaleDateString('cs-CZ') : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    ),
+                    first: user.first_name,
+                    last: user.last_name,
+                    company: '—',
+                    birth: user.birth_date ? new Date(user.birth_date).toLocaleDateString('cs-CZ') : '—',
+                  },
+                })),
+            ]}
+          />
         )}
       </section>
     </div>

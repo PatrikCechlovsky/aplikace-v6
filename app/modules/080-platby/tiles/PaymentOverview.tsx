@@ -249,7 +249,7 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
     )
   return (
     <section className="hb-rent">
-      <ListView
+      <ListView settingsKey="PaymentOverview.lines"
         filterValue={query}
         onFilterChange={search}
         filterPlaceholder="Místo, osoba, smlouva nebo služba"

@@ -1,4 +1,7 @@
 # 03 – UI SYSTEM
+
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
+
 *(Finální konsolidovaná verze – aplikace-v6)*
 
 ---

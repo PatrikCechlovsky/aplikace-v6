@@ -45,9 +45,24 @@ type ContractsTileProps = {
 
 type LocalViewMode = ViewMode | 'list' | 'attachments-manager'
 
+const additionalColumns = [
+  {key:'datum_podpisu',label:'Podpis',width:165},
+  {key:'najem_vyse',label:'Nájemné',width:165},
+  {key:'den_platby',label:'Den splatnosti',width:165},
+  {key:'periodicita_najmu',label:'Periodicita nájmu',width:165},
+  {key:'pocet_uzivatelu',label:'Počet osob',width:165},
+  {key:'kauce_castka',label:'Kauce',width:165},
+  {key:'stav_kauce',label:'Stav kauce',width:165},
+  {key:'pozadovany_datum_kauce',label:'Kauce do',width:165},
+  {key:'stav_najmu',label:'Stav nájmu',width:165},
+  {key:'poznamky',label:'Poznámky',width:165},
+  {key:'landlord_name',label:'Pronajímatel',width:165},
+]
+const contractColumns=[...CONTRACTS_BASE_COLUMNS,...additionalColumns]
 const VIEW_KEY = '060.contracts.list'
 
 type UiContractRow = {
+  details: Record<string,string | number>
   id: string
   contractNumber: string
   status: string
@@ -155,6 +170,19 @@ function mapRowToUi(row: ContractsListRow): UiContractRow {
 
   return {
     id: row.id,
+    details: {
+      datum_podpisu: formatDate(row.datum_podpisu ?? null),
+      najem_vyse: row.najem_vyse ?? '—',
+      den_platby: row.den_platby ?? '—',
+      periodicita_najmu: row.periodicita_najmu ?? '—',
+      pocet_uzivatelu: row.pocet_uzivatelu ?? '—',
+      kauce_castka: row.kauce_castka ?? '—',
+      stav_kauce: row.stav_kauce ?? '—',
+      pozadovany_datum_kauce: formatDate(row.pozadovany_datum_kauce ?? null),
+      stav_najmu: row.stav_najmu ?? '—',
+      poznamky: row.poznamky ?? '—',
+      landlord_name: row.landlord_name ?? '—',
+    },
     contractNumber: row.cislo_smlouvy || '—',
     status: getExpiredStatusLabel(effectiveExpiryKind, manualStatusLabel),
     isExpired: !!effectiveExpiryKind,
@@ -195,6 +223,7 @@ function toRow(c: UiContractRow): ListViewRow<UiContractRow> {
   return {
     id: c.id,
     data: {
+      ...c.details,
       contractNumber: c.contractNumber,
       status: c.isExpired ? (
         <span className={badgeClass} title={statusTitle}>
@@ -332,20 +361,20 @@ export default function ContractsTile({
   const [colPrefs, setColPrefs] = useState<Pick<ViewPrefs, 'colWidths' | 'colOrder' | 'colHidden'>>({
     colWidths: {},
     colOrder: [],
-    colHidden: [],
+    colHidden: additionalColumns.map(c=>c.key),
   })
   const [colsOpen, setColsOpen] = useState(false)
   const DEFAULT_SORT: ListViewSortState = useMemo(() => ({ key: 'validFrom', dir: 'desc' }), [])
   const [sort, setSort] = useState<ListViewSortState>(DEFAULT_SORT)
 
-  const columns = useMemo(() => applyColumnPrefs(CONTRACTS_BASE_COLUMNS, colPrefs), [colPrefs])
+  const columns = useMemo(() => applyColumnPrefs(contractColumns, colPrefs), [colPrefs])
 
   useEffect(() => {
     async function loadPrefs() {
       const prefs = await loadViewPrefs(VIEW_KEY, {
         colWidths: {},
         colOrder: [],
-        colHidden: [],
+        colHidden: additionalColumns.map(c=>c.key),
         sort: DEFAULT_SORT,
       })
       if (prefs) {
@@ -876,7 +905,7 @@ export default function ContractsTile({
         <ListViewColumnsDrawer
           open={colsOpen}
           onClose={() => setColsOpen(false)}
-          columns={CONTRACTS_BASE_COLUMNS}
+          columns={contractColumns}
           fixedFirstKey="contractNumber"
           requiredKeys={['contractNumber']}
           value={{

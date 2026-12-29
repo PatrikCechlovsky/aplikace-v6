@@ -38,6 +38,17 @@ export type ContractsListParams = {
 }
 
 export type ContractsListRow = {
+  datum_podpisu?: string | null
+  najem_vyse?: number | null
+  den_platby?: string | null
+  periodicita_najmu?: string | null
+  pocet_uzivatelu?: number | null
+  kauce_castka?: number | null
+  stav_kauce?: string | null
+  pozadovany_datum_kauce?: string | null
+  stav_najmu?: string | null
+  poznamky?: string | null
+
   id: string
   cislo_smlouvy: string | null
   stav: string | null
@@ -80,6 +91,7 @@ export async function listContracts(params: ContractsListParams = {}): Promise<C
         tenant_id,
         property_id,
         unit_id,
+        datum_podpisu, najem_vyse, den_platby, periodicita_najmu, pocet_uzivatelu, kauce_castka, stav_kauce, pozadovany_datum_kauce, stav_najmu, poznamky,
         datum_zacatek,
         datum_konec,
         doba_neurcita,

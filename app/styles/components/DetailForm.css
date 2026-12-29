@@ -238,7 +238,7 @@
 /* Desktop: fixní 2 sloupce s fixní šířkou 280px (kompaktní formulář) */
 @media (min-width: 980px) {
   .detail-form__grid--narrow {
-    grid-template-columns: 280px 280px; /* Fixní 280px na sloupec */
+    grid-template-columns: repeat(2, minmax(0, 280px)); /* Fixní 280px na sloupec */
     max-width: 600px; /* Max šířka celého gridu (280px + gap + 280px) */
     gap: 12px 20px;
   }
@@ -540,4 +540,10 @@ select.detail-form__input {
 
 .layout.layout--density-mini .detail-form__field label.detail-form__label + div label {
   font-size: 12px;
+}
+
+.detail-form__grid--narrow > * { min-width: 0; }
+.detail-form__grid--narrow :is(input, select, textarea) { box-sizing: border-box; max-width: 100%; }
+@media (max-width: 639px) {
+  .detail-form__grid--narrow > :is(.detail-form__field--span-2,.detail-form__field--span-4) { grid-column: 1 / -1; }
 }

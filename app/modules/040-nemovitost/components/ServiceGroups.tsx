@@ -459,7 +459,7 @@ function GroupForm({scope,id,groups,services,catalog,periodicities,page,modern,c
         {tab==='Položky' && <>
           {!selected && <div className="sg-membership">Položky skupiny <strong>{groupName}</strong> · {items.length} · {invalid?'Neúplné':money.format(total)}</div>}
           {!selected && <div className="sg-items">
-            <ListView columns={groupColumns(SERVICE_CATALOG_BASE_COLUMNS)} rows={itemRows}
+            <ListView settingsKey="ServiceGroups.lines" columns={groupColumns(SERVICE_CATALOG_BASE_COLUMNS)} rows={itemRows}
               filterValue={filter} onFilterChange={setFilter} filterPlaceholder="Hledat položku skupiny"
               sort={itemSort} onSortChange={setItemSort} tableWrapperMaxHeight="45vh"
               onRowClick={row=>setDetail(row.raw!.index)} emptyText="Žádné položky."/>

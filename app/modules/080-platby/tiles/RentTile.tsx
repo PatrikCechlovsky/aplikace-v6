@@ -787,7 +787,7 @@ export default function RentTile({
             }
             system={
               !!b.changes?.length && (
-                <ListView
+                <ListView settingsKey="RentTile.lines"
                   filterValue=""
                   onFilterChange={() => {}}
                   toolbarLeftSlot={<b>Historie oprav</b>}

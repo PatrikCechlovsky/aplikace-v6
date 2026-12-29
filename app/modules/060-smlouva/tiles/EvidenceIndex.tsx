@@ -35,6 +35,10 @@ type Entry = {
   rent: number
   services: number
   total: number
+  persons?:number
+  bonus_amount?:number
+  bonus_day?:number
+  pay_day?:string
   months: string[]
 }
 const columns = [
@@ -51,6 +55,7 @@ const columns = [
   'Pronajímatel',
   'Nájemné',
   'Služby',
+  'Počet osob','Den splatnosti','Bonus','Den bonusu','Podpis smlouvy','Začátek smlouvy','Konec smlouvy',
 ].map((key) => ({
   key,
   label: key,
@@ -192,6 +197,13 @@ export default function EvidenceIndex(props: Props) {
         Pronajímatel: e.owner,
         Nájemné: e.rent,
         Služby: e.services,
+        'Počet osob':e.persons??'—',
+        'Den splatnosti':e.pay_day??'—',
+        Bonus:e.bonus_amount??0,
+        'Den bonusu':e.bonus_amount ? e.bonus_day??'—':'—',
+        'Podpis smlouvy':e.signed??'',
+        'Začátek smlouvy':e.start,
+        'Konec smlouvy':e.end??'',
       }
       return { id: e.id, raw: e, data }
     })
@@ -292,6 +304,10 @@ export default function EvidenceIndex(props: Props) {
             Celkem: amount(r.raw.total),
             Nájemné: amount(r.raw.rent),
             Služby: amount(r.raw.services),
+            Bonus:r.raw.bonus_amount ? amount(r.raw.bonus_amount):'—',
+            'Podpis smlouvy':date(r.raw.signed),
+            'Začátek smlouvy':date(r.raw.start),
+            'Konec smlouvy':date(r.raw.end),
           },
         }))}
       />

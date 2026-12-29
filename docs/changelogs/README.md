@@ -1,5 +1,8 @@
 # 📝 Changelogy – Historie změn v projektu
 
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](2026-12-29-EL-platby.md)
+
+
 Tento adresář obsahuje detailní dokumentaci všech významných implementací a změn v projektu.
 
 ---

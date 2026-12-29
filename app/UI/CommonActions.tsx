@@ -370,6 +370,7 @@ export default function CommonActions({
             className="common-actions__btn"
             disabled={isDisabled}
             data-rent-action={id.startsWith('rent') || undefined}
+            aria-label={label}
             title={desc}
             onClick={() => !isDisabled && onActionClick(id)}
           >

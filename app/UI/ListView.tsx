@@ -9,7 +9,9 @@
  *          - (NEW) 3-stavové řazení přes klik na hlavičku sloupce
  */
 
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import ColumnsDrawer from './ListViewColumnsDrawer'
+import {applyColumnPrefs,loadViewPrefs,saveViewPrefs,type ViewPrefs} from '@/app/lib/services/viewPrefs'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import '@/app/styles/components/ListView.css'
 
@@ -40,6 +42,7 @@ export type ListViewRow<TData = any> = {
 }
 
 export type ListViewProps<TData = any> = {
+  settingsKey?: string
   columns: ListViewColumn[]
   rows: ListViewRow<TData>[]
 
@@ -113,7 +116,8 @@ function sortIndicator(current: ListViewSortState | undefined, key: string): str
 // ============================================================================
 
 export default function ListView<TData = any>({
-  columns,
+  settingsKey,
+  columns: base,
   rows,
   filterPlaceholder = 'Hledat podle názvu, kódu nebo popisu...',
   filterValue,
@@ -134,6 +138,28 @@ export default function ListView<TData = any>({
   toolbarRightSlot,
   tableWrapperMaxHeight,
 }: ListViewProps<TData>) {
+  const [prefs,setPrefs]=useState<ViewPrefs>({})
+  const [drawer,open]=useState(false)
+  const managed=!!settingsKey && !onColumnSettings && base.length>1
+  const edited=useRef(false)
+  useEffect(()=>{
+    if(!settingsKey || !managed || typeof loadViewPrefs!=='function')return
+    let live=true
+    edited.current=false
+    setPrefs({})
+    void loadViewPrefs(settingsKey,{}).then(value=>{if(live && !edited.current)setPrefs(value||{})}).catch(()=>{})
+    return ()=>{live=false}
+  },[settingsKey,managed])
+  function save(next:ViewPrefs){
+    edited.current=true
+    setPrefs(next)
+    if(settingsKey)void saveViewPrefs(settingsKey,next).catch(()=>{})
+  }
+  const columns=managed && typeof applyColumnPrefs==='function' ? applyColumnPrefs(base,{...prefs,colHidden:prefs.colHidden?.filter(k=>k!==base[0].key)}) : base
+  if(managed){
+    onColumnSettings=()=>open(true)
+    onColumnResize??=(key,width)=>save({...prefs,colWidths:{...prefs.colWidths,[key]:width}})
+  }
   const tableWrapperStyle = typeof tableWrapperMaxHeight !== 'undefined'
     ? { maxHeight: typeof tableWrapperMaxHeight === 'number' ? `${tableWrapperMaxHeight}px` : tableWrapperMaxHeight }
     : undefined
@@ -322,6 +348,10 @@ export default function ListView<TData = any>({
           </tbody>
         </table>
       </div>
+      {managed && drawer && <ColumnsDrawer open columns={base} fixedFirstKey={base[0].key}
+        value={{order:prefs.colOrder??[],hidden:prefs.colHidden??[]}}
+        onChange={v=>save({...prefs,colOrder:v.order,colHidden:v.hidden})}
+        onClose={()=>open(false)} onReset={()=>save({})}/>}
     </div>
   )
 }

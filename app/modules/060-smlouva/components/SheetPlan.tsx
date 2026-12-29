@@ -496,7 +496,7 @@ export default function SheetPlan({
                 <p>Nájemné a služby se převezmou z EL, splatnost ze smlouvy. Ruční úpravy se nepřepíšou.</p>
               )}
               {action !== 'edit' && !!review.length && (
-                <ListView
+                <ListView settingsKey="SheetPlan.lines"
                   filterValue=""
                   onFilterChange={() => {}}
                   toolbarLeftSlot={

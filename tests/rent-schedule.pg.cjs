@@ -345,6 +345,27 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const scoped=readFileSync('supabase/migrations/134_scoped_sheet_plans.sql','utf8')
     await db.exec(scoped)
     await db.exec(scoped)
+    await db.exec(`alter table contract_evidence_sheet_services add column id uuid default gen_random_uuid(),add column valid_from date,add column valid_to date,add column updated_at timestamptz default now();
+      create table if not exists generic_types(code text,category text);
+      insert into generic_types(code,category) values('mesicne','service_periodicities'),('rocne','service_periodicities');`)
+    const intervals=readFileSync('supabase/migrations/136_el_intervals.sql','utf8')
+    await db.exec(intervals)
+    await db.exec(intervals)
+    await db.exec('begin')
+    const draftId=(await one("select id from contract_evidence_sheets where status='draft' limit 1")).id
+    const saveLine=async changes=>(await db.query('select save_el_lines($1,$2) id',[draftId,JSON.stringify(changes)])).rows[0].id
+    const line={el_options:{note:'Kontrola',isRebillable:true},service_name:'Test',unit_type:'person',unit_price:140,quantity:1,order_index:12,payment_period:'mesicne',settlement_period:'rocne'}
+    const saved=await saveLine([line])
+    const fetchLine=()=>one(`select *,updated_at::text stamp from contract_evidence_sheet_services where id='${saved}'`)
+    const prior=await fetchLine()
+    assert.equal(Number(prior.total_amount),280)
+    assert.equal(prior.el_options.note,'Kontrola')
+    assert.equal(prior.payment_period,'mesicne')
+    assert.equal(await saveLine([{...line,id:saved,updated_at:prior.stamp,settlement_period:'pausalni'}]),saved)
+    assert.equal((await fetchLine()).settlement_period,'pausalni')
+    await db.exec('rollback')
+    await assert.rejects(saveLine([line,{...line,payment_period:'unknown'}]),/periodicitu/)
+    assert.equal((await one("select count(*)::int n from contract_evidence_sheet_services where service_name='Test'")).n,0)
     await db.exec(readFileSync('scripts/checks/hnevice-a2.sql','utf8'))
     await db.exec(`begin;insert into subjects(id,auth_user_id,display_name,is_archived) values('${uid(8)}','${uid(8)}','Delegate',false);
       insert into subject_delegates values('${uid(1)}','${uid(8)}','${uid(3)}');

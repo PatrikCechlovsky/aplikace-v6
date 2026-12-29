@@ -1,4 +1,7 @@
 # /docs/08-plan-vyvoje.md
+
+[Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
+
 ## Popis: Strategický plán vývoje aplikace Pronajímatel v6 – krátkodobé, střednědobé a dlouhodobé cíle, milníky a roadmap.
 ---
 
