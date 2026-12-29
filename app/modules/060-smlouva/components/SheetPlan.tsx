@@ -29,6 +29,9 @@ type Row = BillLinks & {
   reason: string | null
 }
 type Plan = {
+  finance?:boolean
+  closed?:string|null
+  ended?:boolean
   plan_only?:boolean
   rule?: { amount: number; day: number; debt_free: boolean } | null
   sheet: string
@@ -50,6 +53,8 @@ const total = (rows: Row[]) =>
 const shift = (ym: string, n: number) =>
   new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1)).toISOString().slice(0, 7)
 const names: Record<string, string> = {
+  settle: 'Uzavřít vypořádání EL',
+  unsettle: 'Znovu otevřít vypořádání EL',
   approve: 'Schválit vybrané',
   cancel: 'Zrušit předpisy',
   reopen: 'Odschválit',
@@ -87,7 +92,7 @@ function Icon({
 }
 export default function SheetPlan({
   id,
-  readOnly,
+  readOnly: lockedView,
   links,
   onActivated,
 }: {
@@ -97,6 +102,7 @@ export default function SheetPlan({
   onActivated: () => void
 }) {
   const [plan, set] = useState<Plan>()
+  const readOnly = lockedView || !!plan?.closed || (plan?.status==='archived' && !plan.finance)
   const [error, warn] = useState('')
   const [notice, info] = useState('')
   const [revision, load] = useState(0)
@@ -125,7 +131,7 @@ export default function SheetPlan({
       }
       const p = data as Plan
       set(p)
-      if (!readOnly && !revision && !p.rows.length) {
+      if (!lockedView && !p.closed && !revision && !p.rows.length) {
         go(p.status === 'draft' && !p.plan_only ? 'activate' : p.status === 'active' ? 'generate' : '')
       }
       start(p.start.slice(0, 7))
@@ -136,9 +142,19 @@ export default function SheetPlan({
     return () => {
       live = false
     }
-  }, [id, revision, readOnly])
+  }, [id, revision, lockedView])
   if (!plan || plan.sheet !== id) return <p role="status">{error || 'Načítám plán…'}</p>
   const p = plan
+  const finance=p.finance ?? !p.plan_only
+  const usable=p.status==='active' || (p.status==='archived' && !!p.finance)
+  const pending=p.rows.filter(r=>!r.confirmed || !r.valid || r.rent+r.services-(r.bonus?.earned||0)!==r.paid)
+  const monthsDue=p.end ? (+p.end.slice(0,4)- +p.start.slice(0,4))*12 + +p.end.slice(5,7)- +p.start.slice(5,7)+1 : 0
+  const unfinished=pending.length + Math.max(0,monthsDue-p.rows.length)
+  const phase=p.closed ? 'Vypořádáno' : !p.rows.length ? 'Bez předpisů' :
+    (p.ended && monthsDue>p.rows.length) || p.rows.some(r=>!r.valid || !r.confirmed) ? 'Rozpracováno' :
+    p.rows.some(r=>r.paid>r.rent+r.services-(r.bonus?.earned||0)) ? 'Přeplatek' :
+    pending.length ? (p.rows.some(r=>r.paid>0) ? 'Částečně uhrazeno' : 'Neuhrazeno') :
+    p.ended ? 'Čeká na vypořádání' : 'Uhrazeno'
   const draft = p.status === 'draft'
   const low = p.start.slice(0, 7),
     high = p.end?.slice(0, 7)
@@ -160,7 +176,7 @@ export default function SheetPlan({
       (!status || status === 'cancelled' || status === (r.confirmed ? 'approved' : 'draft')) &&
       [month(r.period), r.period, fmt(r.due), r.reason].join(' ').toLowerCase().includes(query.toLowerCase()),
   )
-  const eligible = (x: Row) => x.valid && !x.delivery && !x.paid && p.status === 'active'
+  const eligible = (x: Row) => x.valid && !x.delivery && !x.paid && usable
   const candidates = available.filter((x) => eligible(x) && x.confirmed === (status === 'approved'))
   const selected = available.filter((r) => eligible(r) && ids.includes(r.id))
   const draftsOnly = selected.length > 0 && selected.every((r) => !r.confirmed)
@@ -182,7 +198,7 @@ export default function SheetPlan({
     go(a)
   }
   async function apply(data: FormData) {
-    if (busy || readOnly) return
+    if (busy || lockedView || (readOnly && action!=='unsettle')) return
     lock(true)
     warn('')
     try {
@@ -198,6 +214,7 @@ export default function SheetPlan({
             from,
             to,
             day: Number(day),
+            checked: data.get('checked')==='on',
             reviewed: changed,
             partial: selected.length === 1 && !selected[0].full,
           },
@@ -244,11 +261,11 @@ export default function SheetPlan({
       <Icon icon="eye" title="Zobrazit předpis" disabled={!row} click={() => enter('detail')} />
       {!readOnly && !draft && (
         <>
-          {!p.plan_only && row?.confirmed && row.valid && !row.cancelled && p.status === 'active' && (
+          {finance && row?.confirmed && row.valid && !row.cancelled && usable && (
             <Icon icon="email" title="Připravit předpis k odeslání" click={() => enter('statement')} />
           )}
-          {!p.plan_only && row?.confirmed && row.paid > 0 && row.valid && !row.cancelled && p.status === 'active' ? (
-            <Icon icon="payments" title="Upravit úhrady předpisu" click={() => enter('receipts')} />
+          {finance && row?.confirmed && row.valid && !row.cancelled && usable ? (
+            <Icon icon="payments" title={row.paid>0 ? 'Upravit úhrady předpisu' : 'Zapsat úhradu'} click={() => enter('receipts')} />
           ) : (
             <Icon
               icon="edit"
@@ -277,6 +294,8 @@ export default function SheetPlan({
         <Icon icon="check" title="Zkontrolovat aktivaci" click={() => enter('activate')} />
       )}
 
+      {!lockedView && p.closed && !p.plan_only && <Icon icon="undo" title={names.unsettle} click={()=>enter('unsettle')} />}
+      {!readOnly && finance && p.ended && usable && <Icon icon="lock" title={names.settle} click={()=>enter('settle')} />}
       <Icon icon="refresh" title="Obnovit" click={() => load((v) => v + 1)} />
     </div>
   )
@@ -287,7 +306,7 @@ export default function SheetPlan({
         type="submit"
         title={names[action]}
         aria-label={names[action]}
-        disabled={busy || (action === 'generate' && !missing)}
+        disabled={busy || (action==='settle' && (!!unfinished || !p.rows.length)) || (action === 'generate' && !missing)}
       >
         {getIcon('check')}
         <span className="common-actions__label">{names[action]}</span>
@@ -321,17 +340,16 @@ export default function SheetPlan({
               : 'Návrh'}
     </span>
   )
-  if (!p.plan_only && action === 'statement' && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active') {
+  if (finance && action === 'statement' && row?.confirmed && row.valid && !readOnly && !row.cancelled && usable) {
     return <section className="hb-rent detail-form"><Statements id={row.id} close={() => load(v => v + 1)} /></section>
   }
   if (
-    (action === 'detail' || action === 'receipts') &&
+    ((action === 'detail' && !!row?.paid) || action === 'receipts') &&
     row?.confirmed &&
     row.valid &&
-    !p.plan_only && row.paid > 0 &&
-    !readOnly &&
+    finance && (!readOnly || !!p.closed) &&
     !row.cancelled &&
-    p.status === 'active'
+    usable
   ) {
     return (
       <RentTile
@@ -339,7 +357,8 @@ export default function SheetPlan({
         planBill={{
           id: row.id,
           sheet: p.sheet,
-          receipts: action === 'receipts',
+          receipts: action === 'receipts' && row.paid>0,
+          firstPayment: action==='receipts' && !row.paid && !readOnly,
           close: () => load((v) => v + 1),
         }}
       />
@@ -351,7 +370,9 @@ export default function SheetPlan({
         <header>
           <b>{names[action]}</b>
           <div className="common-actions">
-            {action === 'detail' && !p.plan_only && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active' && (
+            {action==='detail' && finance && row?.confirmed && !row.paid && row.valid && !readOnly && !row.cancelled && usable &&
+              <Icon icon="payments" title="Zapsat úhradu" click={()=>enter('receipts')} />}
+            {action === 'detail' && finance && row?.confirmed && row.valid && !readOnly && !row.cancelled && usable && (
               <Icon icon="email" title="Připravit předpis k odeslání" click={() => enter('statement')} />
             )}
             {back}
@@ -365,7 +386,7 @@ export default function SheetPlan({
           bill={row}
           links={cells(row)}
           approved={approved(row)}
-          readOnly={readOnly || draft || !!row.cancelled || p.status !== 'active'}
+          readOnly={readOnly || draft || !!row.cancelled || !usable}
           onAction={(op) => {
             pick([row.id])
             enter(op)
@@ -379,7 +400,16 @@ export default function SheetPlan({
             void apply(new FormData(e.currentTarget))
           }}
         >
-          {action === 'generate' ? (
+          {action==='settle' || action==='unsettle' ? (
+            <div className="detail-form__grid detail-form__grid--narrow">
+              <label>Období EL<input className="detail-form__input" value={fmt(p.start)+' – '+fmt(p.end)} readOnly /></label>
+              <label>Nevyřízené předpisy<input className="detail-form__input" value={unfinished} readOnly /></label>
+              {action==='settle' ? <label className="detail-form__field--span-2">
+                <input type="checkbox" name="checked" required disabled={!!unfinished || !p.rows.length} />
+                Vyúčtování služeb, vratky i doplatky jsou vyřízené. Uzamknout všechny měsíce tohoto EL.
+              </label> : <label>Důvod otevření<input name="reason" className="detail-form__input" maxLength={500} required /></label>}
+            </div>
+          ) : action === 'generate' ? (
             <>
               <div className="detail-form__grid detail-form__grid--narrow">
                 <label>
@@ -619,8 +649,9 @@ export default function SheetPlan({
             }}
             toolbarRightSlot={
               <>
+                <span className={p.closed || phase==='Uhrazeno'?'approved':'proposal'} title={p.closed ? new Date(p.closed).toLocaleString('cs-CZ') : 'Stav předpisů EL'}>{phase}</span>
                 {draft && <span title="Koncept EL. Před aktivací uložte úpravy EL.">⚠️</span>}
-                {p.status === 'active' && (!high || gap <= high) && days <= 60 && (
+                {usable && (!high || gap <= high) && days <= 60 && (
                   <span
                     role="img"
                     tabIndex={0}

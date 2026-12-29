@@ -14,6 +14,7 @@ import ListView, { type ListViewSortState, type ListViewColumn } from '@/app/UI/
 import './rent.css'
 
 type Contract = {
+  delegated?: boolean
   id: string
   archived?: boolean
   tenantKey: string
@@ -30,6 +31,8 @@ type Contract = {
   sheets: { number: number; start: string; end: string; total: number }[] | null
 }
 type Bill = BillLinks & {
+  settled?:boolean
+  delegated?:boolean
   bonus?: import('@/app/lib/bonus').Bonus
 
   owner_id: string
@@ -68,7 +71,7 @@ const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', car
 export type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 
 type Props = {
-  planBill?: { id: string; sheet: string; receipts?: boolean; close: () => void }
+  planBill?: { id: string; sheet: string; receipts?: boolean; firstPayment?:boolean; close: () => void }
   tenantId?: string
   embedded?: boolean
   contractId?: string
@@ -221,7 +224,7 @@ export default function RentTile({
   const [selected, select] = useState<string | null>(null)
   const [sort, sortBy] = useState<ListViewSortState>(null)
 
-  const [mode, setMode] = useState<Mode>('view')
+  const [mode, setMode] = useState<Mode>(planBill?.firstPayment?'pay':'view')
   const [receiptVisit, visit] = useState(0)
   const [returnReceipts, showReceipts] = useState(!!planBill?.receipts)
   const [receiptQuery, findReceipt] = useState('')
@@ -367,8 +370,10 @@ export default function RentTile({
     v ? new Date(v).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' }) : '—'
   const correction = mode === 'pay' ? undefined : b?.history?.find((h) => h.id === receiptId)
   const writable = !embedded && !unitId && board?.version === 124
-  const editable = (item?: Bill) =>
+  const documentsAllowed = (item?: Bill) =>
     writable && item?.valid && !board?.contracts.find((x) => x.id === item.contract_id)?.archived
+  const editable = (item?:Bill)=>documentsAllowed(item) && !item?.settled
+  const canEditBill=(item?:Bill)=>editable(item) && !item?.paid && !item?.delivery && !(item?.confirmed && item.delegated)
   const paying = mode === 'pay' || mode === 'correct'
   const columns: ListViewColumn[] = [
     { key: 'unit_name', width: 160, label: 'Jednotka' },
@@ -436,7 +441,7 @@ export default function RentTile({
         if (chosen) inspect(chosen.id)
         break
       case 'edit':
-        if (active && editable(active)) inspect(active.id, 'edit')
+        if (active && canEditBill(active)) inspect(active.id, 'edit')
         break
       case 'rentPay':
         if (active && canPay) inspect(active.id, 'pay')
@@ -462,14 +467,14 @@ export default function RentTile({
       {!annual && (
         <>
           <RentIcon icon="filter" label="Filtry" onClick={() => reveal(!filters)} />
-          {writable && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
+          {writable && board?.contracts.some(x=>!x.archived && !x.delegated) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
           <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
           {writable && (
             <>
               <RentIcon
                 icon="edit"
                 label="Upravit"
-                disabled={!editable(chosen)}
+                disabled={!canEditBill(chosen)}
                 onClick={() => run('edit')}
               />
               <RentIcon
@@ -643,7 +648,7 @@ export default function RentTile({
             >
               <option value="">Vyberte smlouvu</option>
               {board.contracts
-                .filter((x) => !x.archived)
+                .filter((x) => !x.archived && !x.delegated)
                 .map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.unit} · {x.tenant} · {x.number} · {phase(x)}
@@ -690,7 +695,7 @@ export default function RentTile({
             onAction={() => {}}
             actions={
               <div className="common-actions">
-                {editable(b) && !planBill && (
+                {canEditBill(b) && !planBill && (
                   <RentIcon icon="edit" label="Upravit" onClick={() => inspect(b.id, 'edit')} />
                 )}
                 {editable(b) && b.confirmed && !!b.history?.length && (
@@ -709,7 +714,7 @@ export default function RentTile({
                     }}
                   />
                 )}
-                {editable(b) && b.confirmed && (
+                {documentsAllowed(b) && b.confirmed && (
                   <RentIcon
                     icon="email"
                     label="Předpis, bonus a roční vyúčtování"
@@ -756,7 +761,7 @@ export default function RentTile({
                       disabled={!correction}
                       onClick={() => setMode('receipt')}
                     />
-                    {editable(b) && (
+                    {documentsAllowed(b) && (
                       <RentIcon
                         icon="file"
                         label="Potvrzení o přijetí platby"
@@ -818,7 +823,7 @@ export default function RentTile({
             }
           />
         )}
-        {mode === 'document' && correction && editable(b) && (
+        {mode === 'document' && correction && documentsAllowed(b) && (
           <>
             <div className="common-actions">
               <RentIcon
@@ -840,7 +845,7 @@ export default function RentTile({
         {mode === 'receipt' && correction && (
           <section className="detail-form__section">
             <div className="common-actions">
-              {editable(b) && (
+              {documentsAllowed(b) && (
                 <RentIcon
                   icon="file"
                   label="Potvrzení o přijetí platby"
@@ -1081,7 +1086,7 @@ export default function RentTile({
                           ))}
                         </div>
                       ))}
-                    {settings && !c.archived && (
+                    {settings && !c.archived && !c.delegated && (
                       <>
                         {c.channel && c.channel !== 'off' && (
                           <RentIcon

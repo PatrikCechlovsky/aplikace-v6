@@ -81,8 +81,8 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       period: (i ? 2020 : year) + '-01-01',
       rent: 14000,
       services: 7000,
-      balance: i ? 0 : 6000,
-      paid: i ? 21000 : 15000,
+      balance: i ? 21000 : 6000,
+      paid: i ? 0 : 15000,
       due: '2020-01-01',
     }))
     const supabase = {
@@ -112,6 +112,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
               ? (p) => el('output', {}, p.amount + ' ' + p.vs)
               : { supabase, getIcon: () => '◆' }
     const app = window.ReactDOM.createRoot(document.querySelector('main'))
+    window.firstPayment = () => {bills[1].confirmed=true;window.mount('first')}
     window.mount = (key) =>
       app.render(
         el(window.exports.default, {
@@ -122,9 +123,9 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
           onRegisterCommonActionHandler: (fn) => {
             window.invoke = fn
           },
-          unitId: key === 'main' || key === 'plan' ? undefined : 'unit',
-          planBill: key === 'plan' ? { id: 0, sheet: 'el', close: () => window.mount('main') } : undefined,
-          view: key === 'main' || key === 'plan' ? 'payments' : key,
+          unitId: key === 'main' || key === 'plan' || key==='first' ? undefined : 'unit',
+          planBill: key==='first'?{id:1,sheet:'el',firstPayment:true,close:()=>window.mount('main')}:key === 'plan' ? { id: 0, sheet: 'el', close: () => window.mount('main') } : undefined,
+          view: key === 'main' || key === 'plan' || key==='first' ? 'payments' : key,
         }),
       )
   })
@@ -194,6 +195,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect.poll(() => page.evaluate(() => window.actions)).toEqual([])
   const pay = page.locator('.listview__toolbar-right').getByTitle('Zapsat úhradu')
   await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '0')
+  await expect(page.locator('.listview__toolbar-right').getByTitle('Upravit')).toBeDisabled()
   const toolbarBox=await pay.boundingBox()
   await pay.hover()
   await expect.poll(()=>pay.boundingBox()).toEqual(toolbarBox)
@@ -235,6 +237,9 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.getByTitle('Opravit úhradu')).toBeEnabled()
   await page.getByTitle('Nová úhrada').click()
   await expect(page.getByLabel('Částka v Kč')).toHaveValue('')
+  await page.evaluate(()=>window.firstPayment())
+  await expect(page.getByLabel('Částka v Kč')).toHaveAttribute('max','21000')
+  await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
 })
 
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {
@@ -276,7 +281,8 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
           return {
             data: {
               sheet: args.p_sheet,
-              status: 'active',
+              status: args.p_sheet==='past'?'archived':'active',
+              finance:true,ended:args.p_sheet==='past',plan_only:args.p_sheet==='past',
               start: '2026-01-01',
               end: '2026-12-31',
               day: 25,
@@ -403,6 +409,16 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
   await expect(page.locator('aside').getByLabel('Rozsah')).toHaveValue('all')
   await page.locator('aside').getByTitle('Vytvořit plán').click()
   await expect.poll(()=>page.evaluate(()=>window.last.p_sheet)).toBe('empty')
+  await page.evaluate(()=>{
+    const node=document.createElement('article')
+    document.body.appendChild(node)
+    window.ReactDOM.createRoot(node).render(window.React.createElement(window.exports.default,{id:'past',readOnly:false}))
+  })
+  const past=page.locator('article').last()
+  await expect(past.getByLabel('Vybrat 01/2026')).toBeEnabled()
+  await expect(past.getByTitle('Uzavřít vypořádání EL')).toBeVisible()
+  await past.getByText('03/2026',{exact:true}).click()
+  await expect(past.getByTitle('Zapsat úhradu')).toBeEnabled()
 })
 
 test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', async ({ page }) => {

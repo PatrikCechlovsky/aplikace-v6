@@ -740,5 +740,11 @@ Nejdříve ověřit v Supabase Data API aktivaci a vystavení public, případn�
 ### SQL 138 • Historie a úplnost
 - [x] Oddělit opravu textu služeb od přepočtu. Zobrazit historii v záložce Systém.
 - [x] Povolit dodatečné doplnění kontaktu. Vykřičník v seznamech subjektů, pronajímatelů, nájemníků, nemovitostí, jednotek, smluv, EL, služeb EL, katalogu služeb a nájemních předpisů.
-- [ ] Po spuštění SQL 138 ověřit právo pro Hněvice a opravu ukončeného EL na produkci. Ověřit volitelnost e-mailu v produkčním schématu.
+- [ ] Ověřit ruční opravu textu ukončeného EL v produkci.
 - [ ] U dalších seznamů stanovit konkrétní chybějící údaje podle účelu. Zvážit filtr neúplných záznamů.
+
+### SQL 139 • Dokončení EL
+- [x] SQL 138 potvrzeno v produkci. Hněvice mají jedno pověření. Databáze umožňuje prázdný e-mail.
+- [x] Připravit opravu popisu, kontrolovanou změnu nájemného a služeb, úhrady a uzavření ukončeného EL. Otestovat opravu, doplatek, odebrání práv a znovuotevření.
+- [ ] Potvrdit nasazení SQL 139 a ověřit na A6 zobrazení obou smluv a tří EL. Skutečné úhrady doplnit až podle dokladů.
+- [ ] Před uzavřením FISH-COM ověřit dostupnost účtu pronajímatele pro případné znovuotevření.

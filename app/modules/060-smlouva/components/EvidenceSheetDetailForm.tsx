@@ -4,6 +4,7 @@
 
 'use client'
 
+import {getIcon} from '@/app/UI/icons'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import type { EvidenceSheetRow } from '@/app/lib/services/contractEvidenceSheets'
@@ -135,6 +136,8 @@ export function useSheetBonus(sheetId: string, sheet: EvidenceSheetRow | null) {
 }
 
 type Props = {
+  allowTextEdit?: boolean
+  onTextSaved?:()=>Promise<void>
   selectedCount?: number
   bonus: BonusFields | null
   bonusLocked: boolean
@@ -166,6 +169,7 @@ function safeNumber(value: any): number | null {
 }
 
 export default function EvidenceSheetDetailForm({
+  allowTextEdit, onTextSaved,
   sheet,
   selectedCount,
   bonus: loaded,
@@ -204,6 +208,60 @@ export default function EvidenceSheetDetailForm({
   )
 
   const [formVal, setFormVal] = useState<EvidenceSheetFormValue>(() => buildValue(sheet))
+  const [rentEdit,setRentEdit]=useState<string|null>(null)
+  const [allowRent,setAllowRent]=useState(false)
+  const [rentError,setRentError]=useState('')
+  const [textAllowed,permit]=useState(false)
+  const [copy,setCopy]=useState<{description:string;notes:string}|null>(null)
+  const [savingText,saving]=useState(false)
+  const [textError,fail]=useState('')
+  useEffect(()=>{
+    let live=true
+    permit(false)
+    setAllowRent(false)
+    setRentEdit(null)
+    setRentError('')
+    if(allowTextEdit && !sheet.is_archived) void supabase.rpc('correct_past_rent',{target:sheet.id,prior:sheet.rent_amount}).then(({error})=>{
+      if(live)setAllowRent(!error)
+    })
+    setCopy(null)
+    fail('')
+    if(allowTextEdit) void supabase.rpc('edit_el_text',{target:sheet.id}).then(({data,error})=>{
+      if(live)permit(!error && data===sheet.id)
+    })
+    return ()=>{live=false}
+  },[sheet,allowTextEdit])
+  const textControls=allowTextEdit && textAllowed
+  async function saveRent(){
+    if(!allowRent || rentEdit===null || savingText)return
+    if(!rentEdit.trim() || !Number.isFinite(Number(rentEdit)) || Number(rentEdit)<0){
+      setRentError('Doplňte platnou částku.')
+      return
+    }
+    if(!window.confirm('Opravit nájemné a přepočítat všechny běžné návrhy tohoto EL?'))return
+    saving(true)
+    setRentError('')
+    try{
+      const {error}=await supabase.rpc('correct_past_rent',{target:sheet.id,prior:sheet.rent_amount,price:Number(rentEdit)})
+      if(error){setRentError(error.message);return}
+      setRentEdit(null)
+      await onTextSaved?.()
+    }catch{setRentError('Ověřte výsledek po obnovení EL.')}
+    finally{saving(false)}
+  }
+  async function saveText(){
+    if(!textControls || !copy || savingText)return
+    saving(true)
+    fail('')
+    try{
+      const {error}=await supabase.rpc('el_description',{target:sheet.id,
+        original:{description:sheet.description??'',notes:sheet.notes??''},descr:copy.description,memo:copy.notes})
+      if(error){fail(error.message);return}
+      setCopy(null)
+      await onTextSaved?.()
+    }catch{fail('Ověřte výsledek po obnovení EL.')}
+    finally{saving(false)}
+  }
   const [validToError, setValidToError] = useState('')
   const sheetRef = useRef(sheet)
 
@@ -365,17 +423,28 @@ export default function EvidenceSheetDetailForm({
       </div>
 
       <div className="detail-form__section">
-        <h3 className="detail-form__section-title">Finance</h3>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+          <h3 className="detail-form__section-title">Finance</h3>
+          {allowRent && !copy && <div className="common-actions">
+            {rentEdit===null ?
+              <button type="button" className="common-actions__btn" title="Opravit nájemné EL" aria-label="Opravit nájemné EL" onClick={()=>setRentEdit(String(sheet.rent_amount??''))}>{getIcon('edit')}</button> :
+              <>
+                <button type="button" className="common-actions__btn" title="Uložit nájemné" aria-label="Uložit nájemné" disabled={savingText} onClick={saveRent}>{getIcon('save')}</button>
+                <button type="button" className="common-actions__btn" title="Zrušit opravu" aria-label="Zrušit opravu" disabled={savingText} onClick={()=>{setRentEdit(null);setRentError('')}}>{getIcon('close')}</button>
+              </>}
+          </div>}
+        </div>
+        {rentError && <p role="alert">{rentError}</p>}
 
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">Nájemné (Kč)</label>
             <input
-              className={inputClass}
-              type="number"
-              value={formVal.rentAmount ?? ''}
-              onChange={(e) => update({ rentAmount: safeNumber(e.target.value) })}
-              readOnly={readOnly}
+              className={rentEdit===null?inputClass:'detail-form__input'}
+              type="number" step="0.01"
+              value={rentEdit ?? formVal.rentAmount ?? ''}
+              onChange={(e) => rentEdit===null ? update({ rentAmount: safeNumber(e.target.value) }) : setRentEdit(e.target.value)}
+              readOnly={rentEdit===null?readOnly:savingText}
             />
           </div>
           <div className="detail-form__field">
@@ -391,7 +460,7 @@ export default function EvidenceSheetDetailForm({
             <label className="detail-form__label">Celkem k úhradě (Kč)</label>
             <input
               className="detail-form__input detail-form__input--readonly"
-              value={formVal.totalAmount}
+              value={rentEdit===null?formVal.totalAmount:(Number(rentEdit)+Number(formVal.servicesTotal)).toFixed(2)}
               readOnly
             />
           </div>
@@ -524,25 +593,34 @@ export default function EvidenceSheetDetailForm({
       </div>
 
       <div className="detail-form__section">
-        <h3 className="detail-form__section-title">Poznámky</h3>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+          <h3 className="detail-form__section-title">Poznámky</h3>
+          {textControls && rentEdit===null && <div className="common-actions">
+            {copy ? <>
+              <button type="button" className="common-actions__btn" title="Uložit opravu textu" aria-label="Uložit opravu textu" disabled={savingText} onClick={saveText}>{getIcon('save')}</button>
+              <button type="button" className="common-actions__btn" title="Zrušit opravu" aria-label="Zrušit opravu" disabled={savingText} onClick={()=>{setCopy(null);fail('')}}>{getIcon('close')}</button>
+            </> : <button type="button" className="common-actions__btn" title="Opravit popis a poznámky EL" aria-label="Opravit popis a poznámky EL" onClick={()=>setCopy({description:sheet.description??'',notes:sheet.notes??''})}>{getIcon('edit')}</button>}
+          </div>}
+        </div>
+        {textError && <p role="alert">{textError}</p>}
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field detail-form__field--span-2">
             <label className="detail-form__label">Popis</label>
             <input
-              className={inputClass}
-              value={formVal.description}
-              onChange={(e) => update({ description: e.target.value })}
-              readOnly={readOnly}
+              className={copy?'detail-form__input':inputClass}
+              value={copy?.description??formVal.description}
+              onChange={(e) => copy ? setCopy({...copy,description:e.target.value}) : update({ description: e.target.value })}
+              readOnly={copy?savingText:readOnly}
             />
           </div>
           <div className="detail-form__field detail-form__field--span-2">
             <label className="detail-form__label">Poznámky</label>
             <textarea
-              className={inputClass}
+              className={copy?'detail-form__input':inputClass}
               rows={3}
-              value={formVal.notes}
-              onChange={(e) => update({ notes: e.target.value })}
-              readOnly={readOnly}
+              value={copy?.notes??formVal.notes}
+              onChange={(e) => copy ? setCopy({...copy,notes:e.target.value}) : update({ notes: e.target.value })}
+              readOnly={copy?savingText:readOnly}
             />
           </div>
         </div>

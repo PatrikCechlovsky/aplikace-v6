@@ -503,7 +503,7 @@ export default function EvidenceSheetServicesTab({ sheetId, allowText=false, all
       }
       const {categoryId,billingTypeId,sheetId:unitId,vatRateId,splitToUnits,splitBasis,note}=formValue
       const perPerson=/osob|person/i.test([units.find(c=>c.id===unitId)?.name,billingTypes.find(c=>c.id===billingTypeId)?.name].join(' '))
-      if(allowCorrection && !window.confirm('Opravit službu na aktivním EL? Při změně částky se přepočítají dosud neschválené měsíční návrhy tohoto EL.'))return
+      if(allowCorrection && !window.confirm('Opravit službu na tomto EL? Při změně částky se přepočítají dosud neschválené měsíční návrhy tohoto EL.'))return
       const id=await saveEvidenceSheetServices(sheetId,[{
         id:current?.id, updated_at:current?.updated_at,
         el_options:{categoryId,billingTypeId,sheetId:unitId,vatRateId,payerSide:'tenant',isRebillable:false,splitToUnits,splitBasis,note},

@@ -191,7 +191,7 @@ export default function EvidenceSheetDetailFrame({
   }
 
   const systemBlocks = [
-    {title:'Opravy textů služeb',visible:!!sheet && sheet.status!=='draft',content:sheet && <ElTextHistory key={sheet.id} id={sheet.id} />},
+    {title:'Opravy textů EL a služeb',visible:!!sheet && sheet.status!=='draft',content:sheet && <ElTextHistory key={sheet.id} id={sheet.id} />},
     {
       title: 'Metadata',
       visible: true,
@@ -259,6 +259,8 @@ export default function EvidenceSheetDetailFrame({
           },
           detailContent: (
             <EvidenceSheetDetailForm
+                onTextSaved={async()=>setSheet(await getEvidenceSheet(sheet.id))}
+                allowTextEdit={!dirty && !isProcessing && (sheet.status==='archived' || (sheet.status==='active' && !!sheet.valid_to && sheet.valid_to < new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})))}
                 selectedCount={people.pending ? people.pending.ids.length+1 : undefined}
               sheet={sheet}
               bonus={bonus} onBonus={setBonus} bonusLocked={!canEdit||isProcessing} bonusError={bonusError}
@@ -288,7 +290,7 @@ export default function EvidenceSheetDetailFrame({
               onCountChange={setUsersCount}
             />
           ),
-          paymentPlanContent: dirty ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan links={{sheet_number:sheet.sheet_number,tenant_name:tenantLabel ?? undefined,unit_name:unitName ?? undefined,property_name:propertyName ?? undefined,owner_name:landlordName ?? undefined}} key={sheet.id} id={sheet.id} readOnly={readOnly} onActivated={()=>{
+          paymentPlanContent: dirty ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan links={{sheet_number:sheet.sheet_number,tenant_name:tenantLabel ?? undefined,unit_name:unitName ?? undefined,property_name:propertyName ?? undefined,owner_name:landlordName ?? undefined}} key={sheet.id} id={sheet.id} readOnly={sheet.is_archived || (readOnly && sheet.status!=='archived')} onActivated={()=>{
                 setSheet({...sheet,status:'active'})
                 setPendingValue(null)
                 void onSheetUpdated?.()
@@ -296,7 +298,7 @@ export default function EvidenceSheetDetailFrame({
             servicesContent: (
             <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} onSaved={async()=>setSheet(await getEvidenceSheet(sheet.id))}
               allowText={(sheet.status==='archived' || (sheet.status==='active' && (!readOnly || sheet.is_archived || (!!sheet.valid_to && sheet.valid_to < new Date().toISOString().slice(0,10))))) && !dirty && !isProcessing}
-              allowCorrection={canEdit && sheet.status==='active' && !dirty && !isProcessing}
+              allowCorrection={((canEdit && sheet.status==='active') || (sheet.status==='archived' && !sheet.is_archived)) && !dirty && !isProcessing}
               sheetId={sheet.id}
               validFrom={sheet.valid_from}
               validTo={sheet.valid_to}

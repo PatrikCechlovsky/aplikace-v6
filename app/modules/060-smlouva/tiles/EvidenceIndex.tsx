@@ -16,6 +16,8 @@ type Props = Partial<
   >
 > & { unit?: string; property?: string; tenant?: string; owner?: string }
 type Entry = {
+  closed?:string|null
+  financial?:string|null
   id: string
   contract_id: string
   number: string
@@ -51,6 +53,7 @@ const columns = [
   'Platí do',
   'Celkem',
   'Plán',
+  'Finance',
   'Nemovitost',
   'Pronajímatel',
   'Nájemné',
@@ -193,6 +196,9 @@ export default function EvidenceIndex(props: Props) {
         'Platí do': e.valid_to || '',
         Celkem: e.total,
         Plán: plan,
+        Finance: e.closed ? 'Vypořádáno' : e.financial==='Uhrazeno' && !coverage(e,'').includes('✓') ? 'Rozpracováno' :
+          e.financial==='Uhrazeno' && [e.valid_to,e.end].some(v=>v && v<new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})) ?
+            'Čeká na vypořádání' : e.financial||'—',
         Nemovitost: e.property,
         Pronajímatel: e.owner,
         Nájemné: e.rent,
