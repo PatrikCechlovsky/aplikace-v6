@@ -81,8 +81,8 @@ export default function EvidenceSheetModal({
   const [usersCount, setUsersCount] = useState(0)
   const [servicesCount, setServicesCount] = useState(0)
   const [pendingValue, setPendingValue] = useState<EvidenceSheetFormValue | null>(null)
-  const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus} = useSheetBonus(sheetId,sheet)
-  const dirty = changedBonus || !!pendingValue
+  const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus,generation,setGeneration,generate} = useSheetBonus(sheetId,sheet)
+  const dirty = generation.enabled || changedBonus || !!pendingValue
   const canEdit = !readOnly && !archived && !!sheet && !sheet.is_archived && ['active','draft'].includes(sheet.status)
   const [isProcessing, setIsProcessing] = useState(false)
 
@@ -253,7 +253,8 @@ export default function EvidenceSheetModal({
             setPendingValue(null)
             }
             await saveBonus(!!pendingValue)
-            toast.showSuccess('Evidenční list uložen')
+            const count=await generate()
+            toast.showSuccess(count===null?'Evidenční list uložen':count?'Vytvořeno návrhů: '+count:'Všechny měsíce už mají předpis.')
             } finally {setIsProcessing(false)}
             return
           }
@@ -274,7 +275,7 @@ export default function EvidenceSheetModal({
         }
       }
     }
-  }, [bonus, changedBonus, canEdit, dirty, sheet, section, pendingValue, archived, onEdit, isProcessing, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
+  }, [generation, bonus, changedBonus, canEdit, dirty, sheet, section, pendingValue, archived, onEdit, isProcessing, readOnly, onClose, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
 
   useEffect(() => {
     onRegisterCommonActionHandler?.((id) => handler.current(id))
@@ -389,11 +390,7 @@ export default function EvidenceSheetModal({
                 bonusError={bonusError}
                 bonusLocked={!canEdit || isProcessing}
                 onBonus={setBonus}
-                savingRequired={dirty || isProcessing}
-                onPlan={!archived && !sheet.is_archived && sheet.status !== 'archived' ? () => {
-                  if(readOnly) onEdit()
-                  setSection('paymentPlan')
-                } : undefined}
+                generation={generation} onGeneration={setGeneration}
                 contractNumber={contractNumber}
                 contractSignedAt={contractSignedAt}
                 contractValidTo={contractValidTo}

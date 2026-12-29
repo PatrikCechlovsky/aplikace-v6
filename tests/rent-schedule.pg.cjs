@@ -332,7 +332,7 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const migration130 = readFileSync('supabase/migrations/130_receipt_documents.sql', 'utf8')
     await db.exec(migration130)
     await db.exec(migration130)
-    await db.exec('create table subject_delegates(subject_id uuid,delegate_subject_id uuid)')
+    await db.exec('create table subject_delegates(subject_id uuid,delegate_subject_id uuid,id uuid default gen_random_uuid())')
     const contacts=readFileSync('supabase/migrations/131_payment_contacts.sql','utf8')
     await db.exec(contacts)
     await db.exec(contacts)
@@ -342,6 +342,34 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const complete=readFileSync('supabase/migrations/133_bonuses.sql','utf8')
     await db.exec(complete)
     await db.exec(complete)
+    const scoped=readFileSync('supabase/migrations/134_scoped_sheet_plans.sql','utf8')
+    await db.exec(scoped)
+    await db.exec(scoped)
+    await db.exec(readFileSync('scripts/checks/hnevice-a2.sql','utf8'))
+    await db.exec(`begin;insert into subjects(id,auth_user_id,display_name,is_archived) values('${uid(8)}','${uid(8)}','Delegate',false);
+      insert into subject_delegates values('${uid(1)}','${uid(8)}','${uid(3)}');
+      set test.uid='${uid(8)}';set role authenticated`)
+    const delegated=()=>rpc('read',{},uid(7))
+    await assert.rejects(delegated(),/dostupný/)
+    await db.exec('rollback')
+    await db.exec(`begin;insert into subjects(id,auth_user_id,display_name,is_archived) values('${uid(8)}','${uid(8)}','Delegate',false);
+      insert into subject_delegates values('${uid(1)}','${uid(8)}','${uid(3)}');
+      insert into hb_rent.plan_grants(property_id,owner_id,delegate_id,account_id,link_id)
+        values('${uid(4)}','${uid(1)}','${uid(8)}','${uid(8)}','${uid(3)}');
+      set test.uid='${uid(8)}';set role authenticated`)
+    assert.equal((await delegated()).plan_only,true)
+    assert.equal((await overview()).length,3)
+    await bonus(uid(7),'sheet',{amount:80,day:17,debt_free:true})
+    assert.equal((await delegated()).rule.amount,80)
+    assert.equal(await rpc('generate',{expected:await delegated(),from:'2025-04',to:'2025-04',day:25},uid(7)),1)
+    const generated=(await delegated()).rows.find(x=>x.period==='2025-04-01')
+    assert.equal(generated.bonus.amount,80)
+    await rpc('approve',{expected:await delegated(),ids:[generated.id]},uid(7))
+    await revise('reopen',[generated.id])
+    assert.equal((await db.query('select rent_board() as b')).rows[0].b.bills.length,0)
+    await db.exec(`reset role;delete from subject_delegates;set role authenticated`)
+    await assert.rejects(delegated(),/dostupný/)
+    await db.exec('rollback')
     const statement=async (op,p={},actor=uid(1))=>(await db.query('select statement_command($1,$2,$3,$4) as v',[actor,ids[4],op,JSON.stringify(p)])).rows[0].v
     await assert.rejects(statement('read',{},uid(2)))
     const report=await statement('read')

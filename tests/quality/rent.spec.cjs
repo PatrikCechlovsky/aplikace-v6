@@ -413,7 +413,10 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
     }
     const api = {
       supabase:{rpc:async (fn,p)=>{
-        if(fn==='sheet_plan')return {data:{rule:null}}
+        if(fn==='sheet_plan'){
+          if(p.p_op==='generate'){window.newPlan=p.p;return {data:12}}
+          return {data:{rule:null,start:'2026-06-01',end:'2027-05-31',day:25,status:'active'}}
+        }
         window.savedRule=p.settings
         return {data:null}
       }},
@@ -501,8 +504,11 @@ test('060 • EL1, přepnutí do plánu, koncept a zavření oběma cestami', as
   await page.getByLabel('Bonus v Kč').fill('80')
   await page.evaluate(()=>window.invoke('save'))
   await expect.poll(()=>page.evaluate(()=>window.savedRule?.amount)).toBe(80)
-  await page.getByTitle('Připravit měsíční předpisy').click()
-  await expect(page.locator('output')).toHaveText('edit')
+  await expect(page.getByTitle('Připravit měsíční předpisy')).toHaveCount(0)
+  await page.getByLabel('Při uložení vytvořit chybějící předpisy').check()
+  await page.evaluate(()=>window.invoke('save'))
+  await expect.poll(()=>page.evaluate(()=>window.newPlan?.from)).toBe('2026-06')
+  expect(await page.evaluate(()=>window.newPlan.day)).toBe(25)
   await page.getByTitle('Kopírovat EL').click()
   await expect.poll(() => page.evaluate(() => window.copied)).toBe('a')
   await page.getByTitle('Přidat nový EL').click()

@@ -6,7 +6,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
-import { getIcon } from '@/app/UI/icons'
 import type { EvidenceSheetRow } from '@/app/lib/services/contractEvidenceSheets'
 
 export type EvidenceSheetFormValue = {
@@ -24,54 +23,123 @@ export type EvidenceSheetFormValue = {
 
 type SheetOption = { id: string; label: string }
 
+type Generation = { enabled: boolean; from: string; to: string; day: string }
 export type BonusFields = { amount: string; day: string; debt_free: boolean; enabled: boolean }
-export function useSheetBonus(sheetId:string,sheet:EvidenceSheetRow|null) {
+export function useSheetBonus(sheetId: string, sheet: EvidenceSheetRow | null) {
+  const [generation, setGeneration] = useState<Generation>({ enabled: false, from: '', to: '', day: '' })
   const [bonus, setBonus] = useState<BonusFields | null>(null)
   const [original, remember] = useState<BonusFields | null>(null)
   const [bonusError, setBonusError] = useState('')
   const changedBonus = !!bonus && JSON.stringify(bonus) !== JSON.stringify(original)
   useEffect(() => {
     let live = true
+    setGeneration({ enabled: false, from: '', to: '', day: '' })
     setBonus(null)
     remember(null)
     setBonusError('')
     if (!sheet) return
-    void supabase.rpc('sheet_plan', {p_sheet:sheetId,p_op:'read',p:{}}).then(({data,error})=>{
-      if(!live) return
-      if(error || !data || !('rule' in data)){
-        setBonusError(error?.message || 'Nastavení bonusu není dostupné. Zkontrolujte SQL 133.')
+    void supabase.rpc('sheet_plan', { p_sheet: sheetId, p_op: 'read', p: {} }).then(({ data, error }) => {
+      if (!live) return
+      if (error || !data || !('rule' in data)) {
+        setBonusError(
+          error?.message?.includes('Plán není pro tento účet')
+            ? 'Přístup k financím EL se nepodařilo ověřit. Zkontrolujte účet pronajímatele, vazbu jednotky na smlouvu a archivaci.'
+            : error?.message || 'Nastavení bonusu není dostupné. Zkontrolujte SQL 133.',
+        )
         return
       }
-      const r=data.rule
-      const value={enabled:!!r?.amount,amount:r?.amount?String(r.amount):'',day:String(r?.day||17),debt_free:r?.debt_free??true}
+      const from = data.start.slice(0, 7)
+      const last = new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5)) + 10, 1))
+        .toISOString()
+        .slice(0, 7)
+      setGeneration({ enabled: false, from, to: data.end?.slice(0, 7) || last, day: String(data.day || 25) })
+      const r = data.rule
+      const value = {
+        enabled: !!r?.amount,
+        amount: r?.amount ? String(r.amount) : '',
+        day: String(r?.day || 17),
+        debt_free: r?.debt_free ?? true,
+      }
       setBonus(value)
       remember(value)
     })
-    return ()=>{live=false}
-  },[sheetId,sheet?.id,sheet?.valid_from])
+    return () => {
+      live = false
+    }
+  }, [sheetId, sheet?.id, sheet?.valid_from])
 
-  function validate(rent:number|null){
+  function validate(rent: number | null) {
+    if (
+      generation.enabled &&
+      (!generation.from ||
+        !generation.to ||
+        generation.from > generation.to ||
+        !Number.isInteger(+generation.day) ||
+        +generation.day < 1 ||
+        +generation.day > 31 ||
+        (bonus?.enabled && +bonus.day > +generation.day))
+    )
+      throw Error('Zkontrolujte rozsah, den splatnosti a termín bonusu.')
     if (!bonus?.enabled) return
-    const amount=Number(bonus.amount),day=Number(bonus.day)
-    if (!(amount>0) || amount>Number(rent) || !Number.isInteger(day) || day<1 || day>31 || Number(amount.toFixed(2))!==amount)
+    const amount = Number(bonus.amount),
+      day = Number(bonus.day)
+    if (
+      !(amount > 0) ||
+      amount > Number(rent) ||
+      !Number.isInteger(day) ||
+      day < 1 ||
+      day > 31 ||
+      Number(amount.toFixed(2)) !== amount
+    )
       throw Error('Zkontrolujte částku bonusu a den v měsíci.')
   }
-  async function saveBonus(otherSaved:boolean) {
-    if(!changedBonus||!bonus)return
-    const {error}=await supabase.rpc('bonus_settings',{target:sheetId,mode:'sheet',settings:{
-      amount:bonus.enabled?Number(bonus.amount):0,day:bonus.enabled?Number(bonus.day):17,debt_free:bonus.debt_free}})
-    if(error) throw Error((otherSaved?'Údaje EL byly uloženy, bonus se neuložil. ':'')+error.message)
+  async function saveBonus(otherSaved: boolean) {
+    if (!changedBonus || !bonus) return
+    const { error } = await supabase.rpc('bonus_settings', {
+      target: sheetId,
+      mode: 'sheet',
+      settings: {
+        amount: bonus.enabled ? Number(bonus.amount) : 0,
+        day: bonus.enabled ? Number(bonus.day) : 17,
+        debt_free: bonus.debt_free,
+      },
+    })
+    if (error) throw Error((otherSaved ? 'Údaje EL byly uloženy, bonus se neuložil. ' : '') + error.message)
     remember(bonus)
   }
-  return {bonus,setBonus,bonusError,changedBonus,validate,saveBonus}
+  async function generate() {
+    if (!generation.enabled || sheet?.status !== 'active') return null
+    const base = { p_sheet: sheetId, p_op: 'read', p: {} }
+    const { data, error } = await supabase.rpc('sheet_plan', base)
+    if (error || !data || data.status !== 'active') throw Error(error?.message || 'Obnovte EL.')
+    const result = await supabase.rpc('sheet_plan', {
+      ...base,
+      p_op: 'generate',
+      p: { expected: data, from: generation.from, to: generation.to, day: +generation.day },
+    })
+    if (result.error) throw Error((changedBonus ? 'Bonus byl uložen. ' : '') + result.error.message)
+    setGeneration({ ...generation, enabled: false })
+    return Number(result.data)
+  }
+  return {
+    bonus,
+    setBonus,
+    bonusError,
+    changedBonus,
+    validate,
+    saveBonus,
+    generation,
+    setGeneration,
+    generate,
+  }
 }
 
 type Props = {
   bonus: BonusFields | null
   bonusLocked: boolean
   onBonus: (value: BonusFields) => void
-  onPlan?: () => void
-  savingRequired: boolean
+  generation: Generation
+  onGeneration: (value: Generation) => void
   bonusError: string
   sheet: EvidenceSheetRow
   contractNumber: string | null
@@ -97,7 +165,13 @@ function safeNumber(value: any): number | null {
 }
 
 export default function EvidenceSheetDetailForm({
-  sheet, bonus, bonusLocked, onBonus, onPlan, savingRequired, bonusError,
+  sheet,
+  bonus: loaded,
+  bonusLocked,
+  onBonus,
+  generation,
+  onGeneration,
+  bonusError,
   contractNumber,
   contractSignedAt,
   contractValidTo,
@@ -109,6 +183,8 @@ export default function EvidenceSheetDetailForm({
   replaceOptions,
   onValueChange,
 }: Props) {
+  const bonus = loaded ?? { enabled: false, day: '', amount: '', debt_free: false }
+  const locked = bonusLocked || !loaded
   const buildValue = useCallback(
     (row: EvidenceSheetRow): EvidenceSheetFormValue => ({
       sheetNumber: row.sheet_number,
@@ -122,7 +198,7 @@ export default function EvidenceSheetDetailForm({
       description: safeString(row.description),
       notes: safeString(row.notes),
     }),
-    []
+    [],
   )
 
   const [formVal, setFormVal] = useState<EvidenceSheetFormValue>(() => buildValue(sheet))
@@ -148,13 +224,16 @@ export default function EvidenceSheetDetailForm({
     setValidToError('')
   }, [contractValidTo, formVal.validTo])
 
-  const update = useCallback((patch: Partial<EvidenceSheetFormValue>) => {
-    setFormVal((prev) => {
-      const next = { ...prev, ...patch }
-      onValueChange?.(next)
-      return next
-    })
-  }, [onValueChange])
+  const update = useCallback(
+    (patch: Partial<EvidenceSheetFormValue>) => {
+      setFormVal((prev) => {
+        const next = { ...prev, ...patch }
+        onValueChange?.(next)
+        return next
+      })
+    },
+    [onValueChange],
+  )
 
   const inputClass = readOnly ? 'detail-form__input detail-form__input--readonly' : 'detail-form__input'
 
@@ -171,11 +250,19 @@ export default function EvidenceSheetDetailForm({
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">Ke smlouvě</label>
-            <input className="detail-form__input detail-form__input--readonly" value={contractLabel} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={contractLabel}
+              readOnly
+            />
           </div>
           <div className="detail-form__field">
             <label className="detail-form__label">Číslo listu</label>
-            <input className="detail-form__input detail-form__input--readonly" value={formVal.sheetNumber} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={formVal.sheetNumber}
+              readOnly
+            />
           </div>
         </div>
 
@@ -199,7 +286,9 @@ export default function EvidenceSheetDetailForm({
               onChange={(e) => update({ validTo: e.target.value })}
               readOnly={readOnly}
             />
-            {validToError ? <div className="detail-form__hint detail-form__hint--error">{validToError}</div> : null}
+            {validToError ? (
+              <div className="detail-form__hint detail-form__hint--error">{validToError}</div>
+            ) : null}
           </div>
         </div>
 
@@ -222,7 +311,11 @@ export default function EvidenceSheetDetailForm({
           </div>
           <div className="detail-form__field">
             <label className="detail-form__label">Počet osob</label>
-            <input className="detail-form__input detail-form__input--readonly" value={formVal.totalPersons} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={formVal.totalPersons}
+              readOnly
+            />
           </div>
         </div>
       </div>
@@ -233,22 +326,38 @@ export default function EvidenceSheetDetailForm({
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">Pronajímatel</label>
-            <input className="detail-form__input detail-form__input--readonly" value={landlordName || '—'} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={landlordName || '—'}
+              readOnly
+            />
           </div>
           <div className="detail-form__field">
             <label className="detail-form__label">Nemovitost</label>
-            <input className="detail-form__input detail-form__input--readonly" value={propertyName || '—'} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={propertyName || '—'}
+              readOnly
+            />
           </div>
         </div>
 
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">Jednotka</label>
-            <input className="detail-form__input detail-form__input--readonly" value={unitName || '—'} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={unitName || '—'}
+              readOnly
+            />
           </div>
           <div className="detail-form__field">
             <label className="detail-form__label">Nájemník</label>
-            <input className="detail-form__input detail-form__input--readonly" value={tenantLabel || '—'} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={tenantLabel || '—'}
+              readOnly
+            />
           </div>
         </div>
       </div>
@@ -269,54 +378,146 @@ export default function EvidenceSheetDetailForm({
           </div>
           <div className="detail-form__field">
             <label className="detail-form__label">Služby celkem (Kč)</label>
-            <input className="detail-form__input detail-form__input--readonly" value={formVal.servicesTotal} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={formVal.servicesTotal}
+              readOnly
+            />
           </div>
         </div>
 
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
             <label className="detail-form__label">Celkem k úhradě (Kč)</label>
-            <input className="detail-form__input detail-form__input--readonly" value={formVal.totalAmount} readOnly />
+            <input
+              className="detail-form__input detail-form__input--readonly"
+              value={formVal.totalAmount}
+              readOnly
+            />
           </div>
         </div>
         {bonusError && <p role="status">{bonusError}</p>}
-        {bonus && (
+        {
           <div className="detail-form__grid detail-form__grid--narrow">
             <label className="detail-form__field">
               <span className="detail-form__label">Sleva za včasnou úhradu</span>
-              <span><input type="checkbox" checked={bonus.enabled} disabled={bonusLocked}
-                onChange={e => onBonus({...bonus, enabled:e.target.checked})} /> Poskytovat bonus</span>
+              <span>
+                <input
+                  type="checkbox"
+                  checked={bonus.enabled}
+                  disabled={locked}
+                  onChange={(e) => onBonus({ ...bonus, enabled: e.target.checked })}
+                />{' '}
+                Poskytovat bonus
+              </span>
             </label>
-            {bonus.enabled && <>
+            <>
               <label className="detail-form__field">
                 <span className="detail-form__label">Bonus v Kč</span>
-                <input className="detail-form__input" type="number" step="0.01" min="0.01"
-                  max={formVal.rentAmount ?? 0} value={bonus.amount} readOnly={bonusLocked}
-                  onChange={e => onBonus({...bonus,amount:e.target.value})} />
+                <input
+                  className="detail-form__input"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max={formVal.rentAmount ?? 0}
+                  value={bonus.amount}
+                  readOnly={locked || !bonus.enabled}
+                  onChange={(e) => onBonus({ ...bonus, amount: e.target.value })}
+                />
               </label>
               <label className="detail-form__field">
                 <span className="detail-form__label">Den bonusu v předchozím měsíci</span>
-                <input className="detail-form__input" type="number" min="1" max="31" value={bonus.day} readOnly={bonusLocked}
-                  onChange={e => onBonus({...bonus,day:e.target.value})} />
+                <input
+                  className="detail-form__input"
+                  type="number"
+                  min="1"
+                  max="31"
+                  value={bonus.day}
+                  readOnly={locked || !bonus.enabled}
+                  onChange={(e) => onBonus({ ...bonus, day: e.target.value })}
+                />
               </label>
               <label className="detail-form__field">
                 <span className="detail-form__label">Po slevě (Kč)</span>
-                <input className="detail-form__input detail-form__input--readonly" readOnly
-                  value={((formVal.rentAmount ?? 0) + formVal.servicesTotal - Number(bonus.amount)).toFixed(2)} />
+                <input
+                  className="detail-form__input detail-form__input--readonly"
+                  readOnly
+                  value={
+                    loaded && bonus.enabled
+                      ? (
+                          (formVal.rentAmount ?? 0) +
+                          Number(formVal.servicesTotal) -
+                          Number(bonus.amount)
+                        ).toFixed(2)
+                      : ''
+                  }
+                />
               </label>
-              <label><input type="checkbox" checked={bonus.debt_free} disabled={bonusLocked}
-                onChange={e=>onBonus({...bonus,debt_free:e.target.checked})} /> Vyžadovat bezdlužnost k termínu bonusu</label>
-            </>}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={bonus.debt_free}
+                  disabled={locked || !bonus.enabled}
+                  onChange={(e) => onBonus({ ...bonus, debt_free: e.target.checked })}
+                />{' '}
+                Vyžadovat bezdlužnost k termínu bonusu
+              </label>
+            </>
           </div>
+        }
+        {sheet.status === 'active' && (
+          <>
+            <div className="detail-form__grid detail-form__grid--narrow">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={generation.enabled}
+                  disabled={locked}
+                  onChange={(e) => onGeneration({ ...generation, enabled: e.target.checked })}
+                />{' '}
+                Při uložení vytvořit chybějící předpisy
+              </label>
+              <label className="detail-form__field">
+                Od měsíce
+                <input
+                  className="detail-form__input"
+                  type="month"
+                  value={generation.from}
+                  readOnly={locked || !generation.enabled}
+                  onChange={(e) => onGeneration({ ...generation, from: e.target.value })}
+                />
+              </label>
+              <label className="detail-form__field">
+                Do měsíce
+                <input
+                  className="detail-form__input"
+                  type="month"
+                  value={generation.to}
+                  readOnly={locked || !generation.enabled}
+                  onChange={(e) => onGeneration({ ...generation, to: e.target.value })}
+                />
+              </label>
+              <label className="detail-form__field">
+                Den splatnosti v předchozím měsíci
+                <input
+                  className="detail-form__input"
+                  type="number"
+                  min="1"
+                  max="31"
+                  value={generation.day}
+                  readOnly={locked || !generation.enabled}
+                  onChange={(e) => onGeneration({ ...generation, day: e.target.value })}
+                />
+              </label>
+            </div>
+            {!locked && (
+              <small>
+                U aktivního EL lze měnit bonus pro návrhy a doplnit chybějící měsíce. Nájemné a služby změníte
+                v novém EL. Návrhy schválíte v záložce Platební plán.
+              </small>
+            )}
+          </>
         )}
-        {onPlan && <div className="detail-form__grid detail-form__grid--narrow">
-          <label className="detail-form__field">
-            <span className="detail-form__label">Platební plán</span>
-            <button type="button" className="common-actions__btn" title={savingRequired?'Nejdříve uložte EL':'Připravit měsíční předpisy'}
-              aria-label="Připravit měsíční předpisy" disabled={savingRequired} onClick={onPlan}>{getIcon('payments')}</button>
-          </label>
-          {!bonusLocked && <small>Změna bonusu se použije pro návrhy a nové měsíce. Schválené předpisy zůstanou beze změny.</small>}
-        </div>}
       </div>
 
       <div className="detail-form__section">

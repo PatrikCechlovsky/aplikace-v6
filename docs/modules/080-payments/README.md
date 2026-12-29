@@ -235,7 +235,9 @@ První spuštění nemění žádné částky, existující smlouvy, EL ani úhr
    den v předchozím měsíci (výchozí 17. včetně) a požadavek bezdlužnosti. Uložení aktualizuje
    návrhy a nově vytvořené měsíce. Zkontrolujte i starší návrhy před schválením.
    Schválené měsíce zůstávají beze změny. Při kopírování zkontrolujte i převzatý bonus.
-   Uložte hlavní disketou. Z Financí otevřete Připravit měsíční předpisy. Prázdný plán
+   U aktivního EL zaškrtněte ve Financích Při uložení vytvořit chybějící předpisy.
+   Zkontrolujte první a poslední měsíc a den splatnosti. Uložte hlavní disketou.
+   Záložka Platební plán slouží ke kontrole a samostatnému schválení. Prázdný plán
    aktivního EL nabídne vytvoření návrhů, u konceptu nejprve zkontrolujte aktivaci.
    V existujícím plánu doplní plus chybějící měsíce. Zaškrtněte návrhy, ověřte částky
    a schvalte výběr. Obálka u schváleného řádku otevře přípravu e-mailu i bez úhrady.
@@ -257,3 +259,11 @@ První spuštění nemění žádné částky, existující smlouvy, EL ani úhr
    minus skutečné náklady. Kladné saldo je přeplatek. Částečné platby bez rozpisu zůstávají
    nerozdělené. Neprobíhá automatická vratka ani převod kreditu na další měsíc.
    Veřejné ověření dokládá podobu dokumentu při vystavení. Aktuální zůstatek kontrolujte v aplikaci.
+
+### 134 – přístup zástupce ke konkrétnímu platebnímu plánu
+
+Samotná migrace nepřiřazuje žádného uživatele. Rozsah vyžaduje současně účet, subjekt zástupce,
+původní záznam zastoupení, pronajímatele a nemovitost. Při zrušení zastoupení nebo změně účtu
+přestane fungovat. Přístup zahrnuje evidenční přehled, nastavení bonusu a práci s návrhy a schvalováním
+v aktivním EL. Nepřidává přístup k bankovním účtům, zápisu úhrad, vystavování dokladů,
+rozesílce ani aktivaci konceptů. Pro práci s předpisy použijte záložku Platební plán příslušného EL.

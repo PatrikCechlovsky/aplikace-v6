@@ -140,6 +140,11 @@ export default function BillForm({
           const { data, error } = await supabase.rpc('bill_info', { p_bill: b.id })
           if (!live) return
           if (error) throw error
+          if (!data) {
+            setActor('Bez přístupu k úhradám')
+            if(tab===tabs[2]) warn('Přístup k plánu nezahrnuje historii úhrad.')
+            return
+          }
           setActor(data.actor || 'Nezjištěno')
           if (tab === tabs[2])
             set(

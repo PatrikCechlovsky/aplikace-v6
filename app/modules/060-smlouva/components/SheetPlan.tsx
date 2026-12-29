@@ -29,6 +29,7 @@ type Row = BillLinks & {
   reason: string | null
 }
 type Plan = {
+  plan_only?:boolean
   rule?: { amount: number; day: number; debt_free: boolean } | null
   sheet: string
   status: string
@@ -125,7 +126,7 @@ export default function SheetPlan({
       const p = data as Plan
       set(p)
       if (!readOnly && !revision && !p.rows.length) {
-        go(p.status === 'draft' ? 'activate' : p.status === 'active' ? 'generate' : '')
+        go(p.status === 'draft' && !p.plan_only ? 'activate' : p.status === 'active' ? 'generate' : '')
       }
       start(p.start.slice(0, 7))
       end(p.end?.slice(0, 7) || shift(p.start.slice(0, 7), 11))
@@ -243,10 +244,10 @@ export default function SheetPlan({
       <Icon icon="eye" title="Zobrazit předpis" disabled={!row} click={() => enter('detail')} />
       {!readOnly && !draft && (
         <>
-          {row?.confirmed && row.valid && !row.cancelled && p.status === 'active' && (
+          {!p.plan_only && row?.confirmed && row.valid && !row.cancelled && p.status === 'active' && (
             <Icon icon="email" title="Připravit předpis k odeslání" click={() => enter('statement')} />
           )}
-          {row?.confirmed && row.paid > 0 && row.valid && !row.cancelled && p.status === 'active' ? (
+          {!p.plan_only && row?.confirmed && row.paid > 0 && row.valid && !row.cancelled && p.status === 'active' ? (
             <Icon icon="payments" title="Upravit úhrady předpisu" click={() => enter('receipts')} />
           ) : (
             <Icon
@@ -272,7 +273,7 @@ export default function SheetPlan({
           />
         </>
       )}
-      {!readOnly && draft && (
+      {!readOnly && draft && !p.plan_only && (
         <Icon icon="check" title="Zkontrolovat aktivaci" click={() => enter('activate')} />
       )}
 
@@ -320,14 +321,14 @@ export default function SheetPlan({
               : 'Návrh'}
     </span>
   )
-  if (action === 'statement' && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active') {
+  if (!p.plan_only && action === 'statement' && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active') {
     return <section className="hb-rent detail-form"><Statements id={row.id} close={() => load(v => v + 1)} /></section>
   }
   if (
     (action === 'detail' || action === 'receipts') &&
     row?.confirmed &&
     row.valid &&
-    row.paid > 0 &&
+    !p.plan_only && row.paid > 0 &&
     !readOnly &&
     !row.cancelled &&
     p.status === 'active'
@@ -350,7 +351,7 @@ export default function SheetPlan({
         <header>
           <b>{names[action]}</b>
           <div className="common-actions">
-            {action === 'detail' && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active' && (
+            {action === 'detail' && !p.plan_only && row?.confirmed && row.valid && !readOnly && !row.cancelled && p.status === 'active' && (
               <Icon icon="email" title="Připravit předpis k odeslání" click={() => enter('statement')} />
             )}
             {back}

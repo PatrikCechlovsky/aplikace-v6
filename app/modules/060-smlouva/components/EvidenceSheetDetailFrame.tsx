@@ -68,8 +68,8 @@ export default function EvidenceSheetDetailFrame({
   const [pendingValue, setPendingValue] = useState<EvidenceSheetFormValue | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
 
-  const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus}=useSheetBonus(sheetId,sheet)
-  const dirty=!!pendingValue||changedBonus
+  const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus,generation,setGeneration,generate}=useSheetBonus(sheetId,sheet)
+  const dirty=!!pendingValue||changedBonus||generation.enabled
   const canEdit=!readOnly && !!sheet && !sheet.is_archived && ['draft','active'].includes(sheet.status)
   const handleSave = useCallback(async () => {
     if (!sheet || !canEdit || !dirty) return
@@ -91,7 +91,8 @@ export default function EvidenceSheetDetailFrame({
       setPendingValue(null)
       }
       await saveBonus(!!pendingValue)
-      toast.showSuccess('Evidenční list uložen')
+      const count=await generate()
+            toast.showSuccess(count===null?'Evidenční list uložen':count?'Vytvořeno návrhů: '+count:'Všechny měsíce už mají předpis.')
       await onSheetUpdated?.()
     } catch (err: any) {
       logger.error('save evidence sheet failed', err)
@@ -99,7 +100,7 @@ export default function EvidenceSheetDetailFrame({
     } finally {
       setIsProcessing(false)
     }
-  }, [sheet, pendingValue, toast, onSheetUpdated, canEdit,dirty,validate,saveBonus])
+  }, [sheet, pendingValue, toast, onSheetUpdated, canEdit,dirty,validate,saveBonus,generate])
 
   const [section, setSection] = useState<DetailSectionId>('detail')
   const handleRelease = () => setSection('paymentPlan')
@@ -253,7 +254,7 @@ export default function EvidenceSheetDetailFrame({
             <EvidenceSheetDetailForm
               sheet={sheet}
               bonus={bonus} onBonus={setBonus} bonusLocked={!canEdit||isProcessing} bonusError={bonusError}
-              savingRequired={dirty||isProcessing} onPlan={canEdit?()=>setSection('paymentPlan'):undefined}
+              generation={generation} onGeneration={setGeneration}
               contractNumber={contractNumber}
               contractSignedAt={contractSignedAt}
               contractValidTo={contractValidTo}
