@@ -89,8 +89,13 @@
   align-items: center;  /* ikony nebudou sedět na lince */
 }
 
-.layout__context .common-actions > .common-actions__btn[title]:not([data-rent-action]):hover .common-actions__label {
-  opacity: 0 !important;
-  max-width: 0 !important;
+/* The native title is the tooltip. Keep the accessible label outside layout. */
+.common-actions__btn[title] .common-actions__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  pointer-events: none;
+  transition: none;
 }
 .common-actions__btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

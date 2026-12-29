@@ -366,6 +366,26 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.exec('rollback')
     await assert.rejects(saveLine([line,{...line,payment_period:'unknown'}]),/periodicitu/)
     assert.equal((await one("select count(*)::int n from contract_evidence_sheet_services where service_name='Test'")).n,0)
+    const fixSql=readFileSync('supabase/migrations/137_active_el_correction.sql','utf8')
+    await db.exec(fixSql)
+    await db.exec(fixSql)
+    const correction=(id,change=null)=>db.query('select correct_el_line($1,$2)',[id,change&&JSON.stringify(change)])
+    await assert.rejects(correction(uid(7)),/kopii EL/)
+    await db.exec(`begin;update contracts set periodicita_najmu='mesic' where cislo_smlouvy='NEXT';update contract_evidence_sheets set status='active',is_archived=false where id='${draftId}'`)
+    const activeLine=await one(`select id,updated_at::text stamp from contract_evidence_sheet_services where sheet_id='${draftId}'`)
+    const change={id:activeLine.id,updated_at:activeLine.stamp,service_name:'Water',unit_type:'person',unit_price:70,payment_period:'mesicne',settlement_period:'rocne'}
+    await db.exec('set role authenticated')
+    const draftPlan=()=>rpc('read',{},draftId)
+    await rpc('generate',{expected:await draftPlan(),from:'2025-06',to:'2025-07',day:25},draftId)
+    const firstDraft=(await draftPlan()).rows[0].id
+    await correction(draftId,change)
+    assert.equal((await draftPlan()).rows[0].id,firstDraft)
+    assert.deepEqual((await draftPlan()).rows.map(r=>r.services),[140,140])
+    await db.exec('rollback')
+    await db.exec(`begin;update contracts set periodicita_najmu='mesic' where cislo_smlouvy='NEXT';update contract_evidence_sheets set status='active',is_archived=false where id='${draftId}'`)
+    await db.exec(`set role authenticated;set test.uid='${uid(2)}'`)
+    await assert.rejects(correction(draftId,change),/dostupná/)
+    await db.exec('rollback')
     await db.exec(readFileSync('scripts/checks/hnevice-a2.sql','utf8'))
     await db.exec(`begin;insert into subjects(id,auth_user_id,display_name,is_archived) values('${uid(8)}','${uid(8)}','Delegate',false);
       insert into subject_delegates values('${uid(1)}','${uid(8)}','${uid(3)}');

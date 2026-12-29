@@ -571,7 +571,7 @@ export async function listEvidenceSheetServices(sheetId: string): Promise<Eviden
   })
 }
 
-export async function saveEvidenceSheetServices(sheetId: string, services: EvidenceSheetServiceInput[]): Promise<string | null> {
+export async function saveEvidenceSheetServices(sheetId: string, services: EvidenceSheetServiceInput[], correctActive=false): Promise<string | null> {
     if (!services.length) return null
     const sheet = await getEvidenceSheet(sheetId)
     const serviceIds = services.filter((s) => !!s.service_id).map((s) => s.service_id as string)
@@ -609,6 +609,12 @@ export async function saveEvidenceSheetServices(sheetId: string, services: Evide
       }
     })
 
+    if(correctActive){
+      if(payload.length!==1 || !payload[0].id)throw Error('Vyberte jednu existující službu.')
+      const {data,error}=await supabase.rpc('correct_el_line',{target:sheetId,change:payload[0]})
+      if(error)throw Error(error.message)
+      return data
+    }
     const {data,error}=await supabase.rpc('save_el_lines',{target:sheetId,changes:payload})
     if(error)throw new Error(error.code==='PGRST202'?'Pro uložení služeb je třeba SQL 136.':error.message)
     return data

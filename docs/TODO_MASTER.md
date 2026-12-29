@@ -28,9 +28,10 @@ Starší plán doplňuje aktuální kontrolu z 29. 12. 2026. Při rozporu má p�
 
 ### Kontrola EL v Hněvicích • apartmán 6
 
-- [ ] V režimu úprav nejdou změnit služby aktivního EL. Prověřit postup opravy počátečního nastavení, přístup zástupce a přechod do konceptu. Zachovat historii a schválené předpisy. V exportu má A6 všech 12 předpisů ve stavu návrhu, od července na EL 2.
-- [ ] Sjednotit platnost služby v seznamu a detailu podle EL. Seznam čte data řádku služby, detail očekává data EL. EvidenceSheetModal je nepředává, EvidenceSheetDetailFrame ano. Ověřit obě vstupní cesty i kopii EL.
-- [ ] Platební plán při najetí myší bliká. Popisek zvětší tlačítko, lišta se zalomí a po ztrátě kurzoru se opět sbalí. Zachovat pevnou velikost ikon a zobrazit nápovědu mimo tok řádku. Ověřit na hranici zalomení i při ovládání klávesnicí.
+- [x] Připravena oprava existující služby aktivního EL s kontrolou oprávnění a ochranou schválených předpisů, úhrad a dokladů. Vyžaduje SQL 137.
+- [x] Sjednocena platnost služby podle EL v seznamu a detailu.
+- [x] Popisek ikony při najetí nemění velikost lišty. Doplněna kontrola v prohlížeči.
+- [ ] Po nasazení SQL ověřit na A6 obě cesty do EL, kopii a ovládání klávesnicí.
 - [x] Export Supabase (4) obsahuje 133 různých předpisů bez rozdílu v nájmu a službách. 23 úhrad souhlasí, 107 čeká na ověření a dvě v Radouňské na datum.
 - [ ] ČSA 05/2026 má v exportu přijato 20 900 Kč a zůstatek 0 Kč. Podklady uvádějí 20 370 Kč. Ověřit v historii rozdíl 530 Kč před dalším importem. Z exportu nelze určit, zda proběhl doplatek.
 

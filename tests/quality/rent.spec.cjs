@@ -194,7 +194,9 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect.poll(() => page.evaluate(() => window.actions)).toEqual([])
   const pay = page.locator('.listview__toolbar-right').getByTitle('Zapsat úhradu')
   await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '0')
+  const toolbarBox=await pay.boundingBox()
   await pay.hover()
+  await expect.poll(()=>pay.boundingBox()).toEqual(toolbarBox)
   await expect(pay.locator('.common-actions__label')).toHaveCSS('opacity', '1')
   await pay.click()
   await expect(page.getByLabel('Způsob úhrady')).toBeVisible()
@@ -345,6 +347,13 @@ test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení'
       window.React.createElement(window.exports.default, { id: 'a' }),
     ),
   )
+  const tools=page.locator('.sheet-plan .common-actions button[title]')
+  const rects=()=>tools.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}))
+  expect(await tools.count()).toBeGreaterThan(2)
+  const beforeHover=await rects()
+  await tools.first().hover()
+  await page.waitForTimeout(200)
+  expect(await rects()).toEqual(beforeHover)
   await expect(page.locator('tbody tr')).toHaveCount(3)
   await expect(page.getByText('Historie předpisu')).toHaveCount(0)
   await page.getByText('03/2026', { exact: true }).click()

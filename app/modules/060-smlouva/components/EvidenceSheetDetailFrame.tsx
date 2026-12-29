@@ -293,6 +293,7 @@ export default function EvidenceSheetDetailFrame({
               }} />,
             servicesContent: (
             <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} onSaved={async()=>setSheet(await getEvidenceSheet(sheet.id))}
+              allowCorrection={canEdit && sheet.status==='active' && !dirty && !isProcessing}
               sheetId={sheet.id}
               validFrom={sheet.valid_from}
               validTo={sheet.valid_to}

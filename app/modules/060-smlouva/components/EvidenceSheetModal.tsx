@@ -447,7 +447,9 @@ export default function EvidenceSheetModal({
               }} />,
             servicesContent: (
               <EvidenceSheetServicesTab key={sheet.id+"-"+sheet.total_persons} onSaved={async()=>setSheet(await getEvidenceSheet(sheet.id))}
-                sheetId={sheet.id}
+                validFrom={sheet.valid_from} validTo={sheet.valid_to}
+                allowCorrection={canEdit && sheet.status==='active' && !dirty && !isProcessing}
+              sheetId={sheet.id}
                 readOnly={isLocked || dirty}
                 onCountChange={setServicesCount}
               />
