@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     const info = await call('read')
     const s = info.source
     const code =
-      info.bank?.vs && paymentCode(info.bank?.iban || '', Number(info.balance), info.bank?.vs || '')
+      info.bank?.vs && paymentCode(info.bank?.iban || '', Number(info.balance), info.bank?.vs || '', s.period.slice(5, 7) + s.period.slice(0, 4))
     const from = (env.RENT_FROM || '').trim()
     const address = from.match(/^[^<>\r\n]*<([^<>]+)>$/)?.[1] || from
     const valid = (a: string) => a.length <= 254 && /^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(a)

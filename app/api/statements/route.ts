@@ -25,11 +25,11 @@ export async function POST(req: Request) {
     if (error || !user || user.is_anonymous) return fail('Přihlaste se.', 401)
     const x = await req.json()
     const call = async (op: string, p: Record<string, unknown> = {}) => {
-      const result = await db.rpc('statement_command', { who: user.id, target: x.id, op, p })
+      const result = await db.rpc(op === 'test' || op === 'test_finish' ? 'statement_test' : 'statement_command', { who: user.id, target: x.id, op, p })
       if (result.error) throw Error(result.error.code === 'PGRST202' ? 'migration' : 'db')
       return result.data
     }
-    return await processStatement(call,x)
+    return await processStatement(call,x,undefined,user.email_confirmed_at ? user.email : undefined)
   } catch (e) {
     return fail(
       e instanceof Error && e.message === 'migration'

@@ -18,7 +18,7 @@ type RequestData = {
 }
 async function send(row: RequestData, ticket: string, stillValid: () => Promise<boolean>) {
   const { iban, vs, balance, due, destination, period } = row
-  const code = paymentCode(iban, Number(balance), vs)
+  const code = paymentCode(iban, Number(balance), vs, period.slice(5, 7) + period.slice(0, 4))
   if (!code) throw Error()
   const png = await QRCode.toBuffer(code, { width: 400, errorCorrectionLevel: 'M' })
   const month = period.slice(5, 7) + '/' + period.slice(0, 4)

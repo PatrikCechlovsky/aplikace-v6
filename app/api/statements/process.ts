@@ -11,6 +11,7 @@ export async function processStatement(
   call: (op:string,p?:Record<string,unknown>)=>Promise<any>,
   x:Input,
   automatic?:{ticket:string;valid:()=>Promise<boolean>},
+  selfEmail?: string,
 ) {
     const env = process.env
     const sendPDF = (pdf: Buffer) =>
@@ -64,13 +65,18 @@ export async function processStatement(
       })
       return Response.json({ ok: true }, { headers })
     }
-    if (!['preview', 'issue', 'send'].includes(x.op)) return fail('Neznámá operace.')
+    const test = x.op === 'test'
+    if (test) {
+      if (annual || automatic || !email(selfEmail)) return fail('Ověřte svůj přihlašovací e-mail.')
+      x = { ...x, to: selfEmail, confirm: true }
+    }
+    if (!['preview', 'issue', 'send', 'test'].includes(x.op)) return fail('Neznámá operace.')
     const summary = describeStatement(src, annual)
     if (annual && summary.year.incomplete)
       return fail('Zkontrolujte schválení všech předpisů, rozpis EL a náklady u vybraných služeb.')
     if (!annual && (!summary.row.valid || summary.amount <= 0 || !summary.row.due))
       return fail('Předpis musí být platný, schválený, se splatností a kladným zůstatkem.')
-    const sending = x.op === 'send',
+    const sending = test || x.op === 'send',
       preview = x.op === 'preview'
     if (
       sending &&
@@ -83,11 +89,11 @@ export async function processStatement(
     )
       return fail('Zkontrolujte adresáta a nastavení odesílání.')
     const ticket = randomUUID(),
-      number = preview ? 'NÁHLED' : (annual ? 'V' : 'N') + src.year + '-' + ticket.slice(0, 8).toUpperCase()
+      number = test ? 'TEST - NEPLATIT' : preview ? 'NÁHLED' : (annual ? 'V' : 'N') + src.year + '-' + ticket.slice(0, 8).toUpperCase()
     const code = randomBytes(32).toString('base64url')
-    const pdf = await makeStatement(src, annual, number, preview ? undefined : code)
+    const pdf = await makeStatement(src, annual, number, preview || test ? undefined : code)
     if (preview) return sendPDF(pdf)
-    const subject = summary.title + ' · ' + number
+    const subject = (test ? 'TEST – NEPLATIT · ' : '') + summary.title + ' · ' + number
     const body = signedMessage(
       [
         'Dobrý den,',
@@ -100,7 +106,8 @@ export async function processStatement(
     )
     const content = pdf.toString('base64')
     if (automatic && !(await automatic.valid())) return fail('Podklady se změnily.',409)
-    await call(x.op, {
+    if (test) await call('test', { ticket, expected: src })
+    else await call(x.op, {
       dispatch: automatic?.ticket,
       expected: src,
       annual,
@@ -148,7 +155,7 @@ export async function processStatement(
       /* Unknown delivery must be reviewed before retrying. */
     }
     try {
-      await call('finish', { ticket, state, provider })
+      await call(test ? 'test_finish' : 'finish', { ticket, state, provider })
     } catch {
       return fail('Výsledek není uložen. Před opakováním zkontrolujte Resend.', 502)
     }

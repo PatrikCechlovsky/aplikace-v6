@@ -507,7 +507,10 @@ export default function RentTile({
       {error && <p role="alert">{error}</p>}
       {!quick ? <>
         {actions.map(([key,title,description,icon])=>
-          <button key={key} type="button" onClick={()=>{chooseQuick(key);setQuickMonth('');setQuickSearch('')}}>
+          <button key={key} type="button" onClick={()=>{const [y,m] = today().split('-').map(Number)
+            chooseQuick(key)
+            setQuickMonth(key === 'statements' ? new Date(Date.UTC(y,m,1)).toISOString().slice(0,7) : '')
+            setQuickSearch('')}}>
             <span aria-hidden="true">{getIcon(icon)}</span>
             <span><b>{title}</b><small>{description}</small></span>
           </button>)}
@@ -805,7 +808,7 @@ export default function RentTile({
               b.confirmed &&
               b.balance > 0 &&
               c.iban &&
-              c.vs && <PaymentQR account={c.iban} vs={c.vs} amount={b.balance} />
+              c.vs && <PaymentQR account={c.iban} vs={c.vs} ss={b.period.slice(5,7) + b.period.slice(0,4)} amount={b.balance} />
             }
             receipts={
               <PaymentList

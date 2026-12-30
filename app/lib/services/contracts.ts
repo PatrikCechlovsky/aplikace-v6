@@ -66,6 +66,7 @@ export type ContractsListRow = {
   tenant_full_name?: string
   tenant_email?: string | null
   tenant_account_id?: string | null
+  preferred_payment_method?: string | null
   landlord_account_id?: string | null
   tenant_name?: string | null
   property_name?: string | null
@@ -164,6 +165,7 @@ export type ContractDetailRow = {
   tenant_id: string | null
   landlord_account_id?: string | null
   tenant_account_id?: string | null
+  preferred_payment_method?: string | null
   landlord_delegate_id?: string | null
   tenant_delegate_id?: string | null
   pocet_uzivatelu: number | null
@@ -350,6 +352,7 @@ export type SaveContractInput = {
   tenant_id: string | null
   landlord_account_id?: string | null
   tenant_account_id?: string | null
+  preferred_payment_method?: string | null
   landlord_delegate_id?: string | null
   tenant_delegate_id?: string | null
   pocet_uzivatelu?: number | null
@@ -381,6 +384,7 @@ export async function saveContract(input: SaveContractInput, continuation?:{prev
     tenant_id: input.tenant_id || null,
     landlord_account_id: input.landlord_account_id || null,
     tenant_account_id: input.tenant_account_id || null,
+    ...(input.preferred_payment_method !== undefined && { preferred_payment_method: input.preferred_payment_method }),
     landlord_delegate_id: input.landlord_delegate_id || null,
     tenant_delegate_id: input.tenant_delegate_id || null,
     pocet_uzivatelu: input.pocet_uzivatelu ?? null,

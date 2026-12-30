@@ -116,7 +116,7 @@ export function describeStatement(s: Source, annual: boolean) {
       ]
     : [
         'Stav ke dni ' + czDate(s.today),
-        'Nájemné ' + money(row.rent) + ' · služby ' + money(row.services),
+        'Předpis celkem ' + money(Number(row.rent) + Number(row.services)),
         'Dosud uhrazeno ' + money(row.paid),
         b?.earned ? 'Přiznaný bonus ' + money(b.earned) : '',
         b?.blocked ? 'Bonus byl pozastaven. V případě dotazů nás kontaktujte.' : '',
@@ -135,7 +135,7 @@ export function describeStatement(s: Source, annual: boolean) {
           money(due) +
           ' · splatnost ' +
           czDate(row.due),
-        s.bank ? 'IBAN ' + s.bank.iban + ' · VS ' + s.bank.vs : 'Platbu prosím proveďte způsobem sjednaným ve smlouvě. Platební QR není přiložen.',
+        s.bank ? 'IBAN ' + s.bank.iban + ' · VS ' + s.bank.vs + ' · SS ' + row.period.slice(5, 7) + row.period.slice(0, 4) : 'Platbu prosím proveďte způsobem sjednaným ve smlouvě. Platební QR není přiložen.',
       ]
   return { kind, period, title, messages: messages.filter(Boolean), amount: annual ? result : due, row, year }
 }

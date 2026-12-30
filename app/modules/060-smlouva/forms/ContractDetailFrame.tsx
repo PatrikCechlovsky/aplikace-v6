@@ -44,6 +44,7 @@ export type UiContract = {
   tenantId: string | null
   landlordAccountId: string | null
   tenantAccountId: string | null
+  preferredPaymentMethod?: string | null
   landlordDelegateId: string | null
   tenantDelegateId: string | null
   pocetUzivatelu: number | null
@@ -96,6 +97,7 @@ function buildInitialFormValue(c: UiContract): ContractFormValue {
     tenantId: c.tenantId || '',
     landlordAccountId: c.landlordAccountId || '',
     tenantAccountId: c.tenantAccountId || '',
+    preferredPaymentMethod: c.preferredPaymentMethod || '',
     landlordDelegateId: c.landlordDelegateId || '',
     tenantDelegateId: c.tenantDelegateId || '',
     pocetUzivatelu: c.pocetUzivatelu ?? null,
@@ -517,6 +519,7 @@ export default function ContractDetailFrame({
         tenant_id: current.tenantId || null,
         landlord_account_id: current.landlordAccountId || null,
         tenant_account_id: current.tenantAccountId || null,
+        preferred_payment_method: current.preferredPaymentMethod || (contract?.preferredPaymentMethod ? null : undefined),
         landlord_delegate_id: current.landlordDelegateId || null,
         tenant_delegate_id: current.tenantDelegateId || null,
         pocet_uzivatelu: current.pocetUzivatelu ?? null,
@@ -556,6 +559,7 @@ export default function ContractDetailFrame({
         tenantId: savedRow.tenant_id,
         landlordAccountId: (savedRow as any).landlord_account_id,
         tenantAccountId: (savedRow as any).tenant_account_id,
+        preferredPaymentMethod: savedRow.preferred_payment_method,
         landlordDelegateId: (savedRow as any).landlord_delegate_id,
         tenantDelegateId: (savedRow as any).tenant_delegate_id,
         pocetUzivatelu: savedRow.pocet_uzivatelu,
@@ -738,6 +742,12 @@ export default function ContractDetailFrame({
             tenantId={formValue.tenantId || null}
             landlordId={formValue.landlordId || null}
             tenantAccountId={formValue.tenantAccountId || null}
+            method={formValue.preferredPaymentMethod || ''}
+            onMethod={(preferredPaymentMethod) => {
+              formValueRef.current = { ...formValueRef.current, preferredPaymentMethod }
+              setFormValue(formValueRef.current)
+              markDirtyIfChanged(formValueRef.current)
+            }}
             landlordAccountId={formValue.landlordAccountId || null}
             readOnly={readOnly}
             onChangeTenantAccount={(id) => {

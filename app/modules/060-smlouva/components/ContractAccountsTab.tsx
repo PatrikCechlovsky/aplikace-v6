@@ -16,6 +16,8 @@ type Props = {
   tenantId: string | null
   landlordId: string | null
   tenantAccountId: string | null
+  method: string
+  onMethod: (method: string) => void
   landlordAccountId: string | null
   readOnly?: boolean
   onChangeTenantAccount: (id: string | null) => void
@@ -33,6 +35,7 @@ export default function ContractAccountsTab({
   tenantId,
   landlordId,
   tenantAccountId,
+  method, onMethod,
   landlordAccountId,
   readOnly = false,
   onChangeTenantAccount,
@@ -80,7 +83,16 @@ export default function ContractAccountsTab({
 
         <div className="detail-form__grid detail-form__grid--narrow">
           <div className="detail-form__field">
-            <label className="detail-form__label">Účet nájemníka</label>
+            <label htmlFor="contract-method" className="detail-form__label">Způsob úhrady</label>
+            <select id="contract-method" className="detail-form__input" value={method} disabled={readOnly} onChange={e => onMethod(e.target.value)}>
+              <option value="">Neuvedeno</option>
+              <option value="cash">Hotově</option>
+              <option value="transfer">Převodem</option>
+              <option value="mixed">Kombinovaně</option>
+            </select>
+          </div>
+          <div className="detail-form__field">
+            <label className="detail-form__label">Účet nájemníka (nepovinný)</label>
             <select
               className={readOnly ? 'detail-form__input detail-form__input--readonly' : 'detail-form__input'}
               value={tenantAccountId ?? ''}
@@ -94,7 +106,7 @@ export default function ContractAccountsTab({
                 </option>
               ))}
             </select>
-            {!tenantAccountId && <small role="status">⚠ Účet lze doplnit před vrácením přeplatku.</small>}
+
           </div>
 
           <div className="detail-form__field">

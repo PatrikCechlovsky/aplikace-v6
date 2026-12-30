@@ -166,12 +166,17 @@ test('Ověření • veřejná odpověď neobsahuje jména, adresu ani přístup
 
 test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvojího započtení a česká PDF',async()=>{
  const model=load('app/lib/statements.ts',{require:()=>text})
- const pdf=load('app/api/statements/pdf.ts',{require:n=>n.includes('receiptText')?text:n.includes('statements')?model:n.includes('paymentCode')?payment:require(n)})
+ const codes=[]
+ const pdf=load('app/api/statements/pdf.ts',{require:n=>n.includes('receiptText')?text:n.includes('statements')?model:n.includes('paymentCode')?{paymentCode:(...args)=>{const code=payment.paymentCode(...args);codes.push(code);return code}}:require(n)})
  const row={id:'a',period:'2027-02-01',due:'2027-01-25',rent:30000,services:8000,paid:0,balance:38000,valid:true,bonus:{amount:800,earned:0,available:true,deadline:'2027-01-17',debt_free:true,debt:2000},lines:[{name:'Voda',amount:8000}]}
  const s={today:'2027-01-01',target:'a',unit:'Byt',owner:'Majitel',tenant:'Nájemník',bank:{iban:'CZ7603000000000076327632',vs:'001'},year:2027,rows:[row],items:[{name:'Voda',include:true,cost:'7000',quantity:'',price:''}]}
  assert.equal(model.requestAmounts(row).reduced,37200)
  assert.match(model.describeStatement(s,false).messages.join(' '),/dluh/)
  const monthly=await require('pdf-lib').PDFDocument.load(await pdf.makeStatement(s,false,'P1','abc'))
+ assert.equal(codes.length,2)
+ for(const code of codes) assert.match(code,/X-VS:001\*X-SS:022027$/)
+ assert.match(codes[0],/AM:37200.00/)
+ assert.match(codes[1],/AM:38000.00/)
  assert.equal(monthly.getPageCount(),1)
  assert.match(monthly.getTitle(),/Předpis platby/)
  assert.equal(monthly.getPage(0).node.Annots().size(),1)
@@ -231,5 +236,14 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal(mail.length,3)
  src.mailMode='off'
  assert.notEqual((await run(true)).status,200)
+ const testArgs={...args,stamp:(await(await request('read')).json()).stamp}
+ assert.equal((await request('test',testArgs)).status,400)
  assert.equal(mail.length,3)
+ db.auth.getUser=async()=>({data:{user:{id:'owner',email:'self@example.invalid',email_confirmed_at:'2026-01-01'}}})
+ assert.equal((await request('test',testArgs)).status,200)
+ assert.equal(mail[3].to[0],'self@example.invalid')
+ assert.match(mail[3].subject,/TEST/)
+ assert.equal(events.at(-2).op,'test')
+ assert.equal(events.at(-1).op,'test_finish')
+ assert.equal(mail.length,4)
 })

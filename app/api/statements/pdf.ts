@@ -20,7 +20,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     page.drawText(v, { x, y, size: fit, font, color: accent ? green : ink })
   }
   function heading() {
-    paymentHeading(page, font, number, title)
+    paymentHeading(page, font, number, annual ? title : title.replace('Předpis platby · ', 'Předpis nájmu na '))
     y = 730
     line(s.unit + '    ·    ' + s.tenant + '    /    ' + s.owner)
     y -= 28
@@ -107,7 +107,15 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     y -= 12
     if (y < 290) next()
   }
-  for (const message of messages) {
+  // Částky a termíny jsou už přímo u QR. Ponechat podmínky slevy a stav úhrad.
+  const details = annual || !s.bank ? messages : [
+    'Předpis celkem ' + czAmount(row.rent + row.services) + '   ·   Uhrazeno ' + czAmount(row.paid),
+    'IBAN ' + s.bank.iban + '   ·   VS ' + s.bank.vs + '   ·   SS ' + row.period.slice(5,7) + row.period.slice(0,4),
+    ...messages.filter(m => /^(Přiznaný bonus|Bonus byl|K termínu)/.test(m)),
+    row.bonus?.available && row.bonus.debt_free ? 'Pro slevu vyrovnejte do termínu slevy i všechny ostatní dluhy.' : '',
+    s.reply?.email ? 'Kontakt pro platby  ' + s.reply.email : '',
+  ].filter(Boolean)
+  for (const message of details) {
     let part = ''
     for (const word of message.split(' ')) {
       const candidate = part ? part + ' ' + word : word
@@ -127,16 +135,23 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
   if (!annual && s.bank) {
     const { due, reduced } = requestAmounts(row)
     let x = 40
-    y -= 16
+    if (y < 414) throw Error('Příliš dlouhé údaje předpisu.')
     for (const [label, value] of [
       ['S bonusem', reduced],
       [reduced === null ? 'K úhradě' : 'Bez bonusu', due],
     ] as const) {
       if (!value) continue
-      const code = paymentCode(s.bank.iban, value, s.bank.vs)
+      const code = paymentCode(s.bank.iban, value, s.bank.vs, row.period.slice(5, 7) + row.period.slice(0, 4))
       if (!code) throw Error('Ověřte platební údaje.')
-      line(label + ' · ' + czAmount(value), 11, true, x, 245)
-      await qr(code, x, y - 10, 145)
+      const discounted = label === 'S bonusem'
+      const width = reduced === null ? 515 : 254
+      page.drawRectangle({ x, y: 170, width, height: 245, color: discounted ? tint : rgb(.955,.965,.98) })
+      const left = x + width / 2 - 85
+      y = 390
+      line(label + ' do ' + czDate(discounted ? row.bonus!.deadline : row.due), 12, discounted, left, 180)
+      y -= 24
+      line(czAmount(value), 18, discounted, left, 180)
+      await qr(code, left, y - 10, 170)
       x += 260
     }
   }

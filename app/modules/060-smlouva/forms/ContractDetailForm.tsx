@@ -14,6 +14,7 @@ export type ContractFormValue = {
   tenantId: string
   landlordAccountId: string
   tenantAccountId: string
+  preferredPaymentMethod?: string
   landlordDelegateId: string
   tenantDelegateId: string
   pocetUzivatelu: number | null
@@ -116,6 +117,7 @@ export default function ContractDetailForm({
     tenantId: safeString(input.tenantId),
     landlordAccountId: safeString(input.landlordAccountId),
     tenantAccountId: safeString(input.tenantAccountId),
+    preferredPaymentMethod: safeString(input.preferredPaymentMethod),
     landlordDelegateId: safeString(input.landlordDelegateId),
     tenantDelegateId: safeString(input.tenantDelegateId),
     pocetUzivatelu: safeNumber(input.pocetUzivatelu),

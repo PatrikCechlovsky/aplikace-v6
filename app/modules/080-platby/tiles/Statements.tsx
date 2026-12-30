@@ -44,6 +44,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   const [revision,setRevision]=useState(false)
   const [preview,setPreview]=useState(false)
   const [pdf, display] = useState('')
+  const [file, setFile] = useState<File>()
   const annual = tab === 'Vyúčtování'
   async function request(op: string, body: Record<string, unknown> = {}) {
     const { data } = await supabase.auth.getSession()
@@ -54,7 +55,11 @@ export default function Statements({ id, close }: { id: string; close: () => voi
       body: JSON.stringify({ id, annual, stamp: info?.stamp, op, ...body }),
     })
     if (!res.ok) throw Error((await res.json()).error || 'Operaci nelze dokončit.')
-    if (op === 'preview' || op === 'download') return URL.createObjectURL(await res.blob())
+    if (op === 'preview' || op === 'download') {
+      const blob = await res.blob()
+      setFile(op === 'download' ? new File([blob], 'Homeberry-' + body.ticket + '.pdf', { type:'application/pdf' }) : undefined)
+      return URL.createObjectURL(blob)
+    }
     return res.json()
   }
   async function refresh() {
@@ -135,7 +140,11 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   )
   const issue = (op: string) =>
     run(async () => {
-      const r = await request(op, { to:recipient, confirm: op === 'send' })
+      const r = await request(op, op === 'send' ? { to:recipient, confirm:true } : {})
+      if (op === 'test') {
+        tell('Test na vlastní e-mail · ' + states[r.state])
+        return
+      }
       if (op === 'preview') {
         setPreview(true)
         display(r)
@@ -181,6 +190,17 @@ export default function Statements({ id, close }: { id: string; close: () => voi
               {(error || tab==='Historie') && icon('refresh', 'Obnovit', () => run(refresh), dirty)}
             </>
           )}
+          {pdf && file && !preview && icon('share', 'Sdílet PDF nebo stáhnout', async () => {
+            if (navigator.canShare?.({ files:[file] })) {
+              try { await navigator.share({ files:[file] }); return }
+              catch (e) { if ((e as Error).name === 'AbortError') return }
+            }
+            const a = document.createElement('a')
+            a.href = pdf
+            a.download = file.name
+            a.click()
+          })}
+          {pdf && preview && !annual && icon('mail', 'Odeslat test na vlastní e-mail', () => issue('test'), disable || !info.from)}
           {pdf && preview && icon('download', 'Vystavit a uložit do historie', () => issue('issue'), disable)}
           {back}
         </div>
