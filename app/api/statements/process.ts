@@ -103,6 +103,7 @@ export async function processStatement(
         'S pozdravem\n' + src.owner,
       ].join('\n\n'),
       src.reply,
+      !annual,
     )
     const content = pdf.toString('base64')
     if (automatic && !(await automatic.valid())) return fail('Podklady se změnily.',409)

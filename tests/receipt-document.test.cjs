@@ -226,6 +226,9 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal(mail.length,0)
  assert.equal((await(await request('send',args)).json()).state,'accepted')
  assert.match(mail[0].html,/Příjemce platby – Majitel/)
+ for(const part of [mail[0].text,mail[0].html]) assert.match(part,/NEZASÍLAT/)
+ assert.doesNotMatch(text.signedMessage('Potvrzení',src.reply),/NEZASÍLAT/)
+ assert.doesNotMatch(text.signedMessage('Předpis',{...src.reply,email:null},true),/NEZASÍLAT/)
  assert.equal(mail[0].reply_to,src.reply.email)
  assert.equal(mail[0].attachments[0].content,'UERG')
  assert.equal(events.at(-1).op,'finish')
@@ -253,6 +256,8 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal(mail.length,3)
  src.mailMode='off'
  assert.notEqual((await run(true)).status,200)
+ src.rows.unshift({...src.rows[0],id:'jan',period:'2027-01-01',due:'2026-12-25',balance:21000})
+ src.email=null
  const testArgs={...args,stamp:(await(await request('read')).json()).stamp}
  assert.equal((await request('test',testArgs)).status,400)
  assert.equal(mail.length,3)
@@ -260,6 +265,8 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal((await request('test',testArgs)).status,200)
  assert.equal(mail[3].to[0],'self@example.invalid')
  assert.match(mail[3].subject,/TEST/)
+ assert.match(mail[3].text,/dluh po splatnosti 21\s000/)
+ assert.match(mail[3].text,/NEZASÍLAT/)
  assert.equal(events.at(-2).op,'test')
  assert.equal(events.at(-1).op,'test_finish')
  assert.equal(mail.length,4)

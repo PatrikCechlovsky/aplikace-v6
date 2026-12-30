@@ -59,12 +59,15 @@ export function message(r: ReceiptSource) {
 }
 
 export type PaymentReply = { person: string; name: string; email: string | null; phone: string | null }
-export function signedMessage(body: string, contact: PaymentReply) {
+export function signedMessage(body: string, contact: PaymentReply, monthlyStatement = false) {
   return [
     body.trim(),
     contact.email
       ? 'V případě dotazů k platbě můžete odpovědět na tento e-mail.'
       : 'Na tento e-mail prosím neodpovídejte.',
+    ...(monthlyStatement && contact.email?.trim()
+      ? ['Pokud si již nepřejete dostávat měsíční předpisy e-mailem, odpovězte na tento e-mail slovem NEZASÍLAT.']
+      : []),
     ['Kontakt pro platby', contact.name, contact.email, contact.phone].filter(Boolean).join('\n'),
     'Homeberry · Jednodušší správa pronájmů\n' + homeberryUrl,
   ].join('\n\n')

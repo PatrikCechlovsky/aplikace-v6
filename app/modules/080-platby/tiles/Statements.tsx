@@ -137,6 +137,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
       'S pozdravem\n' + s.owner,
     ].join('\n\n'),
     s.reply,
+    !annual,
   )
   const issue = (op: string) =>
     run(async () => {
