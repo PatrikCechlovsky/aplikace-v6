@@ -6,7 +6,7 @@ const headers = { 'Cache-Control': 'private, no-store' }
 const fail = (error: string, status = 400) => Response.json({ error }, { status, headers })
 const email = (v: unknown) =>
   typeof v === 'string' && v.length <= 254 && /^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(v)
-type Input = { op: string; annual?: boolean; ticket?: string; stamp?: string; items?: Item[]; to?: string; confirm?: boolean }
+type Input = { date?: string; method?: string; op: string; annual?: boolean; ticket?: string; stamp?: string; items?: Item[]; to?: string; confirm?: boolean }
 export async function processStatement(
   call: (op:string,p?:Record<string,unknown>)=>Promise<any>,
   x:Input,
@@ -38,6 +38,13 @@ export async function processStatement(
     if (automatic && (x.op !== 'send' || annual || src.mailMode !== 'monthly' || src.email?.trim() !== x.to))
       return fail('Ověřte příjemce a nastavení smlouvy.',409)
     if (!automatic && stamp !== x.stamp) return fail('Podklady se změnily. Obnovte údaje.', 409)
+    if (['annualCheck','annualApprove','annualCreate','annualPay'].includes(x.op)) {
+      if (!annual || automatic) return fail('Vyberte roční vyúčtování.')
+      const result = describeStatement(src,true).year
+      if (x.op !== 'annualCheck' && result.incomplete) return fail('Nejprve doplňte a uložte služby.')
+      const answer = await call(x.op,{expected:src,difference:result.adjustment,date:x.date,method:x.method})
+      return Response.json(answer,{headers})
+    }
     if (x.op === 'costs') {
       const items = x.items
       if (
@@ -46,7 +53,9 @@ export async function processStatement(
         items.some(
           (i) =>
             typeof i.include !== 'boolean' ||
-            [i.quantity, i.price, i.cost].some(
+            (i.unit !== undefined && !['','m³','kWh','GJ','ks'].includes(i.unit)) ||
+            ((i.start || i.end) && (!i.start || !i.end || Number(i.end)<Number(i.start) || Number((Number(i.end)-Number(i.start)).toFixed(6))!==Number(i.quantity))) ||
+            [i.quantity, i.price, i.cost,i.start??'',i.end??''].some(
               (v) => typeof v !== 'string' || (v !== '' && !/^\d{1,9}(\.\d{1,6})?$/.test(v)),
             ) ||
             Number(i.quantity) * Number(i.price) > 1e10,
@@ -55,7 +64,8 @@ export async function processStatement(
         return fail('Ověřte množství a ceny.')
       await call('costs', {
         expected: src,
-        items: items.map(({ name, include, quantity, price, cost }) => ({
+        items: items.map(({ name, include, quantity, price, cost, start, end, unit }) => ({
+          start,end,unit,
           name,
           include,
           quantity,
@@ -74,6 +84,11 @@ export async function processStatement(
     const summary = describeStatement(src, annual)
     if (annual && summary.year.incomplete)
       return fail('Zkontrolujte schválení všech předpisů, rozpis EL a náklady u vybraných služeb.')
+    if (annual && x.op !== 'preview') {
+      const state=await call('annualCheck',{expected:src})
+      if(!state.approved || state.changed || state.gaps?.length)
+        return fail('Zkontrolujte a schvalte rok v nabídce Platby → Vyúčtování.',409)
+    }
     if (!annual && (!summary.row.valid || summary.amount <= 0 || !summary.row.due))
       return fail('Předpis musí být platný, schválený, se splatností a kladným zůstatkem.')
     const sending = test || x.op === 'send',

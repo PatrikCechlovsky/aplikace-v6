@@ -7,6 +7,7 @@
 
 'use client'
 
+import UnitRelationsHub from '../../040-nemovitost/components/UnitRelationsHub'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -64,6 +65,7 @@ const VIEW_KEY = '060.contracts.list'
 type UiContractRow = {
   details: Record<string,string | number>
   id: string
+  unitId: string | null
   contractNumber: string
   status: string
   isExpired: boolean
@@ -185,6 +187,7 @@ function mapRowToUi(row: ContractsListRow): UiContractRow {
       poznamky: row.poznamky ?? '—',
       landlord_name: row.landlord_name ?? '—',
     },
+    unitId: row.unit_id,
     contractNumber: row.cislo_smlouvy || '—',
     status: getExpiredStatusLabel(effectiveExpiryKind, manualStatusLabel),
     isExpired: !!effectiveExpiryKind,
@@ -349,6 +352,7 @@ export default function ContractsTile({
   const [continuation,link]=useState<Continuation>()
   const saving=useRef(false)
   const [revision,reload]=useState(0)
+  const [relations,showRelations]=useState<{id:string;label:string}|null>(null)
   const [detailContract, setDetailContract] = useState<DetailUiContract | null>(null)
   const [detailInitialSectionId, setDetailInitialSectionId] = useState<any>('detail')
   const [isDirty, setIsDirty] = useState(false)
@@ -493,20 +497,20 @@ export default function ContractsTile({
 
     const actions: CommonActionId[] = []
 
-    if (copySource) actions.push('close')
+    if (relations || copySource) actions.push('close')
     else if (viewMode === 'attachments-manager') {
       const mode = attachmentsManagerUi.mode ?? 'list'
       actions.push(...getAttachmentsManagerActions(mode, !!attachmentsManagerUi.hasSelection))
     } else if (viewMode === 'list') {
       actions.push('add')
-      if (selectedId) actions.push('view', 'edit', 'duplicate', 'attachments')
+      if (selectedId) actions.push('view', 'edit', 'duplicate', 'relations', 'attachments')
       actions.push('close')
     } else if (viewMode === 'edit' || viewMode === 'create') {
       actions.push('save')
       if (viewMode === 'edit') actions.push('attachments')
       actions.push('close')
     } else if (viewMode === 'read') {
-      actions.push('edit', 'duplicate', 'attachments', 'close')
+      actions.push('edit', 'duplicate', 'relations', 'attachments', 'close')
     }
 
     onRegisterCommonActions(actions)
@@ -520,7 +524,7 @@ export default function ContractsTile({
       hasSelection: mappedHasSelection,
       isDirty: mappedIsDirty,
     })
-  }, [copySource,evidenceSheetId, viewMode, selectedId, isDirty, attachmentsManagerUi.mode, attachmentsManagerUi.hasSelection, attachmentsManagerUi.isDirty])
+  }, [relations,copySource,evidenceSheetId, viewMode, selectedId, isDirty, attachmentsManagerUi.mode, attachmentsManagerUi.hasSelection, attachmentsManagerUi.isDirty])
 
   const closeToList = useCallback(() => {
     prepareCopy(null);link(undefined)
@@ -629,6 +633,13 @@ export default function ContractsTile({
     if (evidenceSheetId) return
 
     onRegisterCommonActionHandler(async (id: CommonActionId) => {
+      if(relations){if(id==='close')showRelations(null);return}
+      if(id==='relations'){
+        const current=contracts.find(c=>c.id===selectedId)
+        const unit=detailContract?.unitId || current?.unitId
+        if(unit)showRelations({id:unit,label:detailContract?.unit_name||current?.unitName||'Jednotka'})
+        return
+      }
       if (viewMode === 'attachments-manager') {
         const api = attachmentsManagerApiRef.current
 
@@ -739,7 +750,7 @@ export default function ContractsTile({
     })
   }, [
     onRegisterCommonActionHandler,
-    copySource,continuation,detailInitialSectionId,
+    relations,detailContract,copySource,continuation,detailInitialSectionId,
     evidenceSheetId,
     viewMode,
     isDirty,
@@ -753,6 +764,7 @@ export default function ContractsTile({
     toast,
   ])
 
+  if (relations) return <UnitRelationsHub unitId={relations.id} unitLabel={relations.label}/>
   if (loading && viewMode === 'list') {
     return <SkeletonTable />
   }

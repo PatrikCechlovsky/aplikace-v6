@@ -1,3 +1,4 @@
+import AnnualTile from './tiles/AnnualTile'
 // FILE: app/modules/080-platby/module.config.js
 // PURPOSE: Konfigurace modulu 080 – Platby
 // NOTES: MVP tile pro nákladové skupiny a skutečné platby pronajímatele
@@ -13,6 +14,7 @@ export default {
   icon: 'payments',
   enabled: true,
   tiles: [
+    { id: 'annual-settlements', label: 'Vyúčtování', icon: 'calendar', component: AnnualTile, order: 15 },
     { id: 'all-payments', label: 'Všechny platby', icon: 'payments', component: PaymentOverview, order: 1 },
     { id: 'rent-schedule', label: 'Předpisy nájemníků', icon: 'payments', component: RentTile, order: 5 },
     {

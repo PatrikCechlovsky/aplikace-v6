@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     if (error || !user || user.is_anonymous) return fail('Přihlaste se.', 401)
     const x = await req.json()
     const call = async (op: string, p: Record<string, unknown> = {}) => {
-      const result = await db.rpc(op === 'test' || op === 'test_finish' ? 'statement_test' : 'statement_command', { who: user.id, target: x.id, op, p })
+      const result = await db.rpc(op.startsWith('annual') ? 'annual_action' : op === 'test' || op === 'test_finish' ? 'statement_test' : 'statement_command', { who: user.id, target: x.id, op, p })
       if (result.error) throw Error(result.error.code === 'PGRST202' ? 'migration' : 'db')
       return result.data
     }
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   } catch (e) {
     return fail(
       e instanceof Error && e.message === 'migration'
-        ? 'Spusťte SQL 133.'
+        ? 'Ověřte instalaci databázových funkcí pro dokumenty a vyúčtování.'
         : 'Zkontrolujte oprávnění a obnovte podklady.',
       409,
     )

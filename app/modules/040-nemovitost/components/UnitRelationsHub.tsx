@@ -6,6 +6,8 @@
 import EvidenceIndex from '@/app/modules/060-smlouva/tiles/EvidenceIndex'
 
 import PaymentOverview from '@/app/modules/080-platby/tiles/PaymentOverview'
+import {supabase} from '@/app/lib/supabaseClient'
+import type {Board} from '@/app/modules/080-platby/tiles/RentTile'
 import RentTile from '@/app/modules/080-platby/tiles/RentTile'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailTabs, { type DetailTabItem } from '@/app/UI/DetailTabs'
@@ -408,7 +410,9 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
   const [unitDetail, setUnitDetail] = useState<UiUnit | null>(null)
   const [unitRaw, setUnitRaw] = useState<UnitDetailRow | null>(null)
   const [propertyDetail, setPropertyDetail] = useState<UiProperty | null>(null)
-  const [tenantDetail, setTenantDetail] = useState<UiTenant | null>(null)
+  const [history,showHistory]=useState(false)
+  const [occupants,setOccupants]=useState<UiTenant[]>([])
+
   const [landlordDetail, setLandlordDetail] = useState<UiLandlord | null>(null)
   const [propertyLandlordName, setPropertyLandlordName] = useState<string | null>(null)
 
@@ -558,30 +562,30 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
     }
   }, [selectedLandlordId, propertyLandlordName])
 
-  useEffect(() => {
-    let active = true
-    const tenantId = selectedTenantId
-    if (!tenantId) {
-      setTenantDetail(null)
-      return () => {
-        active = false
+  useEffect(()=>{
+    let live=true
+    const current=unitRaw?.tenant_id
+    if(activeTab!=='tenant'||!unitRaw||unitRaw.id!==unitId)return
+    setOccupants([])
+    void (async()=>{
+      const ids=new Set<string>()
+      if(current)ids.add(current)
+      if(history||!current){
+        const {data,error}=await supabase.rpc('rent_board',{p_unit:unitId})
+        if(!live)return
+        const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})
+        if(!error)for(const c of (data as Board).contracts){
+          if(!c.archived&&(history||(c.start<=today&&(!c.end||c.end>=today))))ids.add(c.tenantKey)
+        }
       }
-    }
-
-    ;(async () => {
-      try {
-        const tenantRow = await getTenantDetail(tenantId)
-        if (!active) return
-        setTenantDetail(mapTenantDetailToUi(tenantRow))
-      } catch (err) {
-        if (active) setTenantDetail(null)
-      }
+      const result=await Promise.allSettled(Array.from(ids,async id=>mapTenantDetailToUi(await getTenantDetail(id))))
+      if(!live)return
+      const entries=result.flatMap(r=>r.status==='fulfilled'?[r.value]:[])
+      setOccupants(entries)
+      setSelectedTenantId(id=>entries.find(t=>t.id===id)?.id??entries[0]?.id??null)
     })()
-
-    return () => {
-      active = false
-    }
-  }, [selectedTenantId])
+    return ()=>{live=false}
+  },[history,unitRaw,unitId,activeTab])
 
   const unitData = useMemo(() => (unitDetail && unitRaw ? [{ detail: unitDetail, raw: unitRaw }] : []), [unitDetail, unitRaw])
   const unitFiltered = useMemo(() => {
@@ -701,7 +705,8 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
   }, [propertySorted, propertyTypeMap])
   const propertyNavItems = useMemo<RelationNavItem[]>(() => propertySorted.map((p) => ({ id: p.id, title: p.displayName || '—' })), [propertySorted])
 
-  const tenantsData = useMemo(() => (tenantDetail ? [tenantDetail] : []), [tenantDetail])
+  const tenantsData = occupants
+  const tenantDetail=occupants.find(t=>t.id===selectedTenantId)
   const tenantsFiltered = useMemo(() => {
     const f = normalizeText(tenantFilter)
     if (!f) return tenantsData
@@ -842,7 +847,7 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
       { id: 'landlord', label: `Pronajímatel (${landlordsRows.length})` },
       { id: 'property', label: `Nemovitost (${propertyRows.length})` },
       { id: 'unit', label: `Jednotka (${unitRows.length})` },
-      { id: 'tenant', label: `Nájemník (${tenantsRows.length})` },
+      { id: 'tenant', label: 'Nájemník' },
       { id: 'contracts', label: 'Smlouvy' },
       { id: 'evidence', label: 'Evidenční listy' },
       { id: 'payments', label: 'Platby' },
@@ -1019,11 +1024,12 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
           </div>
         )}
 
-        {activeTab === 'tenant' && <RentTile key={unitId+'tenant'} unitId={unitId} view="tenant"/>}
+
         {activeTab === 'tenant' && (
           <div className="relation-pane">
             <div className="relation-pane__list">
               <ListView
+                toolbarRightSlot={<label><input type="checkbox" checked={history} onChange={e=>showHistory(e.target.checked)}/> Zobrazit historii</label>}
                 columns={tenantsList.columns}
                 rows={tenantsRows}
                 filterValue={tenantFilter}

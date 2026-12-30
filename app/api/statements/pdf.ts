@@ -267,7 +267,14 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     const cols = [154, 62, 70, 78, 78, 75]
     table(['Služba (Kč)', 'Spotřeba', 'Cena/j.', 'Zálohy', 'Náklady', 'Rozdíl'], cols, true)
     for (const c of year.charges)
-      table([c.name, c.quantity, c.price, n(c.advance), n(c.actual!), n(c.difference!)], cols)
+      table([c.name, [c.quantity,c.unit].filter(Boolean).join(' '), c.price, n(c.advance), n(c.actual!), n(c.difference!)], cols)
+    const readings=year.charges.filter(c=>c.start && c.end)
+    if(readings.length){
+      if(y<170)next()
+      const sizes=[190,100,100,125]
+      table(['Odečty','Počátek','Konec','Spotřeba'],sizes,true)
+      for(const c of readings)table([c.name,c.start!,c.end!,[c.quantity,c.unit].filter(Boolean).join(' ')],sizes)
+    }
     y -= 12
     if (y < 290) next()
   }

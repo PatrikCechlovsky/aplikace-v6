@@ -1,4 +1,5 @@
 'use client'
+import {printMessage,draftSMS,shareDocument} from '@/app/lib/shareDocument'
 import React, { useEffect, useState } from 'react'
 import DetailTabs from '@/app/UI/DetailTabs'
 import ListView from '@/app/UI/ListView'
@@ -32,9 +33,9 @@ const states: Record<string, string> = {
   unknown: 'Výsledek neznámý',
 }
 const time = (v: string) => new Date(v).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })
-export default function Statements({ id, close, monthlyOnly = false }: { id: string; close: () => void; monthlyOnly?: boolean }) {
+export default function Statements({ id, close, monthlyOnly = false, annualOnly=false }: { annualOnly?:boolean; id: string; close: () => void; monthlyOnly?: boolean }) {
   const [info, set] = useState<Info>()
-  const [tab, go] = useState('Předpis')
+  const [tab, go] = useState(annualOnly?'Vyúčtování':'Předpis')
   const [items, update] = useState<Item[]>([])
   const [filter,search]=useState('')
   const [to, address] = useState('')
@@ -44,6 +45,7 @@ export default function Statements({ id, close, monthlyOnly = false }: { id: str
   const [revision,setRevision]=useState(false)
   const [preview,setPreview]=useState(false)
   const [pdf, display] = useState('')
+  const [original,selectOriginal]=useState<Entry>()
   const [file, setFile] = useState<File>()
   const annual = tab === 'Vyúčtování'
   async function request(op: string, body: Record<string, unknown> = {}) {
@@ -119,6 +121,7 @@ export default function Statements({ id, close, monthlyOnly = false }: { id: str
   const showSaved=tab==='Předpis' && saved && !revision
   const openOriginal=(entry:Entry)=>run(async()=>{
     setPreview(false)
+    selectOriginal(entry)
     display(await request('download',{ticket:entry.id}))
   })
   const b = row.bonus
@@ -127,7 +130,7 @@ export default function Statements({ id, close, monthlyOnly = false }: { id: str
   const disable = annual ? dirty || result.incomplete : !row.valid || !row.due || row.balance <= 0
   const recipient=to.trim()
   const validRecipient=/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(recipient) && recipient.length<=254
-  const tabs=monthlyOnly ? ['Předpis','Historie'] : ['Předpis', ...(b ? ['Bonus'] : []), 'Vyúčtování', 'Historie']
+  const tabs=annualOnly ? ['Vyúčtování','Historie'] : monthlyOnly ? ['Předpis','Historie'] : ['Předpis', ...(b ? ['Bonus'] : []), 'Vyúčtování', 'Historie']
   const body = signedMessage(
     [
       'Dobrý den,',
@@ -164,7 +167,7 @@ export default function Statements({ id, close, monthlyOnly = false }: { id: str
         <div className="common-actions">
           {!pdf && (
             <>
-              {annual &&
+              {annual && !annualOnly &&
                 icon(
                   'save',
                   'Uložit náklady a výběr služeb',
@@ -206,16 +209,11 @@ export default function Statements({ id, close, monthlyOnly = false }: { id: str
               {(error || tab==='Historie') && icon('refresh', 'Obnovit', () => run(refresh), dirty)}
             </>
           )}
-          {pdf && file && !preview && icon('share', 'Sdílet PDF nebo stáhnout', async () => {
-            if (navigator.canShare?.({ files:[file] })) {
-              try { await navigator.share({ files:[file] }); return }
-              catch (e) { if ((e as Error).name === 'AbortError') return }
-            }
-            const a = document.createElement('a')
-            a.href = pdf
-            a.download = file.name
-            a.click()
-          })}
+          {pdf && file && !preview && original && <>
+            {icon('share','Sdílet PDF s textem nebo stáhnout',()=>void shareDocument(file,original.body||'',pdf))}
+            {original.body&&icon('print','Text e-mailu · tisk nebo uložit jako PDF',()=>printMessage(original.subject,original.body))}
+            {original.body&&icon('send','Připravit SMS bez přílohy',()=>draftSMS(original.body))}
+          </>}
           {pdf && preview && !annual && testSelf}
           {pdf && preview && icon('download', 'Vystavit a uložit do historie', () => issue('issue'), disable)}
           {back}
@@ -325,7 +323,7 @@ export default function Statements({ id, close, monthlyOnly = false }: { id: str
               </button>
             </form>
           )}
-          {annual && (
+          {annual && !annualOnly && (
             <>
               <div className="hb-scroll">
                 <table>

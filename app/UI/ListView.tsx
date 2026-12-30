@@ -139,6 +139,11 @@ export default function ListView<TData = any>({
   toolbarRightSlot,
   tableWrapperMaxHeight,
 }: ListViewProps<TData>) {
+  const [exportOpen,showExport]=useState(false)
+  const [exportScope,scope]=useState('rows')
+  const [allFields,fields]=useState(false)
+  const [exportError,report]=useState('')
+  const [exporting,working]=useState(false)
   const [prefs,setPrefs]=useState<ViewPrefs>({})
   const [issueId,setIssueId]=useState<string|number|null>(null)
   const issues=issueId===null ? undefined : rows.find(row=>row.id===issueId)?.missing
@@ -221,6 +226,7 @@ export default function ListView<TData = any>({
             value={filterValue}
             onChange={(e) => onFilterChange(e.target.value)}
           />}
+          <button type="button" className="listview__columns-btn" disabled={!rows.length} title="Export tabulky" aria-label="Export tabulky" aria-expanded={exportOpen} onClick={()=>{scope('rows');fields(false);report('');showExport(!exportOpen)}}>{getIcon('download')}</button>
           {typeof onColumnSettings === 'function' && (
             <button
               type="button"
@@ -245,6 +251,22 @@ export default function ListView<TData = any>({
         </div>
       </div>
 
+      {exportOpen && <div className="listview__toolbar" role="group" aria-label="Export dat">
+        <select aria-label="Řádky exportu" value={exportScope} onChange={e=>scope(e.target.value)}>
+          <option value="rows">Zobrazené řádky ({rows.length})</option>
+          <option value="selected" disabled={!rows.some(r=>r.id===selectedId)}>Vybraný řádek</option>
+        </select>
+        <label><input type="checkbox" checked={allFields} onChange={e=>fields(e.target.checked)}/> Všechny sloupce seznamu</label>
+        {['xlsx','csv','print'].map(f=><button type="button" key={f} disabled={exporting||!rows.length} onClick={async()=>{
+          const data=exportScope==='selected'?rows.filter(r=>r.id===selectedId):rows
+          if(!data.length)return report('Vyberte řádek.')
+          report('');working(true)
+          try{const {exportRows}=await import('../lib/tableExport');await exportRows(data,allFields?base:columns,f,settingsKey||'Tabulka')}
+          catch{report('Export se nezdařil. Pro tisk povolte otevření okna.')}finally{working(false)}
+        }}>{f==='xlsx'?'Excel':f==='csv'?'CSV':'Tisk / PDF'}</button>)}
+        <button type="button" aria-label="Zavřít export" onClick={()=>showExport(false)}>×</button>
+        {exportError && <span role="alert">{exportError}</span>}
+      </div>}
       {!!issues?.length && <div role="status" style={{padding:'6px 10px',overflowWrap:'anywhere'}}>
         <button type="button" className="common-actions__btn" aria-label="Zavřít upozornění" onClick={()=>setIssueId(null)}>×</button>
         {' Doplnit – '+issues.join(', ')}

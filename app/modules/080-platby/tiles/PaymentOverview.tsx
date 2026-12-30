@@ -55,9 +55,10 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
       set(undefined)
       warn(false)
       try {
-        const [rent, costs] = await Promise.all([
+        const [rent, costs, annual] = await Promise.all([
           supabase.rpc('rent_board', { p_unit: unitId ?? null }),
           listLandlordCostGroups({ landlordId: ownerId, unitId }),
+          supabase.rpc('annual_status'),
         ])
         if (!alive || seq !== request) return
         if (rent.error) throw rent.error
@@ -111,7 +112,15 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
             ),
             source: c.name,
           }))
-        set([...incoming, ...outgoing].sort((a, b) => b.month.localeCompare(a.month)))
+        const settlements:Entry[]=((annual.data||[]) as import('./AnnualTile').Decision[]).flatMap(d=>{
+          const linked=incoming.find(x=>x.bill.id===d.bill)
+          if(!linked||!d.created)return []
+          const total=Math.abs(d.difference),paid=d.paid?total:0
+          return [{id:'annual-'+d.bill,month:d.due.slice(0,7),place:linked.place,party:linked.party,
+            due:d.due,total,paid,currency:'CZK',direction:d.difference>0?'Výdaj':'Příjem',
+            state:status(false,paid,total,d.due),source:'Vyúčtování služeb '+d.year}]
+        })
+        set([...incoming, ...outgoing,...settlements].sort((a, b) => b.month.localeCompare(a.month)))
       } catch {
         if (alive && seq === request) warn(true)
       }

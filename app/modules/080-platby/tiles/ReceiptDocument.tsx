@@ -1,4 +1,5 @@
 'use client'
+import {printMessage,draftSMS,shareDocument} from '@/app/lib/shareDocument'
 import React, { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { getAttachmentSignedUrl } from '@/app/lib/attachments'
@@ -258,6 +259,11 @@ export default function ReceiptDocument({ id, changed, close }: { id: string; ch
                   },
                   !url,
                 )}
+                {panel==='pdf'&&action('share','Sdílet potvrzení s textem',()=>void run(async()=>{
+                  const res=await fetch(url)
+                  if(!res.ok)throw Error('Obnovte potvrzení.')
+                  await shareDocument(new File([await res.blob()],i.filename,{type:'application/pdf'}),sent[0]?.body||message(s).body,url)
+                }),!url)}
                 {panel === 'pdf' && action('print', 'Tisk', () => frame.current?.contentWindow?.print(), !url)}
                 {action('email', sent.length ? 'Odeslat znovu' : 'Připravit e-mail', compose, !i.eligible)}
               </>
@@ -343,6 +349,8 @@ export default function ReceiptDocument({ id, changed, close }: { id: string; ch
                 </div>
               )}
               <p style={{ whiteSpace: 'pre-wrap' }}>{event.body}</p>
+              {event.body&&action('print','Text e-mailu · tisk nebo uložit jako PDF',()=>printMessage(event.subject,event.body))}
+              {event.body&&event.id===i.current&&action('send','Připravit SMS bez přílohy',()=>draftSMS(event.body))}
               {event.id !== i.current &&
                 action(
                   'eye',

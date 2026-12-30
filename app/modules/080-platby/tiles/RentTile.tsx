@@ -250,6 +250,7 @@ export default function RentTile({
   }
   const [board, set] = useState<Board>()
   const [error, warn] = useState('')
+  const [relation,selectRelation]=useState('')
   const [history, show] = useState(!unitId)
   const [query, search] = useState('')
   const [month, period] = useState('')
@@ -596,6 +597,7 @@ export default function RentTile({
       <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
     </div>
   )
+  const related=list.find(c=>c.id===relation)||list[0]
   const filterPanel = (
     <div className="hb-tools">
       {(annual || view !== 'payments') && (
@@ -1106,13 +1108,21 @@ export default function RentTile({
       </section>
     ) : (
       <div className="hb-rent">
-        {(annual || (view !== 'payments' && !contractId)) && filterPanel}
+        {annual && filterPanel}
         {annual && tableActions}
         {error && <p role="alert">{error}</p>}
         {!board && !error && 'Načítám…'}
         {board && (
           <>
-            {view !== 'payments' ? (
+            {unitId && view!=='payments' ? <>
+              <ListView settingsKey={'relations-'+view} columns={['Smlouva','Nájemník','Od','Do','Stav'].map(key=>({key,label:key,width:180}))}
+               rows={list.map(c=>({id:c.id,data:{Smlouva:c.number,Nájemník:c.tenant,Od:fmt(c.start),Do:fmt(c.end),Stav:c.status}}))}
+               filterValue={query} onFilterChange={search} selectedId={related?.id} onRowClick={r=>selectRelation(String(r.id))}
+               toolbarRightSlot={<label><input type="checkbox" checked={history} onChange={e=>show(e.target.checked)}/> Zobrazit historii</label>}/>
+              {related&&<section className="detail-form__section"><div className="detail-form__grid detail-form__grid--narrow">
+                {Object.entries({Smlouva:related.number,Nájemník:related.tenant,Jednotka:related.unit,Stav:related.status,'Platí od':fmt(related.start),'Platí do':fmt(related.end)}).map(([k,v])=><label key={k}>{k}<input readOnly className="detail-form__input" value={v}/></label>)}
+              </div></section>}
+            </> : view !== 'payments' ? (
               <details open>
                 <summary>{unitId ? 'Historie a platnost' : 'Platební údaje, QR a rozesílka'}</summary>
                 {list.map((c) => (

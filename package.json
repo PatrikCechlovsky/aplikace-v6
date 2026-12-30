@@ -30,6 +30,7 @@
     "@pdf-lib/fontkit": "^1.1.1",
     "@supabase/supabase-js": "^2.48.0",
     "dejavu-fonts-ttf": "^2.37.3",
+    "exceljs": "^4.4.0",
     "next": "^14.2.3",
     "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",

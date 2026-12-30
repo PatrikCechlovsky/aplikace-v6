@@ -1,6 +1,6 @@
 import type { Bonus } from './bonus'
 import { czAmount as money, czDate, periodLabel, type PaymentReply } from './receiptText'
-export type Item = { name: string; include: boolean; quantity: string; price: string; cost: string }
+export type Item = { start?: string; end?: string; unit?: string; name: string; include: boolean; quantity: string; price: string; cost: string }
 export type Monthly = {
   id: string
   period: string
@@ -54,8 +54,7 @@ export function serviceItems(s: Source): Item[] {
             r.lines.some(
               (l) =>
                 l.name === name &&
-                (l.settlement === 'rocne' ||
-                  (l.settlement === undefined && r.contract?.startsWith('HNE-') && hneviceAdvance(name))),
+                l.settlement !== 'pausalni' && (r.contract?.startsWith('HNE-') ? hneviceAdvance(name) : l.settlement === 'rocne'),
             ),
           ),
           quantity: '',

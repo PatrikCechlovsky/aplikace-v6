@@ -940,3 +940,38 @@ test('Společná tabulka • sloupce a ovládání na telefonu, dvousloupcový f
   await page.setViewportSize({width:1200,height:850})
   expect(await columns()).toBe(2)
 })
+
+test('080 • roční vyúčtování spojí navazující smlouvy, oddělí nájemníky a počítá odečty',async({page})=>{
+  await page.setContent('<main></main>')
+  for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
+  await page.evaluate(()=>{
+    const bills=['A','A','B'].map((tenant,i)=>({tenant_id:tenant,tenant_name:tenant,id:String(i),contract_id:'c'+i,cislo_smlouvy:'HNE-'+i,period:'2026-0'+(i+1)+'-01',due:'2026-01-01',owner_id:'o',unit_id:'u',unit_name:'Byt',confirmed:true,valid:true,rent:200,services:100,balance:10,paid:290}))
+    const src={year:2026,items:[],rows:bills.slice(0,2).map(b=>({...b,contract:b.cislo_smlouvy,lines:[{name:'Voda',amount:100}]}))}
+    window.fetch=async(_,options)=>{
+      const x=JSON.parse(options.body)
+      if(x.op==='annualCheck')return Response.json({approved:null,changed:false})
+      if(x.op==='costs')src.items=x.items
+      return Response.json({src,stamp:'1'})
+    }
+    const supabase={rpc:async n=>({data:n==='rent_board'?{bills,contracts:[]}:[]}),auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session:{access_token:'fake'}}})}}
+    window.require=n=>n==='react'?window.React:n.includes('DetailTabs')?window.tabs:n.endsWith('/ListView')?window.grid:n.includes('ColumnsDrawer')?()=>null:n.includes('receiptText')?window.text:n.includes('statements')?window.model:{getIcon:()=>'*',supabase}
+  })
+  for(const [name,file] of [['tabs','UI/DetailTabs.tsx'],['grid','UI/ListView.tsx'],['text','lib/receiptText.ts'],['model','lib/statements.ts'],['annual','modules/080-platby/tiles/AnnualTile.tsx']]){
+    const code=ts.transpileModule(fs.readFileSync(path.join(root,'app',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText
+    await page.addScriptTag({content:'(function(exports){'+code+'\nwindow.'+name+'=exports;})({});'})
+  }
+  await page.evaluate(()=>window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(window.annual.default)))
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await page.getByTitle('Otevřít detail').click()
+  await expect(page.getByLabel('Uhrazeno')).toHaveValue(/580/)
+  await page.getByRole('tab',{name:'Služby'}).click()
+  await page.getByTitle('Otevřít detail').click()
+  await expect(page.getByLabel('Vyúčtovat službu')).toBeChecked()
+  await page.getByLabel('Výpočet').selectOption({label:'Odečty'})
+  await page.getByLabel('Počáteční stav').fill('10')
+  await page.getByLabel('Konečný stav').fill('12,5')
+  await page.getByLabel('Cena za jednotku').fill('60')
+  await page.getByTitle('Uložit službu').click()
+  await page.getByRole('tab',{name:'Výpočet'}).click()
+  await expect(page.getByLabel('Celkem před vypořádáním')).toHaveValue(/^30,/)
+})

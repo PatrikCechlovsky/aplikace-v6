@@ -520,6 +520,7 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await assert.rejects(delegated(),/dostupný/)
     await db.exec('rollback')
     const previousSql=readFileSync('supabase/migrations/144_statement_previous_payments.sql','utf8')
+    await db.exec(readFileSync("supabase/migrations/145_annual_review.sql","utf8"))
     await db.exec(previousSql)
     await db.exec(previousSql)
     const statement=async (op,p={},actor=uid(1))=>(await db.query('select statement_command($1,$2,$3,$4) as v',[actor,ids[4],op,JSON.stringify(p)])).rows[0].v
@@ -533,6 +534,26 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const report=await statement('read')
     assert.ok(report.src.rows.length)
     await statement('costs',{expected:report.src,items:[{name:'Water',cost:500}]})
+    {     await db.exec('begin')
+    await db.exec('update hb_rent.bills set confirmed=true where not confirmed')
+    let expected=(await statement('read')).src
+    const action=async(op,user=uid(1))=>(await db.query('select annual_action($1,$2,$3,$4) as a',[user,ids[4],op,JSON.stringify({expected,difference:100,date:'2025-01-01',method:'bank'})])).rows[0].a
+    await blockedOp(()=>action('annualApprove',uid(2)),/dostupný/)
+    assert.deepEqual((await action('annualCheck')).gaps,['2025-04-01'])
+    await blockedOp(()=>action('annualApprove'),/Chybějící předpis/)
+    await db.exec(`insert into hb_rent.bills(contract_id,unit_id,owner_id,tenant_id,sheet_id,period,rent,services,due,confirmed)
+      select c.id,c.unit_id,c.landlord_id,c.tenant_id,e.id,'2025-04-01',e.rent_amount,e.services_total,'2025-03-31',true
+      from contracts c join contract_evidence_sheets e on c.id=e.contract_id where c.cislo_smlouvy='TEST' and e.is_archived is not true
+      and '2025-04-01' between e.valid_from and e.valid_to limit 1`)
+    expected=(await statement('read')).src
+    assert.deepEqual((await action('annualCheck')).gaps,[])
+    await action('annualApprove')
+    await blockedOp(()=>statement('costs',{expected,items:[]}),/přepsat/)
+    await action('annualCreate')
+    await blockedOp(()=>action('annualCreate'),/postup/)
+    await action('annualPay')
+    await blockedOp(()=>action('annualPay'),/postup/)
+    await db.exec('rollback') }
     await assert.rejects(statement('issue',{expected:report.src}),/změnily/)
     await statement('issue',{expected:(await statement('read')).src,ticket:uid(8),annual:true,snapshot:{number:'V1'},hash:'d'.repeat(64),pdf:Buffer.alloc(500,1).toString('base64')})
     assert.equal((await statement('read')).history.length,1)
