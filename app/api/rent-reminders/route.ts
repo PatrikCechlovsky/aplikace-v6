@@ -1,3 +1,4 @@
+import { processStatement } from '../statements/process'
 import { createClient } from '@supabase/supabase-js'
 import { timingSafeEqual } from 'node:crypto'
 import QRCode from 'qrcode'
@@ -98,16 +99,17 @@ export async function GET(req: Request) {
   const channels: string[] = []
   if (env.RESEND_API_KEY && env.RENT_FROM) channels.push('email')
   if (env.WA_VERSION && env.WA_PHONE_ID && env.WA_TOKEN && env.WA_TEMPLATE) channels.push('whatsapp')
+  const key = env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY
   if (
     env.VERCEL_ENV !== 'production' ||
     env.RENT_SEND_ENABLED !== 'true' ||
     !channels.length ||
-    !env.SUPABASE_SERVICE_ROLE_KEY ||
+    !key ||
     !env.NEXT_PUBLIC_SUPABASE_URL ||
     env.NEXT_PUBLIC_SUPABASE_URL !== env.SUPABASE_PRODUCTION_ORIGIN
   )
     return Response.json({ disabled: true })
-  const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   async function call(op: string, ticket?: string) {
@@ -124,12 +126,16 @@ export async function GET(req: Request) {
     let state = 'skipped'
     try {
       const row = await call('check', ticket)
-      if (row)
-        state = await send(
-          row,
-          ticket,
-          async () => JSON.stringify(row) === JSON.stringify(await call('check', ticket)),
-        )
+      const valid = async () => JSON.stringify(row) === JSON.stringify(await call('check',ticket))
+      if (row?.monthly) {
+        const response = await processStatement(async (op,p={}) => {
+          const result = await db.rpc('statement_command',{who:row.sender_id,target:row.id,op,p})
+          if (result.error) throw Error('Nelze uložit předpis.')
+          return result.data
+        },{op:'send',to:row.destination,confirm:true},{ticket,valid})
+        state = response.ok && (await response.json()).state==='accepted' ? 'sent' : 'failed'
+        if (state==='failed') failed++
+      } else if (row) state = await send(row,ticket,valid)
     } catch {
       state = 'failed'
       failed++

@@ -116,11 +116,19 @@ Zaúčtujte jednotlivé úhrady se skutečným datem. QR platba pracuje se zbýv
 
 ### Měsíční rozesílka
 
-První den v měsíci v 07 UTC volá Vercel Cron GET `/api/rent-reminders` s Bearer tokenem. Například 1. ledna se vybírá potvrzený únorový předpis před splatností s kladným zůstatkem. Z posledních tří splatných potvrzených předpisů stejného nájemníka u stejné jednotky a vlastníka včetně předchozích smluv musí být alespoň dva doplacené po splatnosti. Chybějící úhrada se za pozdní doplacení nepovažuje.
+První den v měsíci v 07 UTC volá Vercel Cron GET `/api/rent-reminders` s Bearer tokenem. Například 1. ledna se vybírá potvrzený únorový předpis před splatností s kladným zůstatkem.
 
-Po ověření souhlasu nastavte na smlouvě jeden kanál a odpovídající kontakt nájemníka. Při odvolání souhlasu kanál vypněte. Pro produkci nastavte ve Vercelu následující proměnné a znovu nasaďte aplikaci. Tajné hodnoty patří pouze na server.
+Od migrace 142 volí přihlášený pronajímatel v úpravě smlouvy na záložce Účty režim zasílání. Platí pro všechny EL dané smlouvy. Zástupce s oprávněním k vypořádání smí ručně odeslat povolený předpis. Nemění nastavení rozesílky.
 
-- `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` a `SUPABASE_PRODUCTION_ORIGIN` přesně shodný s veřejnou adresou `NEXT_PUBLIC_SUPABASE_URL`.
+- **Ručně** je výchozí režim pro nové smlouvy. E-mail odejde po výslovném odeslání.
+- **Automaticky každý měsíc** používá ověřený e-mail nájemníka a stejný PDF dokument jako ruční odeslání. Historie opoždění se nehodnotí. Při změně adresy znovu ověřte kontakt. Bez platebních údajů lze zaslat PDF bez platebního QR. Předpisy s přijatým, nejasným nebo rozpracovaným odesláním se přeskočí.
+- **Nezasílat** blokuje měsíční předpis také při ručním odeslání. Potvrzení úhrad a roční vyúčtování jsou samostatné dokumenty.
+
+Dříve aktivovaná rozesílka zůstává do výslovné změny ve starém režimu se dvěma opožděnými úhradami ze tří. Starší nastavení zahrnuje i WhatsApp. Při přechodu na nový automatický režim zkontrolujte e-mail a souhlas.
+
+Pro produkci nastavte ve Vercelu následující proměnné a znovu nasaďte aplikaci. Tajné hodnoty patří pouze na server.
+
+- `CRON_SECRET`, `SUPABASE_SECRET_KEY` (nebo starší `SUPABASE_SERVICE_ROLE_KEY`) a `SUPABASE_PRODUCTION_ORIGIN` přesně shodný s veřejnou adresou `NEXT_PUBLIC_SUPABASE_URL`.
 - Pro e-mail přes Resend nastavte `RESEND_API_KEY` a ověřeného odesílatele `RENT_FROM`.
 - Pro WhatsApp Cloud nastavte `WA_TOKEN`, `WA_VERSION` ve tvaru vXX.X, `WA_PHONE_ID` a `WA_TEMPLATE`. Schválená česká šablona cs musí mít obrázek v záhlaví a pět textových parametrů v pořadí měsíc, částka, splatnost, IBAN a VS. Příklad znění je „Za období {{1}} zbývá uhradit {{2}} Kč do {{3}} na účet {{4}} s variabilním symbolem {{5}}. Přikládáme QR platbu.“
 - Až po kontrole údajů zapněte `RENT_SEND_ENABLED=true`. Jinak zůstane odesílání vypnuté.

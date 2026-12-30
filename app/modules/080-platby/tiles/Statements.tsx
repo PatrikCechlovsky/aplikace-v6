@@ -174,7 +174,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                     'email',
                     annual ? 'Odeslat vyúčtování e-mailem' : 'Odeslat předpis e-mailem',
                     () => issue('send'),
-                    disable || !validRecipient || !info.from,
+                    disable || !validRecipient || !info.from || (!annual && s.mailMode==='off'),
                   )}
                 </>
               )}
@@ -428,6 +428,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                 : 'Zkontrolujte schválení a splatnost předpisu.'}
             </p>
           )}
+          {tab==='Předpis' && s.mailMode==='off' && <p role="status">Zasílání předpisů je u smlouvy vypnuté. PDF lze uložit.</p>}
           {(annual || tab === 'Předpis') && !showSaved && !disable && (
             <div className="detail-form__grid detail-form__grid--narrow">
               <label>

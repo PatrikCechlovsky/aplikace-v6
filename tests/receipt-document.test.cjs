@@ -194,7 +194,9 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  const mail=[],events=[]
  const db={auth:{getUser:async()=>({data:{user:{id:'owner'}}})},rpc:async(_,x)=>{events.push(x);return {data:x.op==='read'?{src,history:[]}:true}}}
  const env={NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_PRODUCTION_ORIGIN:'https://test.invalid',SUPABASE_SECRET_KEY:'mock',RENT_FROM:'mail@example.invalid',RESEND_API_KEY:'fake',VERCEL_ENV:'production'}
- const api=load('app/api/statements/route.ts',{process:{env},Uint8Array,require:n=>n.includes('supabase')?{createClient:()=>db}:n.includes('receiptText')?text:n.includes('statements')?model:n==='./pdf'?{makeStatement:async()=>Buffer.from('PDF')}:require(n),fetch:async(_,init)=>{mail.push(JSON.parse(init.body));return Response.json({id:'msg'})}})
+ const services={process:{env},Uint8Array,require:n=>n.includes('supabase')?{createClient:()=>db}:n.includes('receiptText')?text:n.includes('statements')?model:n==='./pdf'?{makeStatement:async()=>Buffer.from('PDF')}:require(n),fetch:async(_,init)=>{mail.push(JSON.parse(init.body));return Response.json({id:'msg'})}}
+ const processor=load('app/api/statements/process.ts',services)
+ const api=load('app/api/statements/route.ts',{...services,require:n=>n==='./process'?processor:services.require(n)})
  const request=(op,x={})=>api.POST(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer fake'},body:JSON.stringify({id:'a',op,...x})}))
  const {stamp}=await(await request('read')).json()
  const args={stamp,to:'tenant@example.invalid',confirm:true}
@@ -217,4 +219,17 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  src.rows[0].paid=100
  assert.equal((await request('send',args)).status,409)
  assert.equal(mail.length,2)
+ src.mailMode='monthly'
+ src.email='test@example.invalid'
+ src.rows[0].paid=0
+ src.rows[0].balance=200
+ const run=valid=>processor.processStatement(async(op,p)=>op==='read'?{src}:true,
+   {op:'send',confirm:true,to:src.email},{ticket:'ticket',valid:async()=>valid})
+ assert.equal((await run(false)).status,409)
+ assert.equal(mail.length,2)
+ assert.equal((await run(true)).status,200)
+ assert.equal(mail.length,3)
+ src.mailMode='off'
+ assert.notEqual((await run(true)).status,200)
+ assert.equal(mail.length,3)
 })

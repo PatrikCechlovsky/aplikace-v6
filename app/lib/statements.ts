@@ -16,6 +16,7 @@ export type Monthly = {
   lines: { name: string; amount: number; settlement?: string | null }[]
 }
 export type Source = {
+  mailMode?: 'off' | 'monthly' | 'manual'
   today: string
   year: number
   target: string

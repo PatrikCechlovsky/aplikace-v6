@@ -1,5 +1,4 @@
 'use client'
-import { contactPhone } from '@/app/lib/contactPhone'
 import Statements from './Statements'
 import ReceiptDocument from './ReceiptDocument'
 import PaymentList from '@/app/UI/PaymentList'
@@ -27,6 +26,7 @@ type Contract = {
   status: string
   iban?: string
   vs?: string
+  mailMode?: 'manual'|'off'|'monthly'|'legacy'
   channel?: string
   contact?: string
   sheets: { number: number; start: string; end: string; total: number }[] | null
@@ -254,6 +254,8 @@ export default function RentTile({
   const [query, search] = useState('')
   const [month, period] = useState('')
   const [filter, choose] = useState('')
+  const [mailFilter,filterMail] = useState('')
+  const [savedPreference, showPreference] = useState('')
   const [busy, lock] = useState(false)
   const [annual, toggle] = useState(false)
   const [year, pick] = useState(today().slice(0, 4))
@@ -293,7 +295,10 @@ export default function RentTile({
     warn('')
     try {
       const write = ['create', 'edit', 'pay', 'correct', 'confirm', 'draft'].includes(op)
-      const { data: result, error } = await supabase.rpc(write ? 'rent_write' : 'rent_action', {
+      if (op==='preference') showPreference('')
+      const { data: result, error } = op==='preference'
+        ? await supabase.rpc('rent_preference',{p_id:id,p})
+        : await supabase.rpc(write ? 'rent_write' : 'rent_action', {
         p_id: id,
         p_op: op,
         p,
@@ -301,6 +306,7 @@ export default function RentTile({
       if (error)
         warn(error.code === 'P0001' ? error.message : 'Zápis se nezdařil. Před opakováním obnovte seznam.')
       else {
+        if (op==='preference') showPreference(id)
         if (write) {
           inspect(result as string, op === 'create' ? 'edit' : 'view')
           showReceipts(op === 'correct' || op === 'pay')
@@ -321,6 +327,7 @@ export default function RentTile({
   const contracts = (board?.contracts || []).filter(
     (c) =>
       (!tenantId || c.tenantKey === tenantId) &&
+      (!mailFilter || (c.mailMode || 'manual') === mailFilter) &&
       (!contractId || c.id === contractId) &&
       (!c.archived || archive) &&
       (!phaseFilter || phase(c) === phaseFilter) &&
@@ -339,8 +346,8 @@ export default function RentTile({
       contracts.some((c) => c.id === b.contract_id) &&
       (!minimum || b.rent + b.services - (b.bonus?.earned || 0) >= Number(minimum)) &&
       (!maximum || b.rent + b.services - (b.bonus?.earned || 0) <= Number(maximum)) &&
-      (annual ? b.period.startsWith(year + '-') : b.period.startsWith(month)) &&
-      (!time ||
+      (annual ? b.period.startsWith(year + '-') : time.startsWith('year:') ? b.period.startsWith(time.slice(5)+'-') : b.period.startsWith(month)) &&
+      (!time || time.startsWith('year:') ||
         (time === 'past'
           ? b.period.slice(0, 7) < thisMonth
           : time === 'future'
@@ -404,12 +411,14 @@ export default function RentTile({
 
     { key: 'rent', width: 135, label: 'Nájemné' },
     { key: 'services', width: 135, label: 'Služby' },
+    { key: 'deliveryMode', width: 215, label: 'Zasílání předpisů' },
     { key: 'phase', width: 165, label: 'Stav smlouvy' },
   ]
   const rows = bills.map((x) => ({
     ...x,
     total: x.rent + x.services - (x.bonus?.earned || 0),
     status: state(x),
+    deliveryMode: deliveryLabels[contracts.find(c=>c.id===x.contract_id)?.mailMode || 'manual'],
     number: contracts.find((y) => y.id === x.contract_id)?.number || '',
 
     phase: phase(contracts.find((y) => y.id === x.contract_id)!),
@@ -580,9 +589,15 @@ export default function RentTile({
             }}
           >
             <option value="">Všechna období</option>
+            {Array.from(new Set(board?.bills.map(x=>x.period.slice(0,4)))).sort().reverse().map(y=>
+              <option key={y} value={'year:'+y}>Rok {y}</option>)}
             <option value="past">Historické</option>
             <option value="now">Tento měsíc</option>
             <option value="future">Budoucí</option>
+          </select>
+          <select aria-label="Zasílání předpisů" value={mailFilter} onChange={e=>filterMail(e.target.value)}>
+            <option value="">Všechny režimy zasílání</option>
+            {Object.entries(deliveryLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
           </select>
           <select aria-label="Stav smlouvy" value={phaseFilter} onChange={(e) => setPhase(e.target.value)}>
             <option value="">Všechny smlouvy</option>
@@ -1056,7 +1071,7 @@ export default function RentTile({
       </section>
     ) : (
       <div className="hb-rent">
-        {(annual || view !== 'payments') && filterPanel}
+        {(annual || (view !== 'payments' && !contractId)) && filterPanel}
         {annual && tableActions}
         {error && <p role="alert">{error}</p>}
         {!board && !error && 'Načítám…'}
@@ -1083,73 +1098,8 @@ export default function RentTile({
                           ))}
                         </div>
                       ))}
-                    {settings && !c.archived && !c.delegated && (
-                      <>
-                        {c.channel && c.channel !== 'off' && (
-                          <RentIcon
-                            icon="stop"
-                            label="Vypnout rozesílku"
-                            disabled={busy}
-                            onClick={() => act(c.id, 'disable')}
-                          />
-                        )}
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault()
-                            const data = new FormData(e.currentTarget)
-                            const iban = czIban(String(data.get('iban')))
-                            if (!iban) {
-                              warn('Zkontrolujte český IBAN.')
-                              return
-                            }
-                            if (data.get('channel') === 'whatsapp') {
-                              const number = contactPhone(String(data.get('contact') || ''), c.contact)
-                              data.set('contact', number.replace(/^\+/, ''))
-                            }
-                            void act(c.id, 'settings', {
-                              ...Object.fromEntries(data),
-                              iban,
-                              consent: data.has('consent'),
-                            })
-                          }}
-                        >
-                          <label>
-                            IBAN pronajímatele
-                            <input name="iban" required defaultValue={c.iban || ''} />
-                          </label>
-                          <label>
-                            Variabilní symbol
-                            <input name="vs" required pattern="[0-9]{1,10}" defaultValue={c.vs || ''} />
-                          </label>
-                          <label>
-                            První den měsíce
-                            <select name="channel" defaultValue={c.channel || 'off'}>
-                              <option value="off">Neposílat</option>
-                              <option value="email">E-mail</option>
-                              <option value="whatsapp">WhatsApp</option>
-                            </select>
-                          </label>
-                          <label>
-                            Kontakt z karty nájemníka
-                            <input
-                              name="contact"
-                              defaultValue={c.contact || ''}
-                              placeholder="E-mail / 420…"
-                            />
-                          </label>
-                          <label>
-                            <input name="consent" type="checkbox" /> Ověřil jsem kontakt i souhlas s tímto
-                            kanálem
-                          </label>
-
-                          <RentIcon type="submit" icon="save" label="Uložit nastavení" disabled={busy} />
-                        </form>
-                        <small>
-                          Po dvou pozdních úhradách ze tří splatných předpisů. Pouze potvrzený zůstatek na
-                          příští měsíc. Vyžaduje zapnutou službu rozesílky.
-                        </small>
-                      </>
-                    )}
+                    {!c.archived && <DeliveryForm contract={c} editable={!!settings && !c.delegated}
+                      busy={busy} saved={savedPreference===c.id} submit={data=>act(c.id,'preference',data)} />}
                   </details>
                 ))}
                 {!list.length && 'Žádné dostupné smlouvy.'}
@@ -1219,6 +1169,7 @@ export default function RentTile({
                     status: <strong className={x.balance ? 'pending' : ''}>{x.status}</strong>,
                     number: x.number,
                     approved_at: approvalTime(x),
+                    deliveryMode: x.deliveryMode,
                     sheet_number: linkCells(x).EL,
                     property_name: x.property_name || '—',
                     owner_name: x.owner_name || '—',
@@ -1386,4 +1337,61 @@ function PaymentFields({bill,correction}:{bill:Bill;correction?:Receipt}) {
       </> : 'Zkontrolujte datum a částku úhrady.'}
     </output>
   </>
+}
+
+
+const deliveryLabels = {
+  manual: 'Ručně',
+  monthly: 'Automaticky každý měsíc',
+  off: 'Nezasílat',
+  legacy: 'Původní režim po dvou zpožděních ze tří',
+}
+function DeliveryForm({contract:c,editable,busy,saved,submit}:{
+  contract:Contract;editable:boolean;busy:boolean;saved:boolean;submit:(p:Record<string,unknown>)=>void
+}) {
+  const [mode,setMode]=useState(c.mailMode || 'manual')
+  const [warning,warn]=useState('')
+  const [changed,dirty]=useState(false)
+  const monthly=mode==='monthly'
+  if(!c.mailMode) return <p role="status">Pro nastavení zasílání je potřeba SQL 142.</p>
+  return <form className="detail-form__section detail-form__grid detail-form__grid--narrow"
+    onChange={()=>{dirty(true);warn('')}}
+    onSubmit={event=>{
+      event.preventDefault()
+      event.stopPropagation()
+      if(!editable || mode==='legacy' || busy)return
+      const data=new FormData(event.currentTarget)
+      const raw=String(data.get('iban')||'').trim()
+      const vs=String(data.get('vs')||'').trim()
+      const iban=raw?czIban(raw):''
+      if((raw||vs) && (!iban||!/^\d{1,10}$/.test(vs)))return warn('Pro QR zadejte ověřený IBAN i variabilní symbol.')
+      submit({mode,tenant:c.tenantKey,iban,vs,contact:String(data.get('contact')||'').trim(),consent:data.has('consent')})
+    }}>
+    <div className="common-actions" style={{gridColumn:'1/-1'}}>
+      <b style={{marginRight:'auto'}}>Zasílání předpisů</b>
+      {editable && <RentIcon icon="save" label="Uložit nastavení zasílání" type="submit" disabled={busy || mode==='legacy'}/>}
+    </div>
+    <label className="detail-form__field">Způsob zasílání
+      <select className="detail-form__input" value={mode} disabled={!editable||busy} onChange={e=>setMode(e.target.value as typeof mode)}>
+        {Object.entries(deliveryLabels).filter(([id])=>id!=='legacy'||c.mailMode==='legacy').map(([id,label])=>
+          <option value={id} key={id}>{label}</option>)}
+      </select>
+    </label>
+    {monthly && <label className="detail-form__field">E-mail z karty nájemníka
+      <input className="detail-form__input" type="email" name="contact" required readOnly={!editable} defaultValue={c.contact?.includes('@')?c.contact:''}/>
+    </label>}
+    {mode!=='off' && <>
+      <label className="detail-form__field">IBAN pronajímatele pro QR
+        <input className="detail-form__input" name="iban" readOnly={!editable} defaultValue={c.iban||''}/>
+      </label>
+      <label className="detail-form__field">Variabilní symbol
+        <input className="detail-form__input" name="vs" readOnly={!editable} defaultValue={c.vs||''}/>
+      </label>
+    </>}
+    {monthly && <small style={{gridColumn:'1/-1'}}>První den v měsíci odešle aktivní služba schválený předpis na další měsíc. Bez ověřeného účtu a VS odejde PDF bez platebního QR.</small>}
+    {monthly && editable && <label style={{gridColumn:'1/-1'}}><input type="checkbox" required name="consent"/> Ověřil jsem e-mail a souhlas se zasíláním.</label>}
+    {mode==='off' && <small>Potvrzení úhrad lze dál odesílat.</small>}
+    {saved && !changed && <span role="status">Nastavení uloženo.</span>}
+    {warning && <span role="alert">{warning}</span>}
+  </form>
 }
