@@ -1,3 +1,4 @@
+import { domesticAccount } from '@/app/lib/statements'
 import { processStatement } from '../statements/process'
 import { createClient } from '@supabase/supabase-js'
 import { timingSafeEqual } from 'node:crypto'
@@ -44,7 +45,7 @@ async function send(row: RequestData, ticket: string, stillValid: () => Promise<
           'Dobrý den,',
           'posíláme předpis na ' + month + '.',
           'Zbývá uhradit ' + amount + ' Kč do ' + date + '.',
-          'IBAN ' + iban,
+          'Číslo účtu ' + domesticAccount(iban),
           'Variabilní symbol ' + vs,
           'QR platbu najdete v příloze. Pokud jste mezitím zaplatili, platbu neopakujte. Pro změnu zasílání kontaktujte pronajímatele.',
         ].join('\n'),

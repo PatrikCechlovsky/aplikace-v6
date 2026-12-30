@@ -175,6 +175,10 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  assert.match(model.describeStatement(s,false).messages.join(' '),/samostatně/)
  row.bonus.debt=0
  const clear=model.describeStatement(s,false).messages.join(' ')
+ assert.match(clear,/Číslo účtu 76327632\/0300/)
+ assert.doesNotMatch(clear,/IBAN|CZ76/)
+ assert.equal(model.domesticAccount('CZ20 0600 0000 0002 8143 2642'),'281432642/0600')
+ assert.equal(model.domesticAccount('CZ65 0800 0000 1920 0014 5399'),'19-2000145399/0800')
  assert.match(clear,/neevidujeme žádný dluh/)
  assert.doesNotMatch(clear,/samostatně|ostatní dluhy/)
  assert.match(model.debtNotice({...s,today:'2027-01-18'},row),/nemáme/)

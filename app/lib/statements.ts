@@ -95,6 +95,13 @@ export function requestAmounts(row: Monthly) {
   const reduced = b?.available ? round(Math.max(0, due - b.amount)) : null
   return { due, reduced }
 }
+export function domesticAccount(iban: string) {
+  const match = /^CZ[0-9]{2}([0-9]{4})([0-9]{6})([0-9]{10})$/.exec(iban.replace(/\s/g, '').toUpperCase())
+  if (!match || !Number(match[3])) throw Error('Ověřte číslo účtu příjemce.')
+  const prefix = Number(match[2])
+  return (prefix ? prefix + '-' : '') + Number(match[3]) + '/' + match[1]
+}
+
 export function debtNotice(s: Source, row: Monthly) {
   const b = row.bonus
   const prefix = 'Ke dni ' + czDate(s.today)
@@ -154,8 +161,8 @@ export function describeStatement(s: Source, annual: boolean) {
           ' · splatnost ' +
           czDate(row.due),
         s.bank
-          ? 'IBAN ' +
-            s.bank.iban +
+          ? 'Číslo účtu ' +
+            domesticAccount(s.bank.iban) +
             ' · VS ' +
             s.bank.vs +
             ' · SS ' +

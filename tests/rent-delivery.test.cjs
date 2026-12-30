@@ -7,6 +7,8 @@ const compile = (file) =>
   ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },
   }).outputText
+const statements = {}
+vm.runInNewContext(compile('app/lib/statements.ts'), { exports: statements, require: () => ({}) })
 const payment = {}
 vm.runInNewContext(compile('app/lib/paymentCode.ts'), { exports: payment })
 for (const channel of ['email', 'whatsapp'])
@@ -54,6 +56,7 @@ for (const channel of ['email', 'whatsapp'])
     }
     const api = {}
     const libs = {
+      '@/app/lib/statements': statements,
       '@supabase/supabase-js': { createClient: () => db },
       '@/app/lib/paymentCode': payment,
       'node:crypto': require('node:crypto'),

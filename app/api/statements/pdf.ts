@@ -3,7 +3,7 @@ import { PDFDocument, rgb, PDFName, PDFString } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { paymentHeading, ink, accent as green, tint } from '../paymentLayout'
 import QRCode from 'qrcode'
-import { advances, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
+import { advances, domesticAccount, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
 import { czDate } from '../../lib/receiptText'
 import { paymentCode } from '../../lib/paymentCode'
 export async function makeStatement(s: Source, annual: boolean, number: string, token?: string) {
@@ -199,8 +199,8 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     label('Příjemce', 39, 650, 10, 150, muted)
     label(s.owner, 39, 671, 12, 165, ink, true)
     if (s.bank) {
-      label('Účet příjemce (IBAN)', 218, 650, 10, 338, muted)
-      label(s.bank.iban.replace(/(.{4})(?=.)/g, '$1 '), 218, 671, 12, 338, ink, true)
+      label('Číslo účtu příjemce', 218, 650, 10, 338, muted)
+      label(domesticAccount(s.bank.iban), 218, 671, 12, 338, ink, true)
     }
     divider(691)
     label('Kontakt pro platby', 39, 718, 10, 330, muted)
