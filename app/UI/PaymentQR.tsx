@@ -1,6 +1,6 @@
 'use client'
 import React, { useEffect, useState } from 'react'
-import { paymentCode, czIban } from '@/app/lib/paymentCode'
+import { paymentCode, czIban, type RentReference } from '@/app/lib/paymentCode'
 
 export default function PaymentQR({
   account,
@@ -8,14 +8,16 @@ export default function PaymentQR({
   vs = '',
   ss = '',
   ks = '',
+  rent,
 }: {
   account: string
   amount: number
   vs?: string
   ss?: string
   ks?: string
+  rent?: RentReference
 }) {
-  const code = paymentCode(account, amount, vs, ss, ks)
+  const code = paymentCode(account, amount, vs, ss, ks, rent)
   const [image, setImage] = useState({ code: '', url: '' })
   const [error, setError] = useState('')
   useEffect(() => {

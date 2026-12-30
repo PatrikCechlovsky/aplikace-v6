@@ -144,22 +144,16 @@ export function describeStatement(s: Source, annual: boolean) {
       ]
     : [
         debtNotice(s, row),
-        'Předpis celkem ' + money(Number(row.rent) + Number(row.services)),
-        'Dosud uhrazeno ' + money(row.paid),
+        row.paid ? 'Předepsáno ' + money(row.rent + row.services) + ' · Uhrazeno ' + money(row.paid) : '',
         b?.earned ? 'Přiznaný bonus ' + money(b.earned) : '',
         b?.blocked ? 'Bonus byl pozastaven. V případě dotazů nás kontaktujte.' : '',
         reduced !== null && b
-          ? 'Do ' +
-            czDate(b.deadline) +
-            ' včetně při splnění podmínek bonusu zbývá ' +
-            money(reduced) +
-            '.' +
-            (b.debt_free && b.debt > 0 ? ' Do stejného dne uhraďte evidovaný dluh samostatně.' : '')
+          ? '\nSe slevou ' + money(b.amount) + ' zaplaťte ' + money(reduced) + ' do ' + czDate(b.deadline) + ' včetně.'
           : '',
-        (reduced !== null ? 'Bez bonusu zbývá ' : 'K úhradě ') +
-          money(due) +
-          ' · splatnost ' +
-          czDate(row.due),
+        (reduced !== null ? 'Bez slevy zaplaťte ' : '\nK úhradě ') + money(due) + ' do ' + czDate(row.due) + '.',
+        reduced !== null && b ? 'Pro slevu rozhoduje datum připsání celé zvýhodněné částky na účet.' +
+          (b.debt_free && b.debt > 0 ? ' Do ' + czDate(b.deadline) + ' uhraďte evidovaný dluh samostatně.' : '') : '',
+        '\nPříjemce platby – ' + s.owner,
         s.bank
           ? 'Číslo účtu ' +
             domesticAccount(s.bank.iban) +

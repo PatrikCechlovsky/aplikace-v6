@@ -131,9 +131,9 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   const body = signedMessage(
     [
       'Dobrý den,',
-      title,
+      annual ? title : 'zasíláme Vám předpis nájemného na ' + title.split(' · ').pop() + ' (' + s.unit + ').',
       messages.join('\n'),
-      'Podrobnosti najdete v přiloženém PDF.',
+      !annual && s.bank ? 'V přiloženém PDF najdete platební údaje a QR kód pro každou možnost úhrady.' : 'Podrobnosti najdete v přiloženém PDF.',
       'S pozdravem\n' + s.owner,
     ].join('\n\n'),
     s.reply,

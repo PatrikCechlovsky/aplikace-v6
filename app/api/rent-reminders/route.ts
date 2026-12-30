@@ -9,6 +9,8 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 const env = process.env
 type RequestData = {
+  owner_name?: string
+  unit_name?: string
   iban: string
   vs: string
   balance: number
@@ -19,7 +21,7 @@ type RequestData = {
 }
 async function send(row: RequestData, ticket: string, stillValid: () => Promise<boolean>) {
   const { iban, vs, balance, due, destination, period } = row
-  const code = paymentCode(iban, Number(balance), vs, period.slice(5, 7) + period.slice(0, 4))
+  const code = paymentCode(iban, Number(balance), vs, period.slice(5, 7) + period.slice(0, 4), '', {recipient:row.owner_name, unit:row.unit_name, period})
   if (!code) throw Error()
   const png = await QRCode.toBuffer(code, { width: 400, errorCorrectionLevel: 'M' })
   const month = period.slice(5, 7) + '/' + period.slice(0, 4)

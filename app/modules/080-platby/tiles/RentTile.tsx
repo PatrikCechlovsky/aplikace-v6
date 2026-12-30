@@ -808,7 +808,7 @@ export default function RentTile({
               b.confirmed &&
               b.balance > 0 &&
               c.iban &&
-              c.vs && <PaymentQR account={c.iban} vs={c.vs} ss={b.period.slice(5,7) + b.period.slice(0,4)} amount={b.balance} />
+              c.vs && <PaymentQR rent={{recipient:b.owner_name,unit:b.unit_name,period:b.period}} account={c.iban} vs={c.vs} ss={b.period.slice(5,7) + b.period.slice(0,4)} amount={b.balance} />
             }
             receipts={
               <PaymentList

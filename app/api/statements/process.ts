@@ -93,13 +93,13 @@ export async function processStatement(
     const code = randomBytes(32).toString('base64url')
     const pdf = await makeStatement(src, annual, number, preview || test ? undefined : code)
     if (preview) return sendPDF(pdf)
-    const subject = (test ? 'TEST – NEPLATIT · ' : '') + summary.title + ' · ' + number
+    const subject = (test ? 'TEST – NEPLATIT · ' : '') + summary.title + (annual ? '' : ' · ' + src.unit) + ' · ' + number
     const body = signedMessage(
       [
         'Dobrý den,',
-        summary.title,
+        annual ? summary.title : 'zasíláme Vám předpis nájemného na ' + summary.title.split(' · ').pop() + ' (' + src.unit + ').',
         summary.messages.join('\n'),
-        'Podrobnosti najdete v přiloženém PDF.',
+        !annual && src.bank ? 'V přiloženém PDF najdete platební údaje a QR kód pro každou možnost úhrady.' : 'Podrobnosti najdete v přiloženém PDF.',
         'S pozdravem\n' + src.owner,
       ].join('\n\n'),
       src.reply,
@@ -144,6 +144,7 @@ export async function processStatement(
           to: [x.to],
           subject,
           text: body,
+          html: annual ? undefined : statementHtml(subject,body),
           attachments: [{ filename: number + '-' + summary.period + '.pdf', content }],
         }),
       })
@@ -160,4 +161,17 @@ export async function processStatement(
       return fail('Výsledek není uložen. Před opakováním zkontrolujte Resend.', 502)
     }
     return Response.json({ state, ticket }, { headers })
+}
+
+
+function statementHtml(subject:string, body:string) {
+  const escape = (v:string) => v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  const rows = body.split('\n').map(line => {
+    if (!line) return '<div style="height:12px"></div>'
+    const card = line.startsWith('Se slevou ') ? '#e2f7ef' :
+      /^(Bez slevy zaplaťte|K úhradě )/.test(line) ? '#eff3f8' : ''
+    return '<div style="margin:3px 0;' + (card ? 'padding:14px;border-radius:10px;font-weight:bold;background:'+card : '') + '">' + escape(line) + '</div>'
+  })
+  return '<div lang="cs" style="max-width:580px;margin:auto;padding:20px;font:16px/1.5 Arial,sans-serif;color:#14263f"><b style="color:#05655e">homeberry</b><h2 style="font-size:20px">' +
+    escape(subject) + '</h2>' + rows.join('') + '</div>'
 }

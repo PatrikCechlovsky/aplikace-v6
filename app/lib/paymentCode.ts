@@ -22,7 +22,17 @@ export function czIban(account: string) {
   const bban = m[3] + prefix + base
   return 'CZ' + String(98 - mod97(bban + '123500')).padStart(2, '0') + bban
 }
-export function paymentCode(account: string, amount: number, vs = '', ss = '', ks = '') {
+export type RentReference = { recipient?: string; unit?: string; period: string }
+
+function qrField(value: string, max: number) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+    .replace(/[^A-Z0-9 .+/:$-]/g, ' ').replace(/ +/g, ' ').trim().slice(0, max).trim()
+}
+
+export function paymentCode(account: string, amount: number, vs = '', ss = '', ks = '', rent?: RentReference) {
+  const name = qrField(rent?.recipient || '', 35)
+  const unit = (rent?.unit || '').replace(/^Apartmán č\.\s*(\d+)$/i, 'A$1')
+  const message = rent && qrField('NAJEM ' + rent.period.slice(5,7) + '/' + rent.period.slice(0,4) + ' ' + unit, 60)
   const iban = czIban(account)
   const cents = Math.round(amount * 100)
   if (
@@ -42,6 +52,8 @@ export function paymentCode(account: string, amount: number, vs = '', ss = '', k
     'ACC:' + iban,
     'AM:' + (cents / 100).toFixed(2),
     'CC:CZK',
+    name && 'RN:' + name,
+    message && 'MSG:' + message,
     vs && 'X-VS:' + vs,
     ss && 'X-SS:' + ss,
     ks && 'X-KS:' + ks,

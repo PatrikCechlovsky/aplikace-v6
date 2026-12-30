@@ -145,7 +145,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
       center(money(value), 320, 25)
       center(discount ? 'Připsat do ' + date(row.bonus!.deadline) : 'Splatnost ' + date(row.due), 346, 12)
       if (s.bank && value > 0) {
-        const code = paymentCode(s.bank.iban, value, s.bank.vs, ss)
+        const code = paymentCode(s.bank.iban, value, s.bank.vs, ss, '', {recipient:s.owner, unit:s.unit, period:row.period})
         if (!code) throw Error('Ověřte platební údaje.')
         await qr(code, x + w / 2 - 72, 481, 144)
         label(token ? 'QR PLATBA' : 'NÁHLED • NEPLATIT', x, 521, 8, w, muted, false, true)
