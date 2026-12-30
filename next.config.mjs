@@ -19,6 +19,13 @@ const nextConfig = {
   // Zamezit výpisům dat z aplikačních komponent i v lokálním Next.js.
   compiler: { removeConsole: true },
   
+  async rewrites() {
+    return { beforeFiles: [{
+      source: '/',
+      has: [{ type: 'host', value: '(?:www[.])?homeberry[.]cz' }],
+      destination: '/homeberry',
+    }] }
+  },
   // Security headers
   async headers() {
     return [

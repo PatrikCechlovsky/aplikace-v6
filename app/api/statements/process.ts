@@ -1,6 +1,6 @@
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import { type Source, describeStatement, serviceItems, type Item } from '../../lib/statements'
-import { signedMessage } from '../../lib/receiptText'
+import { signedMessage, homeberryUrl } from '../../lib/receiptText'
 import { makeStatement } from './pdf'
 const headers = { 'Cache-Control': 'private, no-store' }
 const fail = (error: string, status = 400) => Response.json({ error }, { status, headers })
@@ -167,6 +167,7 @@ export async function processStatement(
 function statementHtml(subject:string, body:string) {
   const escape = (v:string) => v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
   const rows = body.split('\n').map(line => {
+    if (line === homeberryUrl) return '<a style="color:#05655e" href="' + homeberryUrl + '">Poznat Homeberry →</a>'
     if (!line) return '<div style="height:12px"></div>'
     const card = line.startsWith('Se slevou ') ? '#e2f7ef' :
       /^(Bez slevy zaplaťte|K úhradě )/.test(line) ? '#eff3f8' : ''

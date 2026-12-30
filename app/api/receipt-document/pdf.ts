@@ -1,9 +1,9 @@
 declare const HB_RECEIPT_FONT: string
-import { paymentHeading, paymentSummary, ink, accent, grey } from '../paymentLayout'
+import { brandFooter, paymentHeading, paymentSummary, ink, accent, grey } from '../paymentLayout'
 import QRCode from 'qrcode'
 import { PDFName, PDFString, PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { czAmount, czDate, periodLabel, methodLabel, type ReceiptSource } from '../../lib/receiptText'
+import { homeberryUrl, czAmount, czDate, periodLabel, methodLabel, type ReceiptSource } from '../../lib/receiptText'
 export async function renderReceipt(s: ReceiptSource, num: string, issued: string, token?: string) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
@@ -63,5 +63,6 @@ export async function renderReceipt(s: ReceiptSource, num: string, issued: strin
   page.drawLine({ start: { x: 343, y: 114 }, end: { x: 547, y: 114 }, thickness: 0.6, color: grey })
   text('Podpis příjemce', 392, 96, 10, grey)
   text('Homeberry   /   ' + num, 48, 46, 9, accent)
+  brandFooter(page, font, homeberryUrl)
   return Buffer.from(await pdf.save())
 }

@@ -1,0 +1,120 @@
+.page {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: #fafbf8;
+  color: #112f46;
+  font:
+    17px/1.6 system-ui,
+    sans-serif;
+}
+.wrap {
+  width: min(1080px, 89%);
+  margin: auto;
+}
+.page header,
+.page section,
+.info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5%;
+}
+.page header {
+  padding: 24px 0;
+  border-bottom: 1px solid #d5e4df;
+}
+.page strong {
+  font-size: 27px;
+  letter-spacing: -1.6px;
+}
+.page span,
+.page a,
+.page summary {
+  color: #006958;
+}
+.page a,
+.page summary {
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  font-size: 16px;
+}
+.page a:hover,
+.page summary:hover {
+  text-decoration: underline;
+}
+.page section {
+  padding: 62px 0;
+}
+.page svg {
+  width: 39%;
+  flex-shrink: 0;
+}
+.page h1 {
+  font-size: clamp(34px, 5vw, 64px);
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  margin: 0;
+}
+.page p {
+  color: #415566;
+  max-width: 510px;
+  margin: 16px 0 22px;
+}
+.page .action {
+  display: inline-block;
+  background: #006958;
+  color: white;
+  padding: 13px 22px;
+  border-radius: 12px;
+}
+.info {
+  align-items: flex-start;
+  border-top: 1px solid #d5e4df;
+  padding: 34px 0;
+}
+.info article {
+  flex: 1;
+}
+.page h2 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.page details {
+  padding: 10px 0;
+  border-top: 1px solid #d5e4df;
+}
+.page footer {
+  padding: 22px 0;
+  border-top: 1px solid #d5e4df;
+  font-size: 14px;
+  color: #415566;
+}
+@media (max-width: 700px) {
+  .page section,
+  .info {
+    display: block;
+  }
+  .page section {
+    padding: 38px 0 18px;
+  }
+  .page svg {
+    display: block;
+    width: 60%;
+    margin: 20px auto 0;
+  }
+  .page header {
+    padding: 16px 0;
+  }
+  .page strong {
+    font-size: 23px;
+  }
+  .page a {
+    font-size: 15px;
+  }
+  .info article + article {
+    margin-top: 32px;
+  }
+}

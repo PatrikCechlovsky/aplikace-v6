@@ -41,7 +41,7 @@ test('Potvrzení • české PDF, bezpečný název a předmět', async () => {
   const bytes = await pdf.renderReceipt(sample, 'P1', '26.05.2026')
   const signed=await pdf.renderReceipt(sample,'P1','26.05.2026','a'.repeat(43))
   const parsed=await require('pdf-lib').PDFDocument.load(signed)
-  assert.equal(parsed.getPage(0).node.Annots().size(),1)
+  assert.equal(parsed.getPage(0).node.Annots().size(),2)
   assert.equal(bytes.slice(0, 4).toString(), '%PDF')
   assert.equal((await require('pdf-lib').PDFDocument.load(bytes)).getPageCount(), 1)
 })
@@ -195,7 +195,7 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  assert.match(codes[1],/AM:38000.00/)
  assert.equal(monthly.getPageCount(),1)
  assert.match(monthly.getTitle(),/Předpis platby/)
- assert.equal(monthly.getPage(0).node.Annots().size(),1)
+ assert.equal(monthly.getPage(0).node.Annots().size(),2)
  assert.ok((await pdf.makeStatement({...s,bank:null},false,'P2','abc')).length>500)
  row.bonus.available=false
  row.bonus.earned=800

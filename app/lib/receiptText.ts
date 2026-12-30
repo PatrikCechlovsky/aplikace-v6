@@ -66,6 +66,8 @@ export function signedMessage(body: string, contact: PaymentReply) {
       ? 'V případě dotazů k platbě můžete odpovědět na tento e-mail.'
       : 'Na tento e-mail prosím neodpovídejte.',
     ['Kontakt pro platby', contact.name, contact.email, contact.phone].filter(Boolean).join('\n'),
-    'Tento e-mail byl vytvořen prostřednictvím systému Homeberry.',
+    'Homeberry · Jednodušší správa pronájmů\n' + homeberryUrl,
   ].join('\n\n')
 }
+
+export const homeberryUrl = 'https://aplikace-v6.vercel.app/homeberry'

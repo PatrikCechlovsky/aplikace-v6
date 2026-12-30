@@ -1,10 +1,10 @@
 declare const HB_RECEIPT_FONT: string
 import { PDFDocument, rgb, PDFName, PDFString } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { paymentHeading, ink, accent as green, tint } from '../paymentLayout'
+import { brandFooter, paymentHeading, ink, accent as green, tint } from '../paymentLayout'
 import QRCode from 'qrcode'
 import { advances, domesticAccount, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
-import { czDate } from '../../lib/receiptText'
+import { homeberryUrl, czDate } from '../../lib/receiptText'
 import { paymentCode } from '../../lib/paymentCode'
 export async function makeStatement(s: Source, annual: boolean, number: string, token?: string) {
   const { title, messages, row, year } = describeStatement(s, annual)
@@ -220,6 +220,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
       page.node.set(PDFName.of('Annots'), pdf.context.obj([pdf.context.register(action)]))
     }
     label('Homeberry   /   ' + number, 39, 810, 9, 350, green, true)
+    brandFooter(page, font, homeberryUrl)
     return Buffer.from(await pdf.save())
   }
   heading()
@@ -309,5 +310,6 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
   line('Stav k ' + czDate(s.today) + ' · částky v Kč', 10, false, 148, 390)
   y = 46
   line('Homeberry   /   ' + number, 9, true, 48)
+  brandFooter(page, font, homeberryUrl)
   return Buffer.from(await pdf.save())
 }
