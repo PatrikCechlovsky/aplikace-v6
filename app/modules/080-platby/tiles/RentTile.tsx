@@ -223,7 +223,7 @@ export default function RentTile({
   onRegisterCommonActionsState,
   onRegisterCommonActionHandler,
 }: Props) {
-  const [quick, chooseQuick] = useState<'pay'|'statements'|'document'|'table'|null>(null)
+  const [quick, chooseQuick] = useState<'late'|'soon'|'pay'|'statements'|'document'|'table'|null>(null)
   const [quickSearch, setQuickSearch] = useState('')
   const [quickMonth, setQuickMonth] = useState('')
   const compact = mobilePayments && quick !== 'table' && !planBill && !unitId && !embedded
@@ -495,19 +495,42 @@ export default function RentTile({
       ['document','Potvrzení o platbě','Vybrat úhradu, vystavit nebo odeslat PDF','file'],
     ] as const
     const normalize = (value:string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-    const matches = (board?.bills || []).filter(item => documentsAllowed(item) && item.confirmed && item.valid && !item.archived &&
+    const now = today()
+    const week = new Date(Date.parse(now) + 7 * 86400000).toISOString().slice(0,10)
+    const eligible = (board?.bills || []).filter(item =>
+      documentsAllowed(item) && item.confirmed && !item.archived &&
+      board?.contracts.some(contract => contract.id === item.contract_id))
+    const pending = eligible.filter(item => !item.settled && item.balance > 0 && item.due)
+    const queues = [
+      { key:'late', label:'Po splatnosti', rows:pending.filter(item => item.due < now) },
+      { key:'soon', label:'Do 7 dnů', rows:pending.filter(item => item.due >= now && item.due < week) },
+    ] as const
+    const queue = queues.find(group => group.key === quick)
+    const matches = (queue?.rows || eligible).filter(item =>
       item.period.startsWith(quickMonth) &&
       normalize([item.unit_name,item.tenant_name,item.cislo_smlouvy].join(' ')).includes(normalize(quickSearch.trim())) &&
       (quick === 'document' ? item.history?.length : item.balance>0 && (quick!=='pay' || !item.settled)))
+    if (queue) matches.sort((a,b) => a.due.localeCompare(b.due) || a.unit_name.localeCompare(b.unit_name,'cs',{numeric:true}))
+    const total = (rows:Bill[]) => money(rows.reduce((sum,item) => sum + Math.round(item.balance*100),0)/100)
     return <section className="hb-quick">
       <header>
         {quick && <button type="button" onClick={()=>chooseQuick(null)}>‹ Platby</button>}
-        <h2>{actions.find(a=>a[0]===quick)?.[1] || 'Platby'}</h2>
+        <h2>{queue?.label || actions.find(a=>a[0]===quick)?.[1] || 'K vyřízení'}</h2>
+        <button type="button" className="hb-quick-refresh" aria-label="Obnovit" title="Obnovit" disabled={busy} onClick={()=>run('rentReload')}>{getIcon('refresh')}</button>
       </header>
       {error && <p role="alert">{error}</p>}
+      {!board && !error && <p role="status">Načítám…</p>}
       {!quick ? <>
+        {board && writable && !error && <div className="hb-queues">
+          {queues.map(group => <button key={group.key} type="button" data-kind={group.key}
+            onClick={()=>{chooseQuick(group.key);setQuickMonth('');setQuickSearch('')}}>
+            <span>{group.label} <b>{group.rows.length}</b></span>
+            <strong>{total(group.rows)}</strong>
+            <small>{group.key==='late'?'Zbývá uhradit':'Od dneška včetně'}</small>
+          </button>)}
+        </div>}
         {actions.map(([key,title,description,icon])=>
-          <button key={key} type="button" onClick={()=>{const [y,m] = today().split('-').map(Number)
+          <button className="hb-quick-action" key={key} type="button" onClick={()=>{const [y,m] = today().split('-').map(Number)
             chooseQuick(key)
             setQuickMonth(key === 'statements' ? new Date(Date.UTC(y,m,1)).toISOString().slice(0,7) : '')
             setQuickSearch('')}}>
@@ -518,14 +541,15 @@ export default function RentTile({
       </> : <>
         <input type="search" aria-label="Nájemník nebo jednotka" placeholder="Nájemník, jednotka nebo smlouva" value={quickSearch} onChange={e=>setQuickSearch(e.target.value)} />
         <label>Období <input type="month" value={quickMonth} onChange={e=>setQuickMonth(e.target.value)} /></label>
-        {!board && !error && <p role="status">Načítám…</p>}
+        {queue && <strong role="status">Zbývá uhradit · {matches.length} · {total(matches)}</strong>}
         {board && !matches.length && <p>Žádné odpovídající {quick==='document'?'úhrady':'schválené předpisy k úhradě'}.</p>}
         {matches.map(item => (quick==='document' ? item.history || [] : [null]).map(r =>
           <button type="button" key={r?.id || item.id} onClick={()=>{
-            inspect(item.id,quick)
+            inspect(item.id,quick==='late'||quick==='soon'?'view':quick)
             if(r) setReceipt(r.id)
           }}>
             <span><b>{item.tenant_name}</b><small>{item.unit_name} · {item.period.slice(5,7)}/{item.period.slice(0,4)}</small>
+              {queue && item.paid>0 && <small>Částečně uhrazeno · {money(item.paid)}</small>}
               <small>{r ? 'Přijato '+fmt(r.date)+' · '+(methods[r.method||'']||'Neuvedeno') : 'Splatnost '+fmt(item.due)}</small></span>
             <b>{money(r?.amount ?? item.balance)}</b>
           </button>))}

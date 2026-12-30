@@ -179,3 +179,27 @@
 .hb-quick small { display:block; margin-top:4px; font-size:.88rem; }
 .hb-quick button:active { background:color-mix(in srgb,currentColor 10%,transparent); }
 .hb-quick label input { flex:1; }
+
+.hb-quick { align-content:start; }
+.hb-quick .hb-quick-refresh { margin-left:auto; justify-content:center; min-width:44px; }
+.hb-queues {
+  display:grid;
+  gap:10px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));
+}
+.hb-queues button {
+  display:block;
+  text-align:left;
+  padding:13px 10px;
+  background:color-mix(in srgb,#119b82 10%,var(--color-sidebar-bg,transparent));
+  border-color:color-mix(in srgb,#119b82 45%,transparent);
+}
+.hb-queues button[data-kind=late] {
+  background:color-mix(in srgb,#ea8744 11%,var(--color-sidebar-bg,transparent));
+  border-color:color-mix(in srgb,#ea8744 50%,transparent);
+}
+.hb-queues span { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:.88rem; }
+.hb-queues span b { padding:2px 6px; border-radius:12px; background:color-mix(in srgb,currentColor 9%,transparent); }
+.hb-queues strong { display:block; margin-top:12px; font-size:clamp(15px,4.3vw,21px); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.hb-quick .hb-quick-action > span:first-child { padding:10px; border-radius:12px; background:color-mix(in srgb,#119b82 11%,transparent); }
+.hb-quick .hb-quick-action::after { content:'›'; margin-left:auto; font-size:1.35rem; }
