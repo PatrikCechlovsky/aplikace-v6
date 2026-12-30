@@ -95,6 +95,27 @@ export function requestAmounts(row: Monthly) {
   const reduced = b?.available ? round(Math.max(0, due - b.amount)) : null
   return { due, reduced }
 }
+export function debtNotice(s: Source, row: Monthly) {
+  const b = row.bonus
+  const prefix = 'Ke dni ' + czDate(s.today)
+  const prior = s.rows.filter((r) => r.period < row.period)
+  if (prior.some((r) => !r.valid || !r.due || !Number.isFinite(r.balance)))
+    return prefix + ' nemáme kompletní údaje o předchozích platbách.'
+  // Výpočet bonusu sleduje starší předpisy jen do termínu slevy.
+  if (b && s.today <= b.deadline && Number.isFinite(b.debt)) {
+    if (b.debt > 0) return prefix + ' evidujeme dluh z předchozích plateb ' + money(b.debt) + '.'
+    if (prior.some((r) => r.due < s.today && r.balance > 0))
+      return prefix + ' je třeba ověřit stav předchozích plateb.'
+    if (!prior.some((r) => r.balance < 0)) return prefix + ' neevidujeme žádný dluh po splatnosti.'
+  }
+  if (!prior.length) return prefix + ' nemáme v tomto roce starší předpis k porovnání.'
+  const overdue = prior.filter((r) => r.due < s.today).reduce((sum, r) => sum + Math.max(0, r.balance), 0)
+  const credit = prior.reduce((sum, r) => sum + Math.max(0, -r.balance), 0)
+  const scope = prefix + ' u této jednotky za rok ' + s.year
+  if (overdue) return scope + ' evidujeme dluh po splatnosti ' + money(round(overdue)) + '.'
+  if (credit) return scope + ' evidujeme přeplatek ' + money(round(credit)) + '.'
+  return scope + ' neevidujeme dluh po splatnosti.'
+}
 export function describeStatement(s: Source, annual: boolean) {
   const row = s.rows.find((r) => r.id === s.target)!
   const year = annualResult(s)
@@ -115,27 +136,32 @@ export function describeStatement(s: Source, annual: boolean) {
         result === 0 ? 'Vyrovnáno' : (result > 0 ? 'Přeplatek ' : 'Nedoplatek ') + money(Math.abs(result)),
       ]
     : [
-        'Stav ke dni ' + czDate(s.today),
+        debtNotice(s, row),
         'Předpis celkem ' + money(Number(row.rent) + Number(row.services)),
         'Dosud uhrazeno ' + money(row.paid),
         b?.earned ? 'Přiznaný bonus ' + money(b.earned) : '',
         b?.blocked ? 'Bonus byl pozastaven. V případě dotazů nás kontaktujte.' : '',
-        b?.available && b.debt_free && b.debt > 0
-          ? 'K termínu kontroly evidujeme další dluh ' + money(b.debt) + '. Tento dluh uhraďte samostatně.'
-          : '',
         reduced !== null && b
           ? 'Do ' +
             czDate(b.deadline) +
             ' včetně při splnění podmínek bonusu zbývá ' +
             money(reduced) +
             '.' +
-            (b.debt_free ? ' Do stejného dne je nutné vyrovnat i ostatní dluhy.' : '')
+            (b.debt_free && b.debt > 0 ? ' Do stejného dne uhraďte evidovaný dluh samostatně.' : '')
           : '',
         (reduced !== null ? 'Bez bonusu zbývá ' : 'K úhradě ') +
           money(due) +
           ' · splatnost ' +
           czDate(row.due),
-        s.bank ? 'IBAN ' + s.bank.iban + ' · VS ' + s.bank.vs + ' · SS ' + row.period.slice(5, 7) + row.period.slice(0, 4) : 'Platbu prosím proveďte způsobem sjednaným ve smlouvě. Platební QR není přiložen.',
+        s.bank
+          ? 'IBAN ' +
+            s.bank.iban +
+            ' · VS ' +
+            s.bank.vs +
+            ' · SS ' +
+            row.period.slice(5, 7) +
+            row.period.slice(0, 4)
+          : 'Platbu prosím proveďte způsobem sjednaným ve smlouvě. Platební QR není přiložen.',
       ]
   return { kind, period, title, messages: messages.filter(Boolean), amount: annual ? result : due, row, year }
 }

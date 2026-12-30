@@ -172,6 +172,13 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  const s={today:'2027-01-01',target:'a',unit:'Byt',owner:'Majitel',tenant:'Nájemník',bank:{iban:'CZ7603000000000076327632',vs:'001'},year:2027,rows:[row],items:[{name:'Voda',include:true,cost:'7000',quantity:'',price:''}]}
  assert.equal(model.requestAmounts(row).reduced,37200)
  assert.match(model.describeStatement(s,false).messages.join(' '),/dluh/)
+ assert.match(model.describeStatement(s,false).messages.join(' '),/samostatně/)
+ row.bonus.debt=0
+ const clear=model.describeStatement(s,false).messages.join(' ')
+ assert.match(clear,/neevidujeme žádný dluh/)
+ assert.doesNotMatch(clear,/samostatně|ostatní dluhy/)
+ assert.match(model.debtNotice({...s,today:'2027-01-18'},row),/nemáme/)
+ assert.match(model.debtNotice({...s,rows:[{...row,period:'2027-01-01',valid:false},row]},row),/nemáme kompletní/)
  const monthly=await require('pdf-lib').PDFDocument.load(await pdf.makeStatement(s,false,'P1','abc'))
  assert.equal(codes.length,2)
  for(const code of codes) assert.match(code,/X-VS:001\*X-SS:022027$/)

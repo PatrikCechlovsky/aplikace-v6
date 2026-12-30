@@ -1,10 +1,10 @@
 declare const HB_RECEIPT_FONT: string
 import { PDFDocument, rgb, PDFName, PDFString } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { paymentHeading, paymentSummary, ink, accent as green, tint } from '../paymentLayout'
+import { paymentHeading, ink, accent as green, tint } from '../paymentLayout'
 import QRCode from 'qrcode'
-import { advances, describeStatement, requestAmounts, type Source } from '../../lib/statements'
-import { czDate, czAmount } from '../../lib/receiptText'
+import { advances, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
+import { czDate } from '../../lib/receiptText'
 import { paymentCode } from '../../lib/paymentCode'
 export async function makeStatement(s: Source, annual: boolean, number: string, token?: string) {
   const { title, messages, row, year } = describeStatement(s, annual)
@@ -20,15 +20,10 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     page.drawText(v, { x, y, size: fit, font, color: accent ? green : ink })
   }
   function heading() {
-    paymentHeading(page, font, number, annual ? title : title.replace('Předpis platby · ', 'Předpis nájmu na '))
+    paymentHeading(page, font, number, title)
     y = 730
     line(s.unit + '    ·    ' + s.tenant + '    /    ' + s.owner)
     y -= 28
-    if (!annual) {
-      const { due, reduced } = requestAmounts(row)
-      paymentSummary(page, font, reduced === null ? 'K ÚHRADĚ' : 'K ÚHRADĚ BEZ BONUSU', czAmount(due), 'Splatnost ' + czDate(row.due))
-      y = 605
-    }
   }
   function next() {
     page = pdf.addPage([595, 842])
@@ -51,7 +46,182 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     })
     y -= 22
   }
+  const qr = async (value: string, x: number, top: number, size: number) => {
+    const image = await pdf.embedPng(await QRCode.toBuffer(value, { width: 500, margin: 4 }))
+    page.drawImage(image, { x, y: top - size, width: size, height: size })
+  }
   pdf.setTitle(title + ' · ' + number)
+  if (!annual) {
+    const { due, reduced } = requestAmounts(row)
+    const muted = rgb(0.31, 0.4, 0.5),
+      rule = rgb(0.83, 0.88, 0.92)
+    const money = (v: number) =>
+      v.toLocaleString('cs-CZ', {
+        minimumFractionDigits: Number.isInteger(v) ? 0 : 2,
+        maximumFractionDigits: 2,
+      }) + ' Kč'
+    const date = (d: string) => d.split('-').reverse().map(Number).join('. ')
+    const ss = row.period.slice(5, 7) + row.period.slice(0, 4)
+    const label = (
+      value: string,
+      x: number,
+      top: number,
+      size: number,
+      width: number,
+      color = ink,
+      strong = false,
+      center = false,
+    ) => {
+      const text = value.replace(/\s+/g, ' ')
+      const fit = Math.min(size, width / Math.max(0.01, font.widthOfTextAtSize(text, 1)))
+      if (fit < 6) throw Error('Příliš dlouhý údaj v PDF.')
+      const left = x + (center ? (width - font.widthOfTextAtSize(text, fit)) / 2 : 0)
+      page.drawText(text, { x: left, y: 842 - top, size: fit, font, color })
+      if (strong) page.drawText(text, { x: left + fit * 0.032, y: 842 - top, size: fit, font, color })
+      return left + font.widthOfTextAtSize(text, fit)
+    }
+    const divider = (top: number) => {
+      page.drawLine({
+        start: { x: 39, y: 842 - top },
+        end: { x: 556, y: 842 - top },
+        color: rule,
+        thickness: 1,
+      })
+    }
+    const brand = label('home', 39, 46, 17, 90, ink, true)
+    label('berry', brand, 46, 17, 90, green, true)
+    label(
+      number === 'NÁHLED' ? 'NÁHLED • NEPLATIT' : number,
+      366,
+      45,
+      10,
+      190,
+      token ? muted : rgb(0.68, 0.27, 0.04),
+      true,
+      true,
+    )
+    const end = label('Předpis nájmu ', 39, 100, 24, 235, ink, true)
+    label('na ' + title.split(' · ').pop(), end, 100, 24, 556 - end, green, true)
+    label(s.unit + '   /   ' + s.tenant, 39, 127, 12, 517, muted)
+    divider(148)
+    label(
+      row.paid ? 'Zbývá uhradit' : reduced === null ? 'Celkem k úhradě' : 'Celkem před slevou',
+      39,
+      169,
+      10,
+      185,
+      muted,
+    )
+    label(money(due), 39, 191, 16, 190, ink, true)
+    if (s.bank) {
+      label('Variabilní symbol', 259, 169, 10, 150, muted)
+      label(s.bank.vs, 259, 191, 13, 150, ink, true)
+      label('Specifický symbol', 446, 169, 10, 110, muted)
+      label(ss, 446, 191, 13, 110, ink, true)
+    }
+    divider(209)
+    label(reduced === null ? 'Údaje k úhradě' : 'Vyberte jednu možnost úhrady', 39, 240, 14, 517, ink, true)
+    const cards = reduced === null ? [due] : [reduced, due]
+    for (let index = 0; index < cards.length; index++) {
+      const value = cards[index]
+      const discount = cards.length === 2 && index === 0
+      const color = discount ? green : ink
+      const x = 39 + index * 266,
+        w = cards.length === 1 ? 517 : 251
+      const h = s.bank ? 275 : 130
+      page.drawSvgPath(
+        `M14 0 H${w - 14} Q${w} 0 ${w} 14 V${h - 14} Q${w} ${h} ${w - 14} ${h} H14 Q0 ${h} 0 ${h - 14} V14 Q0 0 14 0 Z`,
+        {
+          x,
+          y: 585,
+          color: discount ? rgb(0.89, 0.97, 0.94) : rgb(0.957, 0.968, 0.98),
+          borderWidth: 0.8,
+          borderColor: discount ? rgb(0.29, 0.8, 0.64) : rule,
+        },
+      )
+      const center = (v: string, t: number, size: number) =>
+        label(v, x + 9, t, size, w - 18, color, true, true)
+      center(discount ? 'S bonusem ' + money(row.bonus!.amount) : 'Běžná úhrada', 286, 12)
+      center(money(value), 320, 25)
+      center(discount ? 'Připsat do ' + date(row.bonus!.deadline) : 'Splatnost ' + date(row.due), 346, 12)
+      if (s.bank && value > 0) {
+        const code = paymentCode(s.bank.iban, value, s.bank.vs, ss)
+        if (!code) throw Error('Ověřte platební údaje.')
+        await qr(code, x + w / 2 - 72, 481, 144)
+        label(token ? 'QR PLATBA' : 'NÁHLED • NEPLATIT', x, 521, 8, w, muted, false, true)
+      }
+    }
+    if (!s.bank)
+      label(
+        'Platbu proveďte způsobem sjednaným ve smlouvě. Platební QR není přiložen.',
+        39,
+        420,
+        11,
+        517,
+        muted,
+      )
+    label(debtNotice(s, row), 39, 557, 11, 517, ink, true)
+    if (reduced !== null) {
+      label(
+        'Pro získání bonusu musí být celá zvýhodněná částka připsána na účet včas.',
+        39,
+        578,
+        10,
+        517,
+        muted,
+      )
+      if (row.bonus?.debt_free && row.bonus.debt > 0)
+        label(
+          'Do ' + date(row.bonus.deadline) + ' vyrovnejte také evidovaný dluh samostatnou platbou.',
+          39,
+          597,
+          10,
+          517,
+          muted,
+        )
+    } else if (row.bonus?.blocked)
+      label('Bonus byl pozastaven. V případě dotazů nás kontaktujte.', 39, 578, 10, 517, muted)
+    if (row.paid)
+      label(
+        'Předpis ' +
+          money(row.rent + row.services) +
+          '   ·   Uhrazeno ' +
+          money(row.paid) +
+          '   ·   Přiznaný bonus ' +
+          money(row.bonus?.earned || 0),
+        39,
+        616,
+        10,
+        517,
+        muted,
+      )
+    divider(630)
+    label('Příjemce', 39, 650, 10, 150, muted)
+    label(s.owner, 39, 671, 12, 165, ink, true)
+    if (s.bank) {
+      label('Účet příjemce (IBAN)', 218, 650, 10, 338, muted)
+      label(s.bank.iban.replace(/(.{4})(?=.)/g, '$1 '), 218, 671, 12, 338, ink, true)
+    }
+    divider(691)
+    label('Kontakt pro platby', 39, 718, 10, 330, muted)
+    label(s.reply?.name || s.owner, 39, 741, 12, 330, ink, true)
+    label([s.reply?.email, s.reply?.phone].filter(Boolean).join('   ·   '), 39, 763, 10, 345, muted)
+    if (token) {
+      const link = 'https://aplikace-v6.vercel.app/overeni#' + token
+      await qr(link, 442, 143, 96)
+      label('Ověřit původ dokumentu', 415, 810, 9, 150, green, true, true)
+      const action = pdf.context.obj({
+        Type: 'Annot',
+        Subtype: 'Link',
+        Rect: [415, 25, 565, 143],
+        Border: [0, 0, 0],
+        A: { S: 'URI', URI: PDFString.of(link) },
+      })
+      page.node.set(PDFName.of('Annots'), pdf.context.obj([pdf.context.register(action)]))
+    }
+    label('Homeberry   /   ' + number, 39, 810, 9, 350, green, true)
+    return Buffer.from(await pdf.save())
+  }
   heading()
   if (annual) {
     const n = (v: number) => v.toLocaleString('cs-CZ', { minimumFractionDigits: 2 })
@@ -107,15 +277,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     y -= 12
     if (y < 290) next()
   }
-  // Částky a termíny jsou už přímo u QR. Ponechat podmínky slevy a stav úhrad.
-  const details = annual || !s.bank ? messages : [
-    'Předpis celkem ' + czAmount(row.rent + row.services) + '   ·   Uhrazeno ' + czAmount(row.paid),
-    'IBAN ' + s.bank.iban + '   ·   VS ' + s.bank.vs + '   ·   SS ' + row.period.slice(5,7) + row.period.slice(0,4),
-    ...messages.filter(m => /^(Přiznaný bonus|Bonus byl|K termínu)/.test(m)),
-    row.bonus?.available && row.bonus.debt_free ? 'Pro slevu vyrovnejte do termínu slevy i všechny ostatní dluhy.' : '',
-    s.reply?.email ? 'Kontakt pro platby  ' + s.reply.email : '',
-  ].filter(Boolean)
-  for (const message of details) {
+  for (const message of messages) {
     let part = ''
     for (const word of message.split(' ')) {
       const candidate = part ? part + ' ' + word : word
@@ -127,33 +289,6 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     }
     line(part, 11)
     y -= 24
-  }
-  const qr = async (value: string, x: number, top: number, size: number) => {
-    const image = await pdf.embedPng(await QRCode.toBuffer(value, { width: 500, margin: 4 }))
-    page.drawImage(image, { x, y: top - size, width: size, height: size })
-  }
-  if (!annual && s.bank) {
-    const { due, reduced } = requestAmounts(row)
-    let x = 40
-    if (y < 414) throw Error('Příliš dlouhé údaje předpisu.')
-    for (const [label, value] of [
-      ['S bonusem', reduced],
-      [reduced === null ? 'K úhradě' : 'Bez bonusu', due],
-    ] as const) {
-      if (!value) continue
-      const code = paymentCode(s.bank.iban, value, s.bank.vs, row.period.slice(5, 7) + row.period.slice(0, 4))
-      if (!code) throw Error('Ověřte platební údaje.')
-      const discounted = label === 'S bonusem'
-      const width = reduced === null ? 515 : 254
-      page.drawRectangle({ x, y: 170, width, height: 245, color: discounted ? tint : rgb(.955,.965,.98) })
-      const left = x + width / 2 - 85
-      y = 390
-      line(label + ' do ' + czDate(discounted ? row.bonus!.deadline : row.due), 12, discounted, left, 180)
-      y -= 24
-      line(czAmount(value), 18, discounted, left, 180)
-      await qr(code, left, y - 10, 170)
-      x += 260
-    }
   }
   y = 145
   if (token) {
