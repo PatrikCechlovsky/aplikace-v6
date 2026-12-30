@@ -171,9 +171,11 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  const row={id:'a',period:'2027-02-01',due:'2027-01-25',rent:30000,services:8000,paid:0,balance:38000,valid:true,bonus:{amount:800,earned:0,available:true,deadline:'2027-01-17',debt_free:true,debt:2000},lines:[{name:'Voda',amount:8000}]}
  const s={today:'2027-01-01',target:'a',unit:'Byt',owner:'Majitel',tenant:'Nájemník',bank:{iban:'CZ7603000000000076327632',vs:'001'},year:2027,rows:[row],items:[{name:'Voda',include:true,cost:'7000',quantity:'',price:''}]}
  assert.equal(model.requestAmounts(row).reduced,37200)
+ s.previous={overdue:2000,credit:0,count:1,incomplete:false}
  assert.match(model.describeStatement(s,false).messages.join(' '),/dluh/)
  assert.match(model.describeStatement(s,false).messages.join(' '),/samostatně/)
  row.bonus.debt=0
+ s.previous.overdue=0
  const clear=model.describeStatement(s,false).messages.join(' ')
  assert.match(clear,/Číslo účtu 76327632\/0300/)
  assert.doesNotMatch(clear,/IBAN|CZ76/)
@@ -181,8 +183,13 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  assert.equal(model.domesticAccount('CZ65 0800 0000 1920 0014 5399'),'19-2000145399/0800')
  assert.match(clear,/neevidujeme žádný dluh/)
  assert.doesNotMatch(clear,/samostatně|ostatní dluhy/)
- assert.match(model.debtNotice({...s,today:'2027-01-18'},row),/nemáme/)
- assert.match(model.debtNotice({...s,rows:[{...row,period:'2027-01-01',valid:false},row]},row),/nemáme kompletní/)
+ assert.match(model.debtNotice({...s,previous:undefined},row),/nemáme kompletní/)
+ assert.match(model.debtNotice({...s,previous:{...s.previous,incomplete:true}},row),/nemáme kompletní/)
+ const a2={...s,previous:{...s.previous,overdue:3280},rows:[{...row,bonus:null}]}
+ assert.match(model.describeStatement(a2,false).messages.join(' '),/dluh po splatnosti 3\s280/)
+ assert.equal(model.describeStatement(a2,false).amount,38000)
+ assert.equal(model.annualResult(a2).total,model.annualResult(s).total)
+ assert.match(model.debtNotice({...a2,previous:{...a2.previous,credit:100}},row),/samostatný přeplatek/)
  const monthly=await require('pdf-lib').PDFDocument.load(await pdf.makeStatement(s,false,'P1','abc'))
  assert.equal(codes.length,2)
  for(const code of codes) assert.match(code,/\*RN:MAJITEL\*MSG:NAJEM 02\/2027 BYT\*/)
@@ -256,6 +263,7 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal(mail.length,3)
  src.mailMode='off'
  assert.notEqual((await run(true)).status,200)
+ src.previous={overdue:21000,credit:0,incomplete:false,count:1}
  src.rows.unshift({...src.rows[0],id:'jan',period:'2027-01-01',due:'2026-12-25',balance:21000})
  src.email=null
  const testArgs={...args,stamp:(await(await request('read')).json()).stamp}

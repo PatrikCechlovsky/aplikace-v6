@@ -3,7 +3,7 @@ import { PDFDocument, rgb, PDFName, PDFString } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { brandFooter, paymentHeading, ink, accent as green, tint } from '../paymentLayout'
 import QRCode from 'qrcode'
-import { advances, domesticAccount, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
+import { advances, domesticAccount, debtInstruction, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
 import { homeberryUrl, czDate } from '../../lib/receiptText'
 import { paymentCode } from '../../lib/paymentCode'
 export async function makeStatement(s: Source, annual: boolean, number: string, token?: string) {
@@ -170,17 +170,10 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
         517,
         muted,
       )
-      if (row.bonus?.debt_free && row.bonus.debt > 0)
-        label(
-          'Do ' + date(row.bonus.deadline) + ' vyrovnejte také evidovaný dluh samostatnou platbou.',
-          39,
-          597,
-          10,
-          517,
-          muted,
-        )
     } else if (row.bonus?.blocked)
       label('Bonus byl pozastaven. V případě dotazů nás kontaktujte.', 39, 578, 10, 517, muted)
+    const instruction = debtInstruction(s, row)
+    if (instruction) label(instruction, 39, 597, 10, 517, muted)
     if (row.paid)
       label(
         'Předpis ' +

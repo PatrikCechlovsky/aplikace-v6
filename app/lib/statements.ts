@@ -16,6 +16,7 @@ export type Monthly = {
   lines: { name: string; amount: number; settlement?: string | null }[]
 }
 export type Source = {
+  previous?: { overdue: number; credit: number; incomplete: boolean; count: number }
   mailMode?: 'off' | 'monthly' | 'manual'
   today: string
   year: number
@@ -102,26 +103,33 @@ export function domesticAccount(iban: string) {
   return (prefix ? prefix + '-' : '') + Number(match[3]) + '/' + match[1]
 }
 
-export function debtNotice(s: Source, row: Monthly) {
+function previousDebt(s: Source, row: Monthly) {
   const b = row.bonus
+  const external = b && (!b.cleared || b.cleared > s.today) ? b.external || 0 : 0
+  return round((s.previous?.overdue || 0) + external)
+}
+
+export function debtInstruction(s: Source, row: Monthly) {
+  if (!s.previous || s.previous.incomplete || previousDebt(s,row) <= 0) return ''
+  if (s.previous.credit > 0) return 'Před doplacením si prosím ověřte započtení přeplatku.'
+  const b = row.bonus
+  return b?.available && b.debt_free
+    ? 'Do ' + czDate(b.deadline) + ' uhraďte evidovaný dluh samostatně.'
+    : 'Nedoplatek prosím uhraďte samostatně. V částce tohoto předpisu není zahrnut.'
+}
+
+export function debtNotice(s: Source, row: Monthly) {
   const prefix = 'Ke dni ' + czDate(s.today)
-  const prior = s.rows.filter((r) => r.period < row.period)
-  if (prior.some((r) => !r.valid || !r.due || !Number.isFinite(r.balance)))
+  const prior = s.previous
+  if (!prior || prior.incomplete || !Number.isFinite(prior.overdue) || !Number.isFinite(prior.credit))
     return prefix + ' nemáme kompletní údaje o předchozích platbách.'
-  // Výpočet bonusu sleduje starší předpisy jen do termínu slevy.
-  if (b && s.today <= b.deadline && Number.isFinite(b.debt)) {
-    if (b.debt > 0) return prefix + ' evidujeme dluh z předchozích plateb ' + money(b.debt) + '.'
-    if (prior.some((r) => r.due < s.today && r.balance > 0))
-      return prefix + ' je třeba ověřit stav předchozích plateb.'
-    if (!prior.some((r) => r.balance < 0)) return prefix + ' neevidujeme žádný dluh po splatnosti.'
-  }
-  if (!prior.length) return prefix + ' nemáme v tomto roce starší předpis k porovnání.'
-  const overdue = prior.filter((r) => r.due < s.today).reduce((sum, r) => sum + Math.max(0, r.balance), 0)
-  const credit = prior.reduce((sum, r) => sum + Math.max(0, -r.balance), 0)
-  const scope = prefix + ' u této jednotky za rok ' + s.year
-  if (overdue) return scope + ' evidujeme dluh po splatnosti ' + money(round(overdue)) + '.'
-  if (credit) return scope + ' evidujeme přeplatek ' + money(round(credit)) + '.'
-  return scope + ' neevidujeme dluh po splatnosti.'
+  const overdue = previousDebt(s, row)
+  if (overdue && prior.credit)
+    return prefix + ' evidujeme dluh po splatnosti ' + money(overdue) + ' a samostatný přeplatek ' + money(prior.credit) + '.'
+  if (overdue) return prefix + ' evidujeme dluh po splatnosti ' + money(overdue) + '.'
+  if (prior.credit) return prefix + ' evidujeme přeplatek ' + money(prior.credit) + '.'
+  if (!prior.count) return prefix + ' nemáme žádné předchozí schválené předpisy k porovnání.'
+  return prefix + ' neevidujeme žádný dluh po splatnosti.'
 }
 export function describeStatement(s: Source, annual: boolean) {
   const row = s.rows.find((r) => r.id === s.target)!
@@ -144,6 +152,7 @@ export function describeStatement(s: Source, annual: boolean) {
       ]
     : [
         debtNotice(s, row),
+        debtInstruction(s, row),
         row.paid ? 'Předepsáno ' + money(row.rent + row.services) + ' · Uhrazeno ' + money(row.paid) : '',
         b?.earned ? 'Přiznaný bonus ' + money(b.earned) : '',
         b?.blocked ? 'Bonus byl pozastaven. V případě dotazů nás kontaktujte.' : '',
@@ -151,8 +160,7 @@ export function describeStatement(s: Source, annual: boolean) {
           ? '\nSe slevou ' + money(b.amount) + ' zaplaťte ' + money(reduced) + ' do ' + czDate(b.deadline) + ' včetně.'
           : '',
         (reduced !== null ? 'Bez slevy zaplaťte ' : '\nK úhradě ') + money(due) + ' do ' + czDate(row.due) + '.',
-        reduced !== null && b ? 'Pro slevu rozhoduje datum připsání celé zvýhodněné částky na účet.' +
-          (b.debt_free && b.debt > 0 ? ' Do ' + czDate(b.deadline) + ' uhraďte evidovaný dluh samostatně.' : '') : '',
+        reduced !== null && b ? 'Pro slevu rozhoduje datum připsání celé zvýhodněné částky na účet.' : '',
         '\nPříjemce platby – ' + s.owner,
         s.bank
           ? 'Číslo účtu ' +
