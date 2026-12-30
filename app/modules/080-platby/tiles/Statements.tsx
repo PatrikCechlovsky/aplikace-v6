@@ -32,7 +32,7 @@ const states: Record<string, string> = {
   unknown: 'Výsledek neznámý',
 }
 const time = (v: string) => new Date(v).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' })
-export default function Statements({ id, close }: { id: string; close: () => void }) {
+export default function Statements({ id, close, monthlyOnly = false }: { id: string; close: () => void; monthlyOnly?: boolean }) {
   const [info, set] = useState<Info>()
   const [tab, go] = useState('Předpis')
   const [items, update] = useState<Item[]>([])
@@ -127,7 +127,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   const disable = annual ? dirty || result.incomplete : !row.valid || !row.due || row.balance <= 0
   const recipient=to.trim()
   const validRecipient=/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(recipient) && recipient.length<=254
-  const tabs=['Předpis', ...(b ? ['Bonus'] : []), 'Vyúčtování', 'Historie']
+  const tabs=monthlyOnly ? ['Předpis','Historie'] : ['Předpis', ...(b ? ['Bonus'] : []), 'Vyúčtování', 'Historie']
   const body = signedMessage(
     [
       'Dobrý den,',
@@ -160,7 +160,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
   return (
     <section className="detail-form__section">
       <header className="hb-document-header">
-        <h3 className="detail-form__section-title">{annual?'Vyúčtování '+s.year:'Předpis '+row.period.slice(5,7)+'/'+row.period.slice(0,4)}</h3>
+        <h3 className="detail-form__section-title">{annual?'Vyúčtování '+s.year:(revision?'Nový předpis ':'Předpis ')+row.period.slice(5,7)+'/'+row.period.slice(0,4)}</h3>
         <div className="common-actions">
           {!pdf && (
             <>
@@ -178,13 +178,19 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                 )}
               {showSaved && saved && icon('view','Otevřít uložené PDF',()=>openOriginal(saved))}
               {showSaved && testSelf}
-              {showSaved && !disable && icon('add','Připravit novou verzi předpisu',()=>setRevision(true))}
+              {showSaved && !disable && icon(s.mailMode==='off' ? 'add' : 'email',
+                s.mailMode==='off' ? 'Připravit novou verzi předpisu' : 'Připravit předpis k odeslání',()=>{
+                  address(s.email || '')
+                  tell('')
+                  warn('')
+                  setRevision(true)
+                })}
               {(annual || (tab === 'Předpis' && !showSaved)) && (
                 <>
                   {icon('view', 'Náhled PDF', () => issue('preview'), disable)}
                   {!annual && testSelf}
                   {icon(
-                    'email',
+                    'send',
                     annual ? 'Odeslat vyúčtování e-mailem' : 'Odeslat předpis e-mailem',
                     () => issue('send'),
                     disable || !validRecipient || !info.from || (!annual && s.mailMode==='off'),
@@ -232,7 +238,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
           {showSaved && saved && <div className="detail-form__grid detail-form__grid--narrow">
             <label className="detail-form__field">Uložené PDF<input className="detail-form__input detail-form__input--readonly" value={saved.subject} readOnly /></label>
             <label className="detail-form__field">Vystaveno<input className="detail-form__input" value={time(saved.issued)} readOnly /></label>
-            <label className="detail-form__field">Adresát<input className="detail-form__input detail-form__input--readonly" value={saved.recipient||'—'} readOnly /></label>
+            <label className="detail-form__field">Původní adresát<input className="detail-form__input detail-form__input--readonly" value={saved.recipient||'—'} readOnly /></label>
             <label className="detail-form__field">Stav<input className="detail-form__input" value={states[saved.status]} readOnly /></label>
           </div>}
           {(annual || (tab==='Předpis' && !showSaved)) && <div className="detail-form__grid detail-form__grid--narrow">
@@ -470,7 +476,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                 <input className="detail-form__input" readOnly value={s.reply.email || '—'} />
               </label>
               <label>
-                Adresát
+                {revision ? 'Adresát nového předpisu' : 'Adresát'}
                 <input
                   className="detail-form__input"
                   type="email"

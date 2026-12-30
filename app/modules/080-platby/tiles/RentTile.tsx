@@ -391,6 +391,10 @@ export default function RentTile({
   const writable = !embedded && !unitId && board?.version === 124
   const documentsAllowed = (item?: Bill) =>
     writable && item?.valid && !board?.contracts.find((x) => x.id === item.contract_id)?.archived
+  const contractPayments = !!(embedded && contractId && !unitId && view === 'payments')
+  const canOpenStatement = (item?: Bill) => !!(item?.confirmed && item.valid && !item.archived &&
+    (documentsAllowed(item) || (contractPayments && item.contract_id === contractId &&
+      board?.contracts.some(contract => contract.id === contractId && !contract.archived))))
   const editable = (item?:Bill)=>documentsAllowed(item) && !item?.settled
   const canEditBill=(item?:Bill)=>editable(item) && !item?.paid && !item?.delivery && !(item?.confirmed && item.delegated)
   const paying = mode === 'pay' || mode === 'correct'
@@ -563,6 +567,9 @@ export default function RentTile({
           <RentIcon icon="filter" label="Filtry" onClick={() => reveal(!filters)} />
           {writable && board?.contracts.some(x=>!x.archived && !x.delegated) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
           <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
+          {contractPayments && <RentIcon icon="email" label="Připravit předpis k odeslání"
+            disabled={!canOpenStatement(chosen)}
+            onClick={() => { if (chosen && canOpenStatement(chosen)) inspect(chosen.id, 'statements') }} />}
           {writable && (
             <>
               <RentIcon
@@ -775,11 +782,12 @@ export default function RentTile({
     ) : b && c && view === 'payments' ? (
       <section className="hb-rent detail-form" key={b.id}>
         {error && <p role="alert">{error}</p>}
-        {mode === 'statements' && (
+        {mode === 'statements' && canOpenStatement(b) && (
           <Statements
+            monthlyOnly={contractPayments}
             id={b.id}
             close={() => {
-              if (compact) back()
+              if (compact || contractPayments) back()
               else setMode('view')
               reload((v) => v + 1)
             }}
@@ -815,10 +823,10 @@ export default function RentTile({
                     }}
                   />
                 )}
-                {documentsAllowed(b) && b.confirmed && (
+                {canOpenStatement(b) && (
                   <RentIcon
                     icon="email"
-                    label="Předpis, bonus a roční vyúčtování"
+                    label={contractPayments ? 'Připravit předpis k odeslání' : 'Předpis, bonus a roční vyúčtování'}
                     onClick={() => setMode('statements')}
                   />
                 )}

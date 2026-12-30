@@ -517,7 +517,7 @@ export default function DetailView({
     .filter((s) => (s.always ? true : s.visibleWhen ? s.visibleWhen(ctx) : true))
     .map((s) => ({
       id: s.id,
-      label: s.label,
+      label: s.id === 'relations' && ctx.entityType === 'contracts' ? 'Platby' : s.label,
       icon: s.icon,
       count: ctx?.sectionCounts?.[s.id],
     }))

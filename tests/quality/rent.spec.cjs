@@ -127,9 +127,11 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
             window.invoke = fn
           },
           mobilePayments: key==='quick',
-          unitId: key==='quick' || key === 'main' || key === 'plan' || key==='first' ? undefined : 'unit',
+          embedded: key==='contractBills',
+          contractId: key==='contractBills'?'0':undefined,
+          unitId: key==='contractBills' || key==='quick' || key === 'main' || key === 'plan' || key==='first' ? undefined : 'unit',
           planBill: key==='first'?{id:1,sheet:'el',firstPayment:true,close:()=>window.mount('main')}:key === 'plan' ? { id: 0, sheet: 'el', close: () => window.mount('main') } : undefined,
-          view: key==='quick' || key === 'main' || key === 'plan' || key==='first' ? 'payments' : key,
+          view: key==='contractBills' || key==='quick' || key === 'main' || key === 'plan' || key==='first' ? 'payments' : key,
         }),
       )
   })
@@ -167,6 +169,11 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       }).outputText +
       '\n})();',
   })
+  await page.evaluate(()=>window.mount('contractBills'))
+  await page.getByText('Eva',{exact:true}).first().click()
+  await page.getByTitle('Připravit předpis k odeslání').click()
+  await page.getByRole('button',{name:'Předpis 0'}).click()
+  await expect(page.getByTitle('Připravit předpis k odeslání')).toBeVisible()
   await page.evaluate(()=>window.mount('quick'))
   const overdue = page.locator('.hb-queues [data-kind=late]')
   await expect(overdue).toContainText('6 000,00 Kč')
@@ -886,6 +893,10 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
   await page.getByRole('tab',{name:'Předpis'}).click()
   await expect(send).toHaveCount(0)
   await expect(selfTest).toBeEnabled()
+  await page.getByTitle('Připravit předpis k odeslání').click()
+  await expect(page.getByLabel('Adresát nového předpisu')).toHaveValue('test@example.invalid')
+  await expect(send).toBeEnabled()
+  expect(await page.evaluate(()=>window.sent.to)).toBe('recipient@example.invalid')
   await page.getByTitle('Historie předpisu').click()
   await expect(page.getByRole('tab',{name:'Historie'})).toHaveAttribute('aria-selected','true')
   await page.getByRole('tab',{name:'Předpis'}).click()
