@@ -4,6 +4,7 @@
 // 1) IMPORTS
 // =====================
 
+import { contactPhone } from '@/app/lib/contactPhone'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import DetailView, { type DetailSectionId, type DetailViewMode, type RolesData, type RolesUi } from '@/app/UI/DetailView'
 import type { ViewMode } from '@/app/UI/CommonActions'
@@ -315,7 +316,7 @@ export default function UserDetailFrame({
   
           displayName: v.displayName,
           email: v.email,
-          phone: v.phone,
+          phone: contactPhone(v.phone ?? '', resolvedUser?.phone),
           isArchived: v.isArchived,
   
           titleBefore: v.titleBefore,

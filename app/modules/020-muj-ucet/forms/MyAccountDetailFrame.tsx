@@ -7,6 +7,7 @@
 // 1) IMPORTS
 // =====================
 
+import { contactPhone } from '@/app/lib/contactPhone'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import DetailView, { type DetailSectionId, type DetailViewMode } from '@/app/UI/DetailView'
 import MyAccountDetailForm, { type MyAccountFormValue } from './MyAccountDetailForm'
@@ -182,7 +183,7 @@ export default function MyAccountDetailFrame({
 
           displayName: v.displayName,
           email: v.email,
-          phone: v.phone,
+          phone: contactPhone(v.phone ?? '', resolvedUser?.phone),
           isArchived: false,
 
           titleBefore: v.titleBefore || null,

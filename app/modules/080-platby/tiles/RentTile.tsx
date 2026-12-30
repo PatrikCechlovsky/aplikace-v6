@@ -1,4 +1,5 @@
 'use client'
+import { contactPhone } from '@/app/lib/contactPhone'
 import Statements from './Statements'
 import ReceiptDocument from './ReceiptDocument'
 import PaymentList from '@/app/UI/PaymentList'
@@ -71,6 +72,7 @@ const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', car
 export type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 
 type Props = {
+  mobilePayments?: boolean
   planBill?: { id: string; sheet: string; receipts?: boolean; firstPayment?:boolean; close: () => void }
   tenantId?: string
   embedded?: boolean
@@ -209,6 +211,7 @@ function phase(c: Contract) {
   return c.status === 'aktivni' ? 'Aktivní' : 'Neaktivní'
 }
 export default function RentTile({
+  mobilePayments = false,
   planBill,
   embedded,
   contractId,
@@ -220,6 +223,10 @@ export default function RentTile({
   onRegisterCommonActionsState,
   onRegisterCommonActionHandler,
 }: Props) {
+  const [quick, chooseQuick] = useState<'pay'|'statements'|'document'|'table'|null>(null)
+  const [quickSearch, setQuickSearch] = useState('')
+  const [quickMonth, setQuickMonth] = useState('')
+  const compact = mobilePayments && quick !== 'table' && !planBill && !unitId && !embedded
   const [opened, open] = useState<string | null>(planBill?.id ?? null)
   const [selected, select] = useState<string | null>(null)
   const [sort, sortBy] = useState<ListViewSortState>(null)
@@ -297,6 +304,11 @@ export default function RentTile({
         if (write) {
           inspect(result as string, op === 'create' ? 'edit' : 'view')
           showReceipts(op === 'correct' || op === 'pay')
+          if (compact && op === 'pay' && typeof p.key === 'string') {
+            setReceipt(p.key)
+            setMode('document')
+            chooseQuick('document')
+          }
         }
         reload((v) => v + 1)
       }
@@ -462,6 +474,52 @@ export default function RentTile({
     onRegisterCommonActionsState?.({ viewMode: 'list', hasSelection: false, isDirty: false })
     onRegisterCommonActionHandler?.(null)
   }, [embedded, unitId, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
+  if (compact && opened !== null && (!board || !b || !c || (mode === 'document' && !correction))) {
+    return <section className="hb-quick"><button type="button" onClick={back}>‹ Platby</button>
+      <p role="status">{error || (board ? 'Záznam již není dostupný. Obnovte seznam.' : 'Načítám…')}</p>
+    </section>
+  }
+  if (compact && opened === null && mode === 'view') {
+    const actions = [
+      ['statements','Připravit předpis','Náhled PDF a odeslání e-mailem','email'],
+      ['pay','Přijmout platbu','Zapsat úhradu a připravit potvrzení','payments'],
+      ['document','Potvrzení o platbě','Vybrat úhradu, vystavit nebo odeslat PDF','file'],
+    ] as const
+    const normalize = (value:string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    const matches = (board?.bills || []).filter(item => documentsAllowed(item) && item.confirmed && item.valid && !item.archived &&
+      item.period.startsWith(quickMonth) &&
+      normalize([item.unit_name,item.tenant_name,item.cislo_smlouvy].join(' ')).includes(normalize(quickSearch.trim())) &&
+      (quick === 'document' ? item.history?.length : item.balance>0 && (quick!=='pay' || !item.settled)))
+    return <section className="hb-quick">
+      <header>
+        {quick && <button type="button" onClick={()=>chooseQuick(null)}>‹ Platby</button>}
+        <h2>{actions.find(a=>a[0]===quick)?.[1] || 'Platby'}</h2>
+      </header>
+      {error && <p role="alert">{error}</p>}
+      {!quick ? <>
+        {actions.map(([key,title,description,icon])=>
+          <button key={key} type="button" onClick={()=>{chooseQuick(key);setQuickMonth('');setQuickSearch('')}}>
+            <span aria-hidden="true">{getIcon(icon)}</span>
+            <span><b>{title}</b><small>{description}</small></span>
+          </button>)}
+        <button type="button" onClick={()=>chooseQuick('table')}>Celá tabulka předpisů</button>
+      </> : <>
+        <input type="search" aria-label="Nájemník nebo jednotka" placeholder="Nájemník, jednotka nebo smlouva" value={quickSearch} onChange={e=>setQuickSearch(e.target.value)} />
+        <label>Období <input type="month" value={quickMonth} onChange={e=>setQuickMonth(e.target.value)} /></label>
+        {!board && !error && <p role="status">Načítám…</p>}
+        {board && !matches.length && <p>Žádné odpovídající {quick==='document'?'úhrady':'schválené předpisy k úhradě'}.</p>}
+        {matches.map(item => (quick==='document' ? item.history || [] : [null]).map(r =>
+          <button type="button" key={r?.id || item.id} onClick={()=>{
+            inspect(item.id,quick)
+            if(r) setReceipt(r.id)
+          }}>
+            <span><b>{item.tenant_name}</b><small>{item.unit_name} · {item.period.slice(5,7)}/{item.period.slice(0,4)}</small>
+              <small>{r ? 'Přijato '+fmt(r.date)+' · '+(methods[r.method||'']||'Neuvedeno') : 'Splatnost '+fmt(item.due)}</small></span>
+            <b>{money(r?.amount ?? item.balance)}</b>
+          </button>))}
+      </>}
+    </section>
+  }
   const tableActions = (
     <div className="common-actions" aria-label="Akce předpisů">
       {!annual && (
@@ -679,7 +737,8 @@ export default function RentTile({
           <Statements
             id={b.id}
             close={() => {
-              setMode('view')
+              if (compact) back()
+              else setMode('view')
               reload((v) => v + 1)
             }}
           />
@@ -829,8 +888,8 @@ export default function RentTile({
             id={correction.id}
             changed={() => refreshDocs((n) => n + 1)}
             close={() => {
-              showReceipts(true)
-              setMode('view')
+              if (compact) back()
+              else { showReceipts(true); setMode('view') }
             }}
           />
         )}
@@ -933,7 +992,8 @@ export default function RentTile({
                       if (mode === 'correct') {
                         showReceipts(true)
                         setMode('view')
-                      } else inspect(b.id)
+                      } else if (compact) back()
+                      else inspect(b.id)
                     }}
                   />
                 </div>
@@ -1041,6 +1101,10 @@ export default function RentTile({
                             if (!iban) {
                               warn('Zkontrolujte český IBAN.')
                               return
+                            }
+                            if (data.get('channel') === 'whatsapp') {
+                              const number = contactPhone(String(data.get('contact') || ''), c.contact)
+                              data.set('contact', number.replace(/^\+/, ''))
                             }
                             void act(c.id, 'settings', {
                               ...Object.fromEntries(data),
@@ -1219,7 +1283,9 @@ export default function RentTile({
   ) : (
     <div className="tile-layout">
       <div className="tile-layout__header">
-        <h1 className="tile-layout__title">Předpisy nájemníků</h1>
+        {mobilePayments && !b && quick==='table' && mode==='view'
+          ? <button type="button" onClick={()=>chooseQuick(null)}>‹ Rychlé platby</button>
+          : <h1 className="tile-layout__title">Předpisy nájemníků</h1>}
       </div>
       <div className="tile-layout__content" style={{ overflow: 'auto' }}>
         {content}

@@ -1,4 +1,5 @@
 'use client'
+import { contactPhone } from '@/app/lib/contactPhone'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 
@@ -55,7 +56,9 @@ export function usePaymentContact(owner: string, readOnly: boolean, onChange: (c
     if (!changed) return
     setBusy(true)
     try {
-      const result = await supabase.rpc('payment_contact', { p_owner: owner, settings: draft })
+      const result = await supabase.rpc('payment_contact', { p_owner: owner, settings: {
+        ...draft, phone: contactPhone(draft.phone, data?.settings?.phone)
+      } })
       if (result.error) throw result.error
       setData(result.data)
       setDraft(defaults(result.data, owner))
@@ -106,7 +109,7 @@ export function usePaymentContact(owner: string, readOnly: boolean, onChange: (c
             disabled={busy || readOnly}
             type="tel"
             maxLength={40}
-            value={draft.phone}
+            inputMode="tel" value={draft.phone}
             placeholder={choice?.phone || 'Neuveden'}
             onChange={(e) => change({ ...draft, phone: e.target.value })}
           />

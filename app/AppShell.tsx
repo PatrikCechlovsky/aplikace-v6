@@ -175,6 +175,15 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   const displayName = user?.displayName || user?.email || 'Uživatel'
 
   // Modules
+  const [phoneMenu, setPhoneMenu] = useState(false)
+  const [smallScreen, setSmallScreen] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 768px)')
+    const sync = () => { setSmallScreen(media.matches); setPhoneMenu(false) }
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
   const [modules, setModules] = useState<ModuleConfig[]>([])
   const [modulesLoading, setModulesLoading] = useState(true)
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null)
@@ -1046,6 +1055,9 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   }
 
   function handleModuleSelect(selection: SidebarSelection) {
+    if (selection.tileId || !modules.some(m=>m.id===selection.moduleId && (m.tiles?.length || m.sections?.length))) {
+      setPhoneMenu(false)
+    }
     const finalSelection = { ...selection }
     if (finalSelection.moduleId && !finalSelection.sectionId && !finalSelection.tileId) {
       const defaultTileId = getDefaultTileId(finalSelection.moduleId)
@@ -1128,6 +1140,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   }
 
   function handleHomeClick() {
+    setPhoneMenu(false)
     if (!isAuthenticated) return
     
     // ✅ FIX: Zkontroluj isDirty přímo z commonActionsUi
@@ -1325,6 +1338,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
             <section className="content__section" aria-label={tile.label}>
               <TileComponent
                 key={`${selection.tileId}-${tileRenderKey}`}
+                {...(selection.tileId === 'rent-schedule' ? { mobilePayments: smallScreen } : {})}
                 onRegisterCommonActions={registerCommonActions}
                 onRegisterCommonActionsState={registerCommonActionsUi}
                 onRegisterCommonActionHandler={registerCommonActionHandler}
@@ -1383,7 +1397,15 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="layout">
+    <div className="layout" data-phone-menu={phoneMenu}>
+      {smallScreen && isAuthenticated && (
+        <nav className="hb-phone-nav" aria-label="Rychlá navigace">
+          <button type="button" aria-expanded={phoneMenu} onClick={() => setPhoneMenu(v => !v)}>{phoneMenu ? 'Zavřít menu' : '☰ Menu'}</button>
+          <button type="button" onClick={handleHomeClick}>Domů</button>
+          {modules.some(m=>m.id==='080-platby' && m.tiles?.some(t=>t.id==='rent-schedule')) &&
+            <button type="button" onClick={()=>handleModuleSelect({moduleId:'080-platby',tileId:'rent-schedule'})}>Platby</button>}
+        </nav>
+      )}
       {menuLayout === 'sidebar' && (
         <aside className="layout__sidebar">
           <HomeButton disabled={!isAuthenticated} onClick={handleHomeClick} />

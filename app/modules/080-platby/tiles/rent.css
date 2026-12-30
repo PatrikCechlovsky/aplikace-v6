@@ -149,3 +149,33 @@
   border: 0;
   margin-top: 8px;
 }
+.hb-quick {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
+  padding:12px;
+  max-height:100%;
+  box-sizing:border-box;
+  overflow:auto;
+}
+.hb-quick header, .hb-quick button, .hb-quick label {
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.hb-quick h2 { margin:0; font-size:1.15rem; }
+.hb-quick button, .hb-quick input {
+  min-height:44px;
+  border:1px solid var(--color-border,currentColor);
+  border-radius:12px;
+  background:var(--color-sidebar-bg,transparent);
+  color:inherit;
+  font:inherit;
+  padding:10px;
+  min-width:0;
+}
+.hb-quick > button { text-align:left; padding:16px 12px; overflow-wrap:anywhere; }
+.hb-quick > button > b { margin-left:auto; text-align:right; }
+.hb-quick small { display:block; margin-top:4px; font-size:.88rem; }
+.hb-quick button:active { background:color-mix(in srgb,currentColor 10%,transparent); }
+.hb-quick label input { flex:1; }

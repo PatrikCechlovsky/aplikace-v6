@@ -89,6 +89,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       rpc: async (name, args) => {
         if (name === 'rent_write') {
           window.savedReceipt = args
+          if(args.p_op==='pay') bills[0].history.push({id:args.p.key,amount:Number(args.p.amount),date:args.p.date})
           return { data: args.p_id }
         }
         if (name === 'bill_info') return { data: { actor: 'Tester' } }
@@ -102,7 +103,9 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     }
     window.exports = {}
     window.require = (n) =>
-      n.includes('billLinks')
+      n.includes('ReceiptDocument') ? (p)=>el('output',{},'Potvrzení '+p.id)
+      : n.includes('Statements') ? (p)=>el('button',{onClick:p.close},'Předpis '+p.id)
+      : n.includes('billLinks')
         ? window.billLinks
         : n === 'react'
           ? window.React
@@ -123,9 +126,10 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
           onRegisterCommonActionHandler: (fn) => {
             window.invoke = fn
           },
-          unitId: key === 'main' || key === 'plan' || key==='first' ? undefined : 'unit',
+          mobilePayments: key==='quick',
+          unitId: key==='quick' || key === 'main' || key === 'plan' || key==='first' ? undefined : 'unit',
           planBill: key==='first'?{id:1,sheet:'el',firstPayment:true,close:()=>window.mount('main')}:key === 'plan' ? { id: 0, sheet: 'el', close: () => window.mount('main') } : undefined,
-          view: key === 'main' || key === 'plan' || key==='first' ? 'payments' : key,
+          view: key==='quick' || key === 'main' || key === 'plan' || key==='first' ? 'payments' : key,
         }),
       )
   })
@@ -163,6 +167,15 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       }).outputText +
       '\n})();',
   })
+  await page.evaluate(()=>window.mount('quick'))
+  await page.getByText('Připravit předpis',{exact:true}).click()
+  await page.getByLabel('Nájemník nebo jednotka').fill('eva')
+  await page.getByText('Eva',{exact:true}).click()
+  await page.getByRole('button',{name:'Předpis 0'}).click()
+  await page.getByRole('button',{name:'‹ Platby'}).click()
+  await page.getByText('Potvrzení o platbě',{exact:true}).click()
+  await page.getByText('Eva',{exact:true}).click()
+  await expect(page.locator('output')).toHaveText('Potvrzení test')
   await page.evaluate(() => window.mount('contracts'))
   await page.getByLabel('Zobrazit historii').check()
   await expect(page.getByText(/Jan/).first()).toBeVisible()
@@ -253,6 +266,12 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.locator('output')).toContainText('Plně uhrazeno')
   await page.getByLabel('Datum úhrady').fill('2019-12-18')
   await expect(page.locator('output')).toContainText('Zbývá doplatit 800')
+  await page.evaluate(()=>{window.confirm=()=>true;if(!crypto.randomUUID)crypto.randomUUID=()=>'12345678-0000-4000-8000-012345678901';window.mount('quick')})
+  await page.getByText('Přijmout platbu',{exact:true}).click()
+  await page.getByText('Eva',{exact:true}).click()
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('6000')
+  await page.getByTitle('Přidat úhradu').click()
+  await expect(page.locator('output')).toHaveText(/^Potvrzení [a-f0-9-]{36}$/)
 })
 
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {

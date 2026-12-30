@@ -4,6 +4,7 @@
 // PURPOSE: Detail view pro subjekt (read/edit/create) se stejným vzhledem jako pronajímatel
 // NOTES: Používá stejný formulář jako pronajímatel, ale ukládá role bez vynucení pronajímatele
 
+import { contactPhone } from '@/app/lib/contactPhone'
 import { contactGaps, emailIssue } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -499,7 +500,7 @@ export default function SubjectDetailFrame({
           // displayName je povinné v DB - fallback na název firmy nebo email
           displayName: v.displayName.trim() || v.companyName.trim() || [v.firstName,v.lastName].filter(Boolean).join(' ').trim() || v.email.trim() || 'Bez názvu',
           email: v.email.trim() || null,
-          phone: v.phone.trim() || null,
+          phone: contactPhone(v.phone, resolvedSubject?.phone) || null,
           isArchived: v.isArchived,
 
           titleBefore: v.titleBefore.trim() || null,

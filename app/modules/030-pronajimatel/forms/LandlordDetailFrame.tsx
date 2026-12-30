@@ -3,6 +3,7 @@
 // FILE: app/modules/030-pronajimatel/forms/LandlordDetailFrame.tsx
 // PURPOSE: Detail view pro pronajimatele (read/edit mode) - bez role/permissions
 
+import { contactPhone } from '@/app/lib/contactPhone'
 import { contactGaps, emailIssue } from '@/app/lib/completeness'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -539,7 +540,7 @@ export default function LandlordDetailFrame({
           // displayName je povinné v DB - fallback na název firmy nebo email
           displayName: v.displayName.trim() || v.companyName.trim() || [v.firstName,v.lastName].filter(Boolean).join(' ').trim() || v.email.trim() || 'Bez názvu',
           email: v.email.trim() || null,
-          phone: v.phone.trim() || null,
+          phone: contactPhone(v.phone, resolvedLandlord?.phone) || null,
           isArchived: v.isArchived,
 
           titleBefore: v.titleBefore.trim() || null,

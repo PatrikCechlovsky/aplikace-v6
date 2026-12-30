@@ -68,6 +68,7 @@ export default function InputWithHistory({
   return (
     <>
       <input
+        inputMode={historyId.endsWith('.phone') ? 'tel' : undefined}
         {...inputProps}
         className={computedClassName}
         value={value}
