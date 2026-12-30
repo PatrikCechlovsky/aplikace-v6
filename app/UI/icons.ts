@@ -1780,6 +1780,14 @@ const data = {
     aliasesCZ: ["konzole","příkazový řádek"],
     aliasesEN: ["console","command line"]
   },
+  "testMail": {
+    emoji: "🧪",
+    nameCZ: "Odeslat test sobě",
+    nameEN: "Send test to self",
+    category: "COMMUNICATION",
+    aliasesCZ: ["zkouška"],
+    aliasesEN: ["test email"]
+  },
   "thermometer": {
     emoji: "🌡️",
     nameCZ: "Teploměr",

@@ -156,6 +156,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
       tell(states[r.state])
       await refresh()
     })
+  const testSelf = icon('testMail', 'Odeslat test sobě', () => issue('test'), disable || !info.from)
   return (
     <section className="detail-form__section">
       <header className="hb-document-header">
@@ -176,10 +177,12 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                   !dirty,
                 )}
               {showSaved && saved && icon('view','Otevřít uložené PDF',()=>openOriginal(saved))}
+              {showSaved && testSelf}
               {showSaved && !disable && icon('add','Připravit novou verzi předpisu',()=>setRevision(true))}
               {(annual || (tab === 'Předpis' && !showSaved)) && (
                 <>
                   {icon('view', 'Náhled PDF', () => issue('preview'), disable)}
+                  {!annual && testSelf}
                   {icon(
                     'email',
                     annual ? 'Odeslat vyúčtování e-mailem' : 'Odeslat předpis e-mailem',
@@ -188,6 +191,12 @@ export default function Statements({ id, close }: { id: string; close: () => voi
                   )}
                 </>
               )}
+              {tab==='Předpis' && icon('history','Historie předpisu',()=>{
+                setRevision(false)
+                go('Historie')
+                warn('')
+                tell('')
+              })}
               {(error || tab==='Historie') && icon('refresh', 'Obnovit', () => run(refresh), dirty)}
             </>
           )}
@@ -201,7 +210,7 @@ export default function Statements({ id, close }: { id: string; close: () => voi
             a.download = file.name
             a.click()
           })}
-          {pdf && preview && !annual && icon('mail', 'Odeslat test na vlastní e-mail', () => issue('test'), disable || !info.from)}
+          {pdf && preview && !annual && testSelf}
           {pdf && preview && icon('download', 'Vystavit a uložit do historie', () => issue('issue'), disable)}
           {back}
         </div>

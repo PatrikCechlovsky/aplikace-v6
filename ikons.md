@@ -155,6 +155,7 @@
 |-------|------|----------|----------|-----------|----------|
 | ✉️ | `mail` | Pošta | Mail | e-mail, zpráva | email, message |
 | ✉️ | `email` | E-mail | Email | pošta, elektronická pošta | mail, electronic mail |
+| 🧪 | `testMail` | Odeslat test sobě | Send test to self | zkouška | test email |
 | 📥 | `inbox` | Doručená pošta | Inbox | příchozí, přijaté | received, incoming |
 | 📤 | `outbox` | Odchozí pošta | Outbox | odeslané, odchozí | sent, outgoing |
 | 📤 | `send` | Odeslat | Send | poslat, zaslat | submit, transmit |

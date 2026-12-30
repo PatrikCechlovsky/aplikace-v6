@@ -847,6 +847,7 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
     const src={target:'a',today:'2027-01-01',year:2027,unit:'Byt',owner:'Majitel',tenant:'Nájemník',reply:{name:'Správce',email:'agent@example.invalid'},email:'test@example.invalid',bank:null,rows:[{id:'a',valid:true,period:'2027-02-01',due:'2027-01-25',rent:200,services:100,balance:300,paid:0,lines:[{name:'Voda',amount:100}]}],items:[]}
     window.fetch=async(_,options)=>{
       const x=JSON.parse(options.body)
+      if(x.op==='test'){window.selfTest=x;return Response.json({state:'accepted'})}
       if(x.op==='send'){window.sent=x;return Response.json({state:'accepted'})}
       if(x.op==='costs')src.items=x.items
       if(x.op==='download'){window.downloaded=x.ticket;return new Response('PDF')}
@@ -862,7 +863,7 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
   await expect(page.getByLabel('Text e-mailu')).toHaveValue(/300/)
   await expect(page.getByText(/Bez platebního QR/)).toBeVisible()
   await expect(page.getByTitle('Náhled PDF')).toBeEnabled()
-  await expect(page.locator('header .common-actions button')).toHaveCount(3)
+  await expect(page.locator('header .common-actions button')).toHaveCount(5)
   await page.getByRole('tab',{name:'Vyúčtování'}).click()
   await page.getByRole('checkbox',{name:'Voda'}).check()
   await page.getByLabel('Voda cost').fill('90')
@@ -873,12 +874,21 @@ test('080 • podklady k předpisu a výběr vody pro roční vyúčtování',as
   const send=page.getByTitle('Odeslat předpis e-mailem')
   await page.getByLabel('Adresát').fill('')
   await expect(send).toBeDisabled()
+  const selfTest = page.getByTitle('Odeslat test sobě')
+  await selfTest.click()
+  await expect(page.getByRole('status').filter({hasText:'Test na vlastní e-mail'})).toBeVisible()
+  expect(await page.evaluate(()=>window.selfTest)).not.toHaveProperty('to')
+  expect(await page.evaluate(()=>window.sent)).toBeUndefined()
   await page.getByLabel('Adresát').fill('recipient@example.invalid')
   await send.click()
   await expect.poll(()=>page.evaluate(()=>window.sent?.to)).toBe('recipient@example.invalid')
   await expect(page.getByRole('tab',{name:'Historie'})).toHaveAttribute('aria-selected','true')
   await page.getByRole('tab',{name:'Předpis'}).click()
   await expect(send).toHaveCount(0)
+  await expect(selfTest).toBeEnabled()
+  await page.getByTitle('Historie předpisu').click()
+  await expect(page.getByRole('tab',{name:'Historie'})).toHaveAttribute('aria-selected','true')
+  await page.getByRole('tab',{name:'Předpis'}).click()
   await page.getByTitle('Otevřít uložené PDF').click()
   await expect.poll(()=>page.evaluate(()=>window.downloaded)).toBe('stored')
   await expect(page.getByTitle('Vystavit a uložit do historie')).toHaveCount(0)
