@@ -3,6 +3,7 @@
 // NOTES: Otevírá se z CommonActions akce „Vazby“.
 
 'use client'
+import { mapContractDetailToUi } from '@/app/lib/contractRelation'
 import EvidenceIndex from '@/app/modules/060-smlouva/tiles/EvidenceIndex'
 
 import PaymentOverview from '@/app/modules/080-platby/tiles/PaymentOverview'
@@ -26,7 +27,7 @@ import { getLandlordDetail, type LandlordDetailRow } from '@/app/lib/services/la
 import { getPropertyDetail, type PropertyDetailRow } from '@/app/lib/services/properties'
 import { getUnitDetail, type UnitDetailRow } from '@/app/lib/services/units'
 import { getTenantDetail, type TenantDetailRow } from '@/app/lib/services/tenants'
-import { getContractDetail, listContracts, type ContractDetailRow, type ContractsListRow } from '@/app/lib/services/contracts'
+import { getContractDetail, listContracts, type ContractsListRow } from '@/app/lib/services/contracts'
 import { formatDate } from '@/app/lib/formatters/formatDateTime'
 
 import LandlordDetailFrame, { type UiLandlord } from '@/app/modules/030-pronajimatel/forms/LandlordDetailFrame'
@@ -42,7 +43,7 @@ import '@/app/styles/components/CommonActions.css'
 
 const logger = createLogger('LandlordRelationsHub')
 
-type RelationsTabId = 'landlord' | 'properties' | 'units' | 'tenants' | 'contracts' | 'energy' | 'evidence' | 'payments'
+type RelationsTabId = 'landlord' | 'properties' | 'units' | 'tenants' | 'contracts' | 'evidence' | 'payments'
 
 type Props = {
   landlordId: string
@@ -269,46 +270,7 @@ function getContractSortValue(c: UiContractRow, key: string): string | number {
   }
 }
 
-function mapContractDetailToUi(row: ContractDetailRow): UiContract {
-  return {
-    id: row.id,
-    cisloSmlouvy: row.cislo_smlouvy,
-    stav: row.stav,
-    landlordId: row.landlord_id,
-    tenantId: row.tenant_id,
-    landlordAccountId: row.landlord_account_id ?? null,
-    tenantAccountId: row.tenant_account_id ?? null,
-    landlordDelegateId: row.landlord_delegate_id ?? null,
-    tenantDelegateId: row.tenant_delegate_id ?? null,
-    pocetUzivatelu: row.pocet_uzivatelu ?? null,
-    propertyId: row.property_id,
-    unitId: row.unit_id,
-    pomerPlochyKNemovitosti: row.pomer_plochy_k_nemovitosti ?? null,
-    datumPodpisu: row.datum_podpisu ?? null,
-    datumZacatek: row.datum_zacatek ?? null,
-    datumKonec: row.datum_konec ?? null,
-    dobaNeurcita: row.doba_neurcita ?? null,
-    najemVyse: row.najem_vyse ?? null,
-    periodicitaNajmu: row.periodicita_najmu ?? null,
-    denPlatby: row.den_platby ?? null,
-    kaucePotreba: row.kauce_potreba ?? null,
-    kauceCastka: row.kauce_castka ?? null,
-    pozadovanyDatumKauce: row.pozadovany_datum_kauce ?? null,
-    stavKauce: row.stav_kauce ?? null,
-    stavNajmu: row.stav_najmu ?? null,
-    stavPlatebSmlouvy: row.stav_plateb_smlouvy ?? null,
-    poznamky: row.poznamky ?? null,
-    isArchived: row.is_archived ?? null,
-    createdAt: row.created_at ?? null,
-    createdBy: row.created_by ?? null,
-    updatedAt: row.updated_at ?? null,
-    updatedBy: row.updated_by ?? null,
-    landlord_name: row.landlord_name ?? null,
-    tenant_name: row.tenant_name ?? null,
-    property_name: row.property_name ?? null,
-    unit_name: row.unit_name ?? null,
-  }
-}
+
 
 type RelationNavItem = {
   id: string
@@ -486,7 +448,9 @@ export default function LandlordRelationsHub({ landlordId, landlordLabel }: Prop
   const [unitsFilter, setUnitsFilter] = useState('')
   const [tenantsFilter, setTenantsFilter] = useState('')
   const [contractsFilter, setContractsFilter] = useState('')
-  const [placeholderFilter, setPlaceholderFilter] = useState('')
+  const [sheets,countSheets]=useState<number>()
+  const [payments,countPayments]=useState<number>()
+  useEffect(()=>{countSheets(undefined);countPayments(undefined)},[landlordId])
 
   const [subjectTypes, setSubjectTypes] = useState<SubjectType[]>([])
   const [propertyTypes, setPropertyTypes] = useState<GenericTypeRow[]>([])
@@ -1030,11 +994,11 @@ export default function LandlordRelationsHub({ landlordId, landlordLabel }: Prop
       { id: 'units', label: `Jednotky (${unitRows.length})` },
       { id: 'tenants', label: `Nájemníci (${tenantRows.length})` },
       { id: 'contracts', label: `Smlouvy (${contractRows.length})` },
-      { id: 'evidence', label: 'Evidenční listy' },
-      { id: 'payments', label: 'Platby' },
-      { id: 'energy', label: 'Energie (0)' },
+      { id: 'evidence', label: 'Evidenční listy'+(sheets==null?'':' ('+sheets+')') },
+      { id: 'payments', label: 'Platby'+(payments==null?'':' ('+payments+')') },
+
     ]
-  }, [landlordRows.length, propertyRows.length, unitRows.length, tenantRows.length, contractRows.length])
+  }, [sheets,payments,landlordRows.length, propertyRows.length, unitRows.length, tenantRows.length, contractRows.length])
 
   const headerTitle = landlordDetail?.displayName || landlordLabel || 'Pronajímatel'
 
@@ -1065,12 +1029,12 @@ export default function LandlordRelationsHub({ landlordId, landlordLabel }: Prop
   }
 
   return (
-    <div className="tile-layout">
+    <div className="tile-layout hb-relations">
       <div className="tile-layout__header">
         <h1 className="tile-layout__title">Vazby – {headerTitle}</h1>
         <p className="tile-layout__description">Přehled vazeb entity s rychlým přepínáním detailů.</p>
       </div>
-      <div className="tile-layout__content" style={{ display: 'grid', gap: 12 }}>
+      <div className="tile-layout__content">
         <DetailTabs items={tabs} activeId={activeTab} onChange={(id) => setActiveTab(id as RelationsTabId)} ariaLabel="Vazby" />
 
         {activeTab === 'landlord' && (
@@ -1403,26 +1367,8 @@ export default function LandlordRelationsHub({ landlordId, landlordLabel }: Prop
           </div>
         )}
 
-        {activeTab === 'energy' && (
-          <div className="relation-pane">
-            <div className="relation-pane__list">
-              <ListView
-                columns={[{ key: 'name', label: 'Energie', width: 260 }]}
-                rows={[]}
-                filterValue={placeholderFilter}
-                onFilterChange={setPlaceholderFilter}
-                emptyText="Zatím nejsou žádné vazby na energie."
-                tableWrapperMaxHeight={MAX_RELATION_ROWS_HEIGHT}
-              />
-            </div>
-            <div className="relation-pane__detail">
-              <div className="detail-form__hint">Detail energií bude dostupný po doplnění vazeb.</div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'evidence' && <EvidenceIndex key={landlordId} owner={landlordId} />}
-        {activeTab === 'payments' && <PaymentOverview key={landlordId} ownerId={landlordId} />}
+        <EvidenceIndex key={landlordId} active={activeTab==="evidence"} onCount={countSheets} owner={landlordId}/>
+        <PaymentOverview active={activeTab==="payments"} onCount={countPayments} ownerId={landlordId}/>
       </div>
     </div>
   )

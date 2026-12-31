@@ -1,15 +1,17 @@
 'use client'
-import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
+import { approvalTime, linkCells } from '@/app/lib/billLinks'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { listLandlordCostGroups } from '@/app/lib/services/landlordCostPayments'
+import BillForm from '../../060-smlouva/components/BillForm'
+import RelationSummary from '@/app/UI/RelationSummary'
 import ListView from '@/app/UI/ListView'
 import type { Board } from './RentTile'
 import './rent.css'
 
-type Scope = { finance?: boolean; units?: string[]; propertyId?: string; ownerId?: string; unitId?: string }
+type Scope = { active?:boolean;onCount?:(n:number)=>void; finance?: boolean; units?: string[]; propertyId?: string; ownerId?: string; unitId?: string }
 type Entry = {
-  bill?: BillLinks & { confirmed: boolean }
+  bill?: Board['bills'][number]
   id: string
   month: string
   place: string
@@ -35,7 +37,11 @@ const status = (draft: boolean, paid: number, total: number, due: string) => {
 export function FinanceOverview() {
   return <PaymentOverview finance />
 }
-export default function PaymentOverview({ finance, units, propertyId, ownerId, unitId }: Scope) {
+export default function PaymentOverview({ active=true,onCount,finance, units, propertyId, ownerId, unitId }: Scope) {
+  const related=!!(unitId||propertyId||ownerId)
+  const [future,showFuture]=useState(false)
+  const [retry,refresh]=useState(0)
+  const [partial,report]=useState('')
   const [rows, set] = useState<Entry[]>()
   const [error, warn] = useState(false)
   const [query, search] = useState('')
@@ -55,18 +61,23 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
       set(undefined)
       warn(false)
       try {
-        const [rent, costs, annual] = await Promise.all([
+        const [rentResult,costResult,annualResult] = await Promise.allSettled([
           supabase.rpc('rent_board', { p_unit: unitId ?? null }),
           listLandlordCostGroups({ landlordId: ownerId, unitId }),
           supabase.rpc('annual_status'),
         ])
         if (!alive || seq !== request) return
-        if (rent.error) throw rent.error
-        const board = rent.data as Board
+        const rent=rentResult.status==='fulfilled'?rentResult.value:null
+        const annual=annualResult.status==='fulfilled'?annualResult.value:null
+        const costs=costResult.status==='fulfilled'?costResult.value:[]
+        const missing=[!rent?.data||rent.error?'předpisy':'',costResult.status==='rejected'?'výdaje':'',!annual||annual.error?'vyúčtování':''].filter(Boolean)
+        if(missing.length&&(!related||missing.length===3))throw new Error('incomplete')
+        report(missing.join(', '))
+        const board = (rent?.data || {bills:[]}) as Board
         const incoming = board.bills
           .filter(
             (b) =>
-              !b.archived &&
+              !b.archived && (!unitId||b.unit_id===unitId) &&
               (!ownerId || b.owner_id === ownerId) &&
               (!units || (b.property_id ? b.property_id === propertyId : units.includes(b.unit_id))),
           )
@@ -89,7 +100,7 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
         const outgoing = costs
           .filter(
             (c) =>
-              c.status !== 'zruseno' &&
+              c.status !== 'zruseno' && (!unitId||c.unit_id===unitId) && (!ownerId||c.landlord_id===ownerId) &&
               (!propertyId || c.property_id === propertyId || (!!c.unit_id && units?.includes(c.unit_id))),
           )
           .map((c) => ({
@@ -112,11 +123,11 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
             ),
             source: c.name,
           }))
-        const settlements:Entry[]=((annual.data||[]) as import('./AnnualTile').Decision[]).flatMap(d=>{
+        const settlements:Entry[]=((Array.isArray(annual?.data)?annual.data:[]) as import('./AnnualTile').Decision[]).flatMap(d=>{
           const linked=incoming.find(x=>x.bill.id===d.bill)
-          if(!linked||!d.created)return []
+          if(!linked||!d.created||!d.due)return []
           const total=Math.abs(d.difference),paid=d.paid?total:0
-          return [{id:'annual-'+d.bill,month:d.due.slice(0,7),place:linked.place,party:linked.party,
+          return [{id:'annual-'+d.bill,month:(d.due||"").slice(0,7),place:linked.place,party:linked.party,
             due:d.due,total,paid,currency:'CZK',direction:d.difference>0?'Výdaj':'Příjem',
             state:status(false,paid,total,d.due),source:'Vyúčtování služeb '+d.year}]
         })
@@ -136,11 +147,14 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
       alive = false
       data.subscription.unsubscribe()
     }
-  }, [ownerId, unitId, propertyId, units])
-  if (error) return <p role="alert">Přehled plateb se nepodařilo načíst.</p>
+  }, [ownerId, unitId, propertyId, units,related,retry])
+  useEffect(()=>{if(rows)onCount?.(rows.length)},[rows,onCount])
+  if(!active)return null
+  if (error) return <p role="alert">Přehled plateb se nepodařilo načíst. <button type="button" onClick={()=>refresh(n=>n+1)}>Obnovit</button></p>
   if (!rows) return <p>Načítám přehled…</p>
   const shown = rows.filter(
     (r) =>
+      (!related || future || period || !r.due || r.paid>0 || r.due<=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})) &&
       (!direction || r.direction === direction) &&
       (!period || r.month === period) &&
       (!states.length || states.includes(r.state)) &&
@@ -230,8 +244,8 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
       </section>
     )
   }
-  const detail = shown.find((r) => r.id === focus)
-  if (detail)
+  const detail = shown.find((r) => r.id === focus) ?? (related?shown[0]:undefined)
+  if (detail && !related)
     return (
       <section className="hb-rent">
         <button type="button" title="Zpět" aria-label="Zpět" onClick={() => show('')}>
@@ -257,12 +271,16 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
       </section>
     )
   return (
-    <section className="hb-rent">
+    <section className={related?"hb-rent hb-tenant-list":"hb-rent"}>
+      {partial&&<p role="alert">Neúplný přehled. Nelze načíst {partial}. <button type="button" onClick={()=>refresh(n=>n+1)}>Obnovit</button></p>}
       <ListView settingsKey="PaymentOverview.lines"
+        selectedId={detail?.id} onRowClick={related?r=>show(String(r.id)):undefined}
+        tableWrapperMaxHeight={related?'calc(var(--table-row-h,40px)*5 + 44px)':undefined}
         filterValue={query}
         onFilterChange={search}
         filterPlaceholder="Místo, osoba, smlouva nebo služba"
-        toolbarRightSlot={
+        toolbarRightSlot={<>
+          {related&&<label><input type="checkbox" checked={future} onChange={event=>showFuture(event.target.checked)}/> Zobrazit budoucí</label>}
           <details>
             <summary>Filtry ({shown.length})</summary>
             <div className="hb-tools">
@@ -302,7 +320,7 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
                 </label>
               ))}
             </div>
-          </details>
+          </details></>
         }
         columns={[
           'Období',
@@ -346,6 +364,12 @@ export default function PaymentOverview({ finance, units, propertyId, ownerId, u
         onRowDoubleClick={(r) => show(String(r.id))}
         emptyText="Žádné platby ve výběru."
       />
+      {related&&detail&&<div className="hb-inline-detail">
+        {detail.bill?<BillForm key={detail.id} bill={{...detail.bill,sheet:detail.bill.sheet_id,reason:detail.bill.reason??null}}
+          approved={approvalTime(detail.bill)} links={linkCells(detail.bill)} readOnly onAction={()=>{}}/>:
+          <RelationSummary title={detail.source} fields={{Období:detail.month,Protistrana:detail.party,Směr:detail.direction,Stav:detail.state,
+          Splatnost:date(detail.due),Celkem:amount(detail.total,detail.currency),Uhrazeno:amount(detail.paid,detail.currency),Rozdíl:amount(detail.total-detail.paid,detail.currency)}}/>}
+      </div>}
     </section>
   )
 }

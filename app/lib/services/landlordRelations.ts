@@ -2,6 +2,7 @@
 // PURPOSE: Načítání vazeb pronajímatele (nemovitosti, jednotky, nájemníci)
 // NOTES: Používá existující služby a minimalizuje logiku v UI
 
+import { relationOccupants } from './relationOccupants'
 import { supabase } from '@/app/lib/supabaseClient'
 import { listProperties, type PropertiesListRow } from '@/app/lib/services/properties'
 import { type UnitsListRow } from '@/app/lib/services/units'
@@ -111,7 +112,7 @@ export async function getLandlordRelations(landlordId: string, opts?: { includeA
 
   }
 
-  const tenantIds = Array.from(new Set(units.map((u) => u.tenant_id).filter(Boolean))) as string[]
+  const tenantIds = await relationOccupants('landlord_id', landlordId, units)
   let tenants: LandlordRelationTenant[] = []
 
   if (tenantIds.length > 0) {

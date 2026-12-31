@@ -2,6 +2,7 @@
 // PURPOSE: Načítání vazeb nemovitosti (jednotky, nájemníci)
 // NOTES: Používá existující služby a minimalizuje logiku v UI
 
+import { relationOccupants } from './relationOccupants'
 import { supabase } from '@/app/lib/supabaseClient'
 import { listUnits, type UnitsListRow } from '@/app/lib/services/units'
 
@@ -25,7 +26,7 @@ export async function getPropertyRelations(propertyId: string, opts?: { includeA
   const includeArchived = !!opts?.includeArchived
 
   const units = await listUnits({ propertyId, includeArchived, limit: 500 })
-  const tenantIds = Array.from(new Set(units.map((u) => u.tenant_id).filter(Boolean))) as string[]
+  const tenantIds = await relationOccupants('property_id', propertyId, units)
 
   let tenants: PropertyRelationTenant[] = []
   if (tenantIds.length > 0) {

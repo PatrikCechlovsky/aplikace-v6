@@ -1,7 +1,6 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import '@/app/modules/080-platby/tiles/rent.css'
-import RelationSummary from '@/app/UI/RelationSummary'
 import ListView, { type ListViewSortState } from '@/app/UI/ListView'
 import ListViewColumnsDrawer from '@/app/UI/ListViewColumnsDrawer'
 import { applyColumnPrefs, loadViewPrefs, saveViewPrefs, type ViewPrefs } from '@/app/lib/services/viewPrefs'
@@ -15,7 +14,7 @@ type Props = Partial<
     React.ComponentProps<typeof EvidenceSheetModal>,
     'onRegisterCommonActions' | 'onRegisterCommonActionsState' | 'onRegisterCommonActionHandler'
   >
-> & { unit?: string; property?: string; tenant?: string; owner?: string }
+> & { active?:boolean;onCount?:(n:number)=>void; unit?: string; property?: string; tenant?: string; owner?: string }
 type Entry = {
   closed?:string|null
   financial?:string|null
@@ -153,9 +152,11 @@ export default function EvidenceIndex(props: Props) {
       onRegisterCommonActionsState?.({ viewMode: 'list', hasSelection: false, isDirty: false })
     }
   }, [detail, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
-  if (detail)
-    return (
+  useEffect(()=>{ if(!busy&&!error) props.onCount?.(rows.length) },[rows,busy,error,props.onCount])
+  if(props.active===false)return null
+  const form=(detail:Entry,inline=false)=>(
       <EvidenceSheetModal
+        inline={inline}
         key={detail.id}
         sheetId={detail.id}
         contractId={detail.contract_id}
@@ -184,6 +185,7 @@ export default function EvidenceIndex(props: Props) {
         }}
       />
     )
+  if(detail)return form(detail)
   const filtered = rows
     .map((e) => {
       const plan = coverage(e, year)
@@ -231,12 +233,13 @@ export default function EvidenceIndex(props: Props) {
         String(a.data[sort.key]).localeCompare(String(b.data[sort.key]), 'cs', { numeric: true }) *
         (sort.dir === 'asc' ? 1 : -1),
     )
-  const focus = filtered.find(r => r.id === selected) ?? (tenant ? filtered[0] : undefined)
+  const focus = filtered.find(r => r.id === selected) ?? (embedded ? filtered[0] : undefined)
   const current = focus?.raw
   return (
-    <section className={tenant ? "hb-rent hb-tenant-list" : "hb-rent"}>
+    <section className={embedded ? "hb-rent hb-tenant-list" : "hb-rent"}>
       {!embedded && <h2>Přehled evidenčních listů</h2>}
       {error && <p role="alert">{error}</p>}
+      <details className="hb-filter" open={!embedded}><summary hidden={!embedded}>Filtry EL</summary>
       <div className="hb-tools">
         <select aria-label="Stav EL" value={state} onChange={(e) => choose(e.target.value)}>
           <option value="">Všechny stavy</option>
@@ -266,6 +269,7 @@ export default function EvidenceIndex(props: Props) {
           Neúplný plán
         </label>
       </div>
+      </details>
       <ListView
         columns={applyColumnPrefs(columns, prefs)}
         filterValue={query}
@@ -284,7 +288,7 @@ export default function EvidenceIndex(props: Props) {
         onColumnSettings={() => drawer(true)}
         sort={sort}
         onSortChange={order}
-        tableWrapperMaxHeight={tenant?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":"55vh"}
+        tableWrapperMaxHeight={embedded?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":"55vh"}
         emptyText={busy ? 'Načítám…' : 'Žádné evidenční listy ve výběru.'}
         toolbarRightSlot={
           <div className="common-actions">
@@ -321,12 +325,7 @@ export default function EvidenceIndex(props: Props) {
           },
         }))}
       />
-      {tenant && current && focus && <RelationSummary title={'EL '+current.sheet_number+' · '+current.unit} fields={{
-        Smlouva:current.number,Stav:evidenceStatus(current),'Platí od':date(current.valid_from),'Platí do':date(current.valid_to),
-        Nájemné:amount(current.rent),Služby:amount(current.services),'Celkem měsíčně':amount(current.total),
-        'Po slevě při splnění podmínek':current.bonus_amount?amount(current.total-current.bonus_amount):'—',
-        'Plán · schválené měsíce':String(focus.data.Plán),Finance:String(focus.data.Finance)
-      }}/>}
+      {embedded && current && <div className="hb-inline-detail">{form(current,true)}</div>}
       <ListViewColumnsDrawer
         open={settings}
         columns={columns}

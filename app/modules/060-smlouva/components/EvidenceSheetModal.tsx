@@ -32,6 +32,7 @@ import {
 const logger = createLogger('EvidenceSheetModal')
 
 type Props = {
+  inline?:boolean
   sheetId: string
   contractId: string
   tenantId: string | null
@@ -68,7 +69,7 @@ export default function EvidenceSheetModal({
   landlordName,
   propertyName,
   unitName,
-  archived, onEdit,
+  archived, onEdit, inline,
   readOnly = false,
   onRegisterCommonActions,
   onRegisterCommonActionsState,
@@ -342,7 +343,7 @@ export default function EvidenceSheetModal({
   const detailViewMode: DetailViewMode = isLocked ? 'view' : 'edit'
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: inline?'auto':'100%' }}>
       {/* Modal Header */}
       <div style={{ 
         padding: '1rem', 
@@ -357,7 +358,7 @@ export default function EvidenceSheetModal({
             Stav: <strong>{evidenceStatus(sheet)}</strong>
           </div>
         </div>
-        {(!onRegisterCommonActions || !onRegisterCommonActionHandler) && <div className="common-actions">
+        {!inline && (!onRegisterCommonActions || !onRegisterCommonActionHandler) && <div className="common-actions">
           {!archived && !sheet.is_archived && sheet.status !== 'archived' && readOnly && (
             <button type="button" className="common-actions__btn" title="Upravit" aria-label="Upravit"
               onClick={onEdit}>

@@ -1,7 +1,6 @@
 'use client'
 import Statements from './Statements'
 import ReceiptDocument from './ReceiptDocument'
-import RelationSummary from '@/app/UI/RelationSummary'
 import PaymentList from '@/app/UI/PaymentList'
 import BillForm from '../../060-smlouva/components/BillForm'
 import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
@@ -1248,11 +1247,8 @@ export default function RentTile({
               />
             )}
             {tenantId && !annual && chosen && <>
-              <RelationSummary title={chosen.unit_name+' · '+monthLabel(chosen.period)} fields={{
-                Smlouva:chosen.number,EL:String(linkCells(chosen).EL),Splatnost:fmt(chosen.due),Stav:chosen.status,
-                Předpis:money(chosen.total),Uhrazeno:money(chosen.paid),
-                [chosen.balance<0?'Přeplatek':'Zbývá']:money(Math.abs(chosen.balance)),Doplaceno:fmt(chosen.resolved||null)
-              }}/>
+              <div className="hb-inline-detail"><BillForm key={chosen.id} bill={{...chosen,sheet:chosen.sheet_id,reason:chosen.reason??null}}
+                approved={approvalTime(chosen)} links={linkCells(chosen)} readOnly onAction={()=>{}}/></div>
               {!chosen.archived && chosen.allocations && <AccountSummary items={accountRows(board,chosen)}/>}
             </>}
             {view === 'payments' && annual && <SettlementPreview bills={bills} year={year} />}

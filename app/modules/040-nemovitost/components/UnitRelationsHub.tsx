@@ -3,12 +3,13 @@
 // NOTES: Otevírá se z CommonActions akce „Vazby“.
 
 'use client'
+import RelationContracts from '@/app/UI/RelationContracts'
 import EvidenceIndex from '@/app/modules/060-smlouva/tiles/EvidenceIndex'
 
 import PaymentOverview from '@/app/modules/080-platby/tiles/PaymentOverview'
 import {supabase} from '@/app/lib/supabaseClient'
 import type {Board} from '@/app/modules/080-platby/tiles/RentTile'
-import RentTile from '@/app/modules/080-platby/tiles/RentTile'
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailTabs, { type DetailTabItem } from '@/app/UI/DetailTabs'
 import ListView, { type ListViewColumn, type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -41,7 +42,7 @@ import '@/app/styles/components/CommonActions.css'
 
 const logger = createLogger('UnitRelationsHub')
 
-type RelationsTabId = 'unit' | 'property' | 'tenant' | 'landlord' | 'contracts' | 'energy' | 'evidence' | 'payments'
+type RelationsTabId = 'unit' | 'property' | 'tenant' | 'landlord' | 'contracts' | 'evidence' | 'payments'
 
 type Props = {
   unitId: string
@@ -430,7 +431,9 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
   const [propertyFilter, setPropertyFilter] = useState('')
   const [tenantFilter, setTenantFilter] = useState('')
   const [landlordFilter, setLandlordFilter] = useState('')
-  const [placeholderFilter, setPlaceholderFilter] = useState('')
+  const [sheets,countSheets]=useState<number>()
+  const [payments,countPayments]=useState<number>()
+  useEffect(()=>{countSheets(undefined);countPayments(undefined)},[unitId])
 
   const [subjectTypes, setSubjectTypes] = useState<SubjectType[]>([])
   const [propertyTypes, setPropertyTypes] = useState<GenericTypeRow[]>([])
@@ -565,7 +568,7 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
   useEffect(()=>{
     let live=true
     const current=unitRaw?.tenant_id
-    if(activeTab!=='tenant'||!unitRaw||unitRaw.id!==unitId)return
+    if(!unitRaw||unitRaw.id!==unitId)return
     setOccupants([])
     void (async()=>{
       const ids=new Set<string>()
@@ -585,7 +588,7 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
       setSelectedTenantId(id=>entries.find(t=>t.id===id)?.id??entries[0]?.id??null)
     })()
     return ()=>{live=false}
-  },[history,unitRaw,unitId,activeTab])
+  },[history,unitRaw,unitId])
 
   const unitData = useMemo(() => (unitDetail && unitRaw ? [{ detail: unitDetail, raw: unitRaw }] : []), [unitDetail, unitRaw])
   const unitFiltered = useMemo(() => {
@@ -842,18 +845,19 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
   }, [landlordsSorted, subjectTypeMap])
   const landlordNavItems = useMemo<RelationNavItem[]>(() => landlordsSorted.map((l) => ({ id: l.id, title: l.displayName || '—' })), [landlordsSorted])
 
+  const [contractCount,countContracts]=useState<number>()
   const tabs: DetailTabItem[] = useMemo(() => {
     return [
       { id: 'landlord', label: `Pronajímatel (${landlordsRows.length})` },
       { id: 'property', label: `Nemovitost (${propertyRows.length})` },
       { id: 'unit', label: `Jednotka (${unitRows.length})` },
-      { id: 'tenant', label: 'Nájemník' },
-      { id: 'contracts', label: 'Smlouvy' },
-      { id: 'evidence', label: 'Evidenční listy' },
-      { id: 'payments', label: 'Platby' },
-      { id: 'energy', label: 'Energie (0)' },
+      { id: 'tenant', label: 'Nájemník ('+tenantsRows.length+')' },
+      { id: 'contracts', label: 'Smlouvy'+(contractCount==null?'':' ('+contractCount+')') },
+      { id: 'evidence', label: 'Evidenční listy'+(sheets==null?'':' ('+sheets+')') },
+      { id: 'payments', label: 'Platby'+(payments==null?'':' ('+payments+')') },
+
     ]
-  }, [unitRows.length, propertyRows.length, tenantsRows.length, landlordsRows.length])
+  }, [sheets,payments,contractCount,unitRows.length, propertyRows.length, tenantsRows.length, landlordsRows.length])
 
   const headerTitle = unitDetail?.displayName || unitLabel || 'Jednotka'
 
@@ -884,12 +888,12 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
   }
 
   return (
-    <div className="tile-layout">
+    <div className="tile-layout hb-relations">
       <div className="tile-layout__header">
         <h1 className="tile-layout__title">Vazby – {headerTitle}</h1>
         <p className="tile-layout__description">Přehled vazeb entity s rychlým přepínáním detailů.</p>
       </div>
-      <div className="tile-layout__content" style={{ display: 'grid', gap: 12 }}>
+      <div className="tile-layout__content">
         <DetailTabs items={tabs} activeId={activeTab} onChange={(id) => setActiveTab(id as RelationsTabId)} ariaLabel="Vazby" />
 
         {activeTab === 'unit' && (
@@ -1158,33 +1162,9 @@ export default function UnitRelationsHub({ unitId, unitLabel }: Props) {
           </div>
         )}
 
-        {activeTab === 'contracts' && (
-          <RentTile key={unitId+'contracts'} unitId={unitId} view="contracts"/>
-        )}
-
-        {activeTab === 'energy' && (
-          <div className="relation-pane">
-            <div className="relation-pane__list">
-              <ListView
-                columns={[{ key: 'name', label: 'Energie', width: 260 }]}
-                rows={[]}
-                filterValue={placeholderFilter}
-                onFilterChange={setPlaceholderFilter}
-                emptyText="Zatím nejsou žádné vazby na energie."
-                tableWrapperMaxHeight={MAX_RELATION_ROWS_HEIGHT}
-              />
-            </div>
-            <div className="relation-pane__detail">
-              <div className="detail-form__hint">Detail energií bude dostupný po doplnění vazeb.</div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'evidence' && <EvidenceIndex key={unitId} unit={unitId} />}
-        {activeTab === 'payments' && (
-          <><PaymentOverview key={unitId} unitId={unitId} />
-          <details><summary>Předpisy nájemníků a historie</summary><RentTile key={unitId+'payments'} unitId={unitId} view="payments"/></details></>
-        )}
+        <RelationContracts active={activeTab==="contracts"} onCount={countContracts} unitId={unitId}/>
+        <EvidenceIndex key={unitId} active={activeTab==="evidence"} onCount={countSheets} unit={unitId}/>
+        <PaymentOverview active={activeTab==="payments"} onCount={countPayments} unitId={unitId}/>
       </div>
     </div>
   )

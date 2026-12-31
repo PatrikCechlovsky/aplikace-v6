@@ -1061,12 +1061,12 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
   }
 
   return (
-    <div className="tile-layout">
+    <div className="tile-layout hb-relations">
       <div className="tile-layout__header">
         <h1 className="tile-layout__title">Vazby – {headerTitle}</h1>
-
+        <p className="tile-layout__description">Přehled vazeb entity s rychlým přepínáním detailů.</p>
       </div>
-      <div className="tile-layout__content" style={{ display: 'grid', gap: 12, gridTemplateRows:'auto minmax(0,1fr)', gridTemplateColumns:'minmax(0,1fr)' }}>
+      <div className="tile-layout__content">
         <DetailTabs items={tabs} activeId={activeTab} onChange={(id) => setActiveTab(id as RelationsTabId)} ariaLabel="Vazby" />
 
         {activeTab === 'tenant' && (
