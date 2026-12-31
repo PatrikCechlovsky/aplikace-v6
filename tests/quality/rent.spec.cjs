@@ -946,7 +946,7 @@ test('080 • roční vyúčtování spojí navazující smlouvy, oddělí náje
   for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
   await page.evaluate(()=>{
     const bills=['A','A','B'].map((tenant,i)=>({tenant_id:tenant,tenant_name:tenant,id:String(i),contract_id:'c'+i,cislo_smlouvy:'HNE-'+i,period:'2026-0'+(i+1)+'-01',due:'2026-01-01',owner_id:'o',unit_id:'u',unit_name:'Byt',confirmed:true,valid:true,rent:200,services:100,balance:10,paid:290}))
-    const src={year:2026,items:[],rows:bills.slice(0,2).map(b=>({...b,contract:b.cislo_smlouvy,lines:[{name:'Voda',amount:100}]}))}
+    const src={year:2026,items:[],rows:bills.slice(0,2).map(b=>({...b,contract:b.cislo_smlouvy,lines:[{name:'Voda',amount:100},{name:'Čerpadlo užitkové vody',amount:0}]}))}
     window.fetch=async(_,options)=>{
       const x=JSON.parse(options.body)
       if(x.op==='annualCheck')return Response.json({approved:null,changed:false})
@@ -964,6 +964,9 @@ test('080 • roční vyúčtování spojí navazující smlouvy, oddělí náje
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await page.getByTitle('Otevřít detail').click()
   await expect(page.getByLabel('Uhrazeno')).toHaveValue(/580/)
+  await page.getByRole('tab',{name:'Předpisy'}).click()
+  await expect(page.locator('thead')).toContainText('EL · Voda')
+  await expect(page.locator('thead')).not.toContainText('Čerpadlo')
   await page.getByRole('tab',{name:'Služby'}).click()
   await page.getByTitle('Otevřít detail').click()
   await expect(page.getByLabel('Vyúčtovat službu')).toBeChecked()

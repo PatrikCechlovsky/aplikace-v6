@@ -5,7 +5,6 @@ import { czAmount as money, czDate } from '@/app/lib/receiptText'
 import {
   annualPolicy,
   advances,
-  annualServiceName,
   annualResult,
   cost,
   serviceItems,
@@ -429,17 +428,10 @@ function Detail({
                   Stav: x.valid && x.confirmed ? 'Schváleno' : 'Ke kontrole',
                   ...totals([x]),
                   ...Object.fromEntries(
-                    Array.from(
-                      new Set(s?.rows.flatMap((m) => m.lines.map((l) => annualServiceName(l.name)))),
-                    ).map((n) => [
-                      'EL · ' + n,
-                      money(
-                        s?.rows
-                          .find((m) => m.id === x.id)
-                          ?.lines.filter((l) => annualServiceName(l.name) === n)
-                          .reduce((a, l) => a + Number(l.amount), 0) || 0,
-                      ),
-                    ]),
+                    items.filter((item) => !item.extra).map(({ name }) => {
+                      const row = s?.rows.find((m) => m.id === x.id)
+                      return ['EL · ' + name, money(row ? advances(row, name, s?.items) : 0)]
+                    }),
                   ),
                   Smlouva: x.cislo_smlouvy,
                   EL: x.sheet_number,
