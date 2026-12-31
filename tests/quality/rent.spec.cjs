@@ -85,8 +85,16 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       paid: i ? 0 : 15000,
       due: '2020-01-01',
     }))
+    window.accountFixture=()=>{
+      const common={...bills[0],owner_id:'o',unit_id:'u',tenant_id:'t',allocations:[],confirmed:true,valid:true}
+      bills.splice(0,bills.length,
+        {...common,id:'june',period:'2020-06-01',due:'2020-05-25',paid:19000,balance:2000,history:[]},
+        {...common,id:'oct',period:'2020-10-01',paid:23000,balance:-2000,history:[{id:'bank',amount:23000,date:'2020-10-14'}]})
+      window.mount('contractBills')
+    }
     const supabase = {
       rpc: async (name, args) => {
+        if(name==='rent_allocate'){window.allocation=args;return {data:'ok'}}
         if (name === 'rent_write') {
           window.savedReceipt = args
           if(args.p_op==='pay') bills[0].history.push({id:args.p.key,amount:Number(args.p.amount),date:args.p.date})
@@ -293,6 +301,12 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.getByLabel('Částka v Kč')).toHaveValue('6000')
   await page.getByTitle('Přidat úhradu').click()
   await expect(page.locator('output')).toHaveText(/^Potvrzení [a-f0-9-]{36}$/)
+  await page.evaluate(()=>window.accountFixture())
+  await page.getByText('Eva',{exact:true}).first().click()
+  await page.getByTitle('Saldo a započtení').click()
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('2000')
+  await page.getByTitle('Potvrdit započtení').click()
+  await expect.poll(()=>page.evaluate(()=>window.allocation)).toEqual({p_source:'oct',p_target:'june',p_receipt:'bank',p_amount:2000,p_undo:null})
 })
 
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {
