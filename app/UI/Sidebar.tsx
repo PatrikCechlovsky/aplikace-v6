@@ -608,7 +608,7 @@ export default function Sidebar({
               const isExpanded = expandedModuleId === m.id
 
               return (
-                <li key={m.id} className="sidebar__item">
+                <li key={m.id} className="sidebar__item" title={m.label}>
                   {/* 1. úroveň – modul */}
                   <div
                     className={
@@ -651,6 +651,7 @@ export default function Sidebar({
                           {getIcon(m.icon as any)}
                         </span>
                       )}
+                      <span aria-hidden="true" className="hb-rail-icon">{m.icon ? getIcon(m.icon as any) : m.label.slice(0,2)}</span>
                       <span className="sidebar__label">{m.label}</span>
                     </div>
                   </div>

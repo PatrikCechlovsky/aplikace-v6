@@ -1,0 +1,263 @@
+.layout .layout__context {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.layout .layout__context > .common-actions {
+  margin-left: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.layout .hb-heading:not([hidden]) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 120px;
+  padding-left: 12px;
+  gap: 4px;
+}
+.hb-heading h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.08rem;
+  line-height: 1.4;
+}
+.hb-heading h1 button {
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: help;
+  display: block;
+}
+#hb-help {
+  position: fixed;
+  z-index: 10000;
+  max-width: min(360px, 75vw);
+  padding: 10px 12px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px #0002;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.tile-layout__header[data-in-toolbar] > :is(.tile-layout__title, .tile-layout__description),
+.tile-layout__header[data-in-toolbar]:not(:has(> :not(.tile-layout__title, .tile-layout__description))) {
+  display: none;
+}
+.layout .tile-layout__content {
+  padding: 8px 12px;
+}
+.layout .tile-layout__header {
+  padding: 6px 12px;
+}
+.layout .detail-form__section {
+  padding: 12px;
+}
+.layout .detail-form__grid {
+  row-gap: 8px;
+}
+.layout .hb-relations > .tile-layout__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  align-content: start;
+}
+.hb-relations .relation-pane {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  overflow: auto;
+}
+.hb-relations .relation-pane__list {
+  max-height: min(38dvh, calc(var(--table-row-h, 40px) * 5 + 105px));
+  min-height: 0;
+}
+.hb-relations .relation-pane__list > .listview {
+  flex: 0 1 auto;
+  height: auto;
+}
+.hb-relations .relation-pane__detail {
+  padding: 4px;
+  min-height: 0;
+  min-width: 0;
+  font-size: inherit;
+}
+.hb-relations .relation-detail {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px;
+}
+.hb-relations .relation-detail__content {
+  min-height: 0;
+  min-width: 0;
+  padding-top: 4px;
+}
+.hb-relations .relation-detail__content > * {
+  flex: 1 0 auto;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+.hb-relations .relation-detail__content .tile-layout__content {
+  padding: 4px;
+  overflow: visible;
+}
+.hb-relations .relation-detail__content .detail-view__content {
+  overflow: visible;
+  flex: none;
+}
+.hb-relations .hb-tenant-list {
+  min-width: 0;
+  overflow: auto;
+}
+.hb-relations .hb-tenant-list > .listview {
+  height: auto;
+  max-height: 38dvh;
+  flex: none;
+}
+.hb-relations .hb-tenant-list > .detail-form {
+  height: auto;
+  overflow: visible;
+}
+.layout[data-expanded-detail] .hb-relations .relation-pane:has(.relation-pane__detail:not(:empty)) {
+  grid-template-rows: minmax(0, 1fr);
+}
+.layout[data-expanded-detail]
+  .hb-relations
+  .relation-pane:has(.relation-pane__detail:not(:empty))
+  > .relation-pane__list,
+.layout[data-expanded-detail]
+  .hb-relations
+  .hb-tenant-list:has(.hb-inline-detail)
+  > :is(.listview, .hb-tools, .hb-filter) {
+  display: none;
+}
+.hb-rail-icon {
+  display: none;
+}
+@media (min-width: 769px) {
+  .layout[data-rail='hidden'] {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+  .layout[data-rail='hidden'] > .layout__sidebar {
+    display: none;
+  }
+  .layout[data-rail='mini'] {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .layout[data-rail='mini'] > .layout__sidebar {
+    width: 56px;
+    box-sizing: border-box;
+    z-index: 20;
+    position: relative;
+    padding: 4px;
+  }
+  .layout[data-rail='mini'] > .layout__sidebar:is(:hover, :focus-within) {
+    width: min(310px, 80vw);
+    box-shadow: 3px 0 12px #0002;
+  }
+  .layout[data-rail='mini']
+    .layout__sidebar:not(:hover, :focus-within)
+    :is(.sidebar__toggle, .sidebar__nested, .sidebar__label, .sidebar__icon, .home-button__text) {
+    display: none;
+  }
+  .layout[data-rail='mini'] .layout__sidebar:not(:hover, :focus-within) .hb-rail-icon {
+    display: block;
+    text-align: center;
+    width: 100%;
+  }
+  .layout[data-rail='mini']
+    .layout__sidebar:not(:hover, :focus-within)
+    :is(.sidebar__row, .sidebar__link, .home-button) {
+    padding: 4px;
+    justify-content: center;
+    min-height: 34px;
+  }
+}
+@media (max-width: 768px) {
+  .layout .tile-layout__content {
+    padding: 6px;
+  }
+  .layout .hb-relations .relation-pane {
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+  .layout .hb-relations .relation-pane__detail {
+    min-height: 55dvh;
+  }
+  .layout .hb-relations .detail-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.layout .tile-layout__content .detail-view {
+  margin: 0;
+  min-width: 0;
+}
+.layout .hb-relations .hb-inline-detail {
+  margin-top: 8px;
+  min-width: 0;
+}
+.layout .hb-relations .hb-inline-detail .detail-view__content {
+  overflow: visible;
+}
+.layout .hb-relations .hb-filter {
+  margin: 0 0 6px;
+}
+.layout .hb-relations .hb-filter summary {
+  cursor: pointer;
+}
+.layout .hb-relations .hb-inline-detail .detail-form {
+  height: auto;
+}
+.layout .detail-tabs {
+  margin: 2px 0 6px;
+  padding: 0 4px;
+  min-width: 0;
+}
+.layout .detail-tabs__rail {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-top: 2px;
+}
+.layout .detail-tabs__tab {
+  flex: none;
+  font-size: var(--text-sm, 13px);
+}
+.layout .hb-relations .detail-view__content {
+  padding: 0 4px 6px;
+  scrollbar-gutter: auto;
+}
+.hb-relations
+  :is(.relation-detail__content, .hb-inline-detail)
+  .detail-view__content
+  > [role='tabpanel']:not([hidden]) {
+  overflow: visible;
+  flex: 0 0 auto;
+}
+.hb-relations :is(.relation-detail__content, .hb-inline-detail) .detail-view__content .detail-form--fill {
+  overflow: visible;
+  height: auto;
+  scrollbar-gutter: auto;
+}
+.hb-relations .relation-pane__detail > .tile-layout__content {
+  min-height: 100%;
+  overflow: auto;
+}
+.hb-relations .hb-inline-detail strong {
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+.layout .hb-relations .relation-detail__content .listview__table-wrapper {
+  max-height: 50dvh;
+}

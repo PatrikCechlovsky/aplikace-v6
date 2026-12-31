@@ -4,6 +4,8 @@
 
 'use client'
 
+import WorkspaceHeading from './UI/WorkspaceHeading'
+import './styles/components/Workspace.css'
 import './styles/components/AppShell.css'
 import './styles/components/Sidebar.css'
 import './styles/components/Breadcrumbs.css'
@@ -196,6 +198,19 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   const homeButtonClickRef = useRef(false)
 
   // Menu layout
+  const [rail,setRail]=useState('full')
+  useEffect(()=>{
+    try {
+      const mode=localStorage.getItem('hb.sidebar.'+user?.id)
+      setRail(mode==='mini'||mode==='hidden'?mode:'full')
+    } catch { setRail('full') }
+  },[user?.id])
+  function cycleRail(){
+    const next=rail==='full'?'mini':rail==='mini'?'hidden':'full'
+    setRail(next)
+    try { localStorage.setItem('hb.sidebar.'+user?.id,next) } catch {}
+  }
+  const railLabel=rail==='full'?'Zmenšit menu na ikony':rail==='mini'?'Skrýt menu':'Zobrazit menu'
   const [menuLayout, setMenuLayout] = useState<MenuLayout>('sidebar')
 
   // CommonActions v6 – registry inputs
@@ -1397,7 +1412,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="layout" data-phone-menu={phoneMenu}>
+    <div className="layout" data-rail={isAuthenticated && !smallScreen && menuLayout==="sidebar"?rail:"full"} data-phone-menu={phoneMenu}>
       {smallScreen && isAuthenticated && (
         <nav className="hb-phone-nav" aria-label="Rychlá navigace">
           <button type="button" aria-expanded={phoneMenu} onClick={() => setPhoneMenu(v => !v)}>{phoneMenu ? 'Zavřít menu' : '☰ Menu'}</button>
@@ -1422,6 +1437,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
       <header className="layout__topbar">
         <div className="layout__topbar-inner">
           <div className="layout__topbar-left">
+            {isAuthenticated && !smallScreen && menuLayout==='sidebar' && <button className="common-actions__btn" type="button" title={railLabel} aria-label={railLabel} onClick={cycleRail}>☰</button>}
             {menuLayout === 'top' && <HomeButton disabled={!isAuthenticated} onClick={handleHomeClick} />}
             <Breadcrumbs disabled={!isAuthenticated} segments={getBreadcrumbSegments()} />
           </div>
@@ -1484,6 +1500,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
       )}
 
       <div className="layout__context">
+        <WorkspaceHeading fallback={isAuthenticated && activeSelection?.tileId ? getBreadcrumbSegments().at(-1)?.label : undefined}/>
         <CommonActions
           disabled={!isAuthenticated}
           actions={commonActions}
