@@ -24,7 +24,7 @@ test('Vazby nájemníka – dvě smlouvy se stejnou jednotkou bez přímého ten
   const api = {}
   const source = fs.readFileSync('app/lib/services/tenantRelations.ts', 'utf8')
   const js = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020}})
-  new Function('exports', 'require', js.outputText)(api, () => ({ supabase }))
+  require('node:vm').runInThisContext('(function(exports,require){' + js.outputText + '\n})')(api, () => ({ supabase }))
   const link = {tenant_id: 't', unit_id: 'u', property_id: 'p', landlord_id: 'l'}
   const result = await api.getTenantRelations('t', {contracts: [link, link,
     {tenant_id: 'other', unit_id: 'unknown', property_id: 'unknown', landlord_id: 'unknown'}]})

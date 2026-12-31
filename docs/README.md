@@ -1,5 +1,7 @@
 # 📚 Dokumentace – Aplikace Pronajímatel v6
 
+[Společný vzhled aplikace a Vazby – vzor pro vývoj od 31. 12. 2026](Homeberry-192.md)
+
 [Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
 
 
