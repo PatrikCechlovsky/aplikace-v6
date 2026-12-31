@@ -260,15 +260,15 @@ for (const scope of ['unit','property']) test('Přílohy skupiny a jejích služ
   assert.equal((await listAttachments({...args,includeGroupLinks:false})).length,1)
 })
 
-test('EL • vyúčtování podle období, paušál nepatří do záloh ani při změně EL',()=>{
+test('Hněvice • voda a elektřina se vyúčtují i u starších EL s odlišným režimem',()=>{
   const api=load('app/lib/statements.ts',{'./receiptText':{}})
   const source={items:[],rows:['pausalni','rocne'].map(settlement=>({contract:'HNE-2',services:250,balance:0,valid:true,
     lines:[{name:'Voda',amount:150,settlement},{name:'Elektřina',amount:100,settlement:'pausalni'}]}))}
   const items=api.serviceItems(source)
-  assert.equal(items.length,1)
+  assert.equal(items.length,2)
   assert.equal(items[0].include,true)
-  assert.equal(api.annualResult(source).charges[0].advance,150)
+  assert.equal(api.annualResult(source).charges.find(c=>c.name==='Voda').advance,300)
   assert.equal(api.annualResult(source).incomplete,true)
   source.items=[{...items[0],include:false}]
-  assert.equal(api.serviceItems(source)[0].include,false)
+  assert.equal(api.serviceItems(source)[0].include,true)
 })

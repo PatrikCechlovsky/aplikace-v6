@@ -10,7 +10,7 @@ import {
   type Source,
   type Item,
   describeStatement,
-  annualResult,
+  annualResult, annualPolicy,
   serviceItems,
   advances,
   cost,
@@ -405,13 +405,13 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
                             <label>
                               <input
                                 type="checkbox"
-                                checked={item.include}
+                                disabled={annualPolicy(s)!=='el'} checked={item.include}
                                 onChange={(e) => change({ include: e.target.checked })}
                               />
                               {item.name}
                             </label>
                           </td>
-                          <td>{c ? money(c.advance) : '—'}</td>
+                          <td>{c ? money(c.advance) : money(s.rows.reduce((a,r)=>a+advances(r,item.name,s.items),0))}</td>
                           {(['quantity', 'price', 'cost'] as const).map((field) => (
                             <td key={field}>
                               <input
@@ -420,7 +420,7 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
                                 type="number"
                                 min="0"
                                 step="any"
-                                disabled={!item.include}
+                                disabled={!item.include||!!item.parts?.length}
                                 value={item[field]}
                                 placeholder={
                                   field === 'cost' && cost(item) !== null ? String(cost(item)) : ''

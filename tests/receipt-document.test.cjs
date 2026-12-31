@@ -289,9 +289,29 @@ test('A6 • televize a internet tvoří jediný sloupec za 5 + 7 měsíců',()=
  assert.equal(model.serviceItems(s)[0].include,false)
  assert.equal(model.annualServiceName('Internet'),'Internet')
  s.items=[{name:'Televize, internet',include:true,cost:'8500'}]
+ assert.equal(model.annualResult(s).charges.length,0)
+ rows.forEach(r=>r.contract='MAN-625')
  assert.equal(model.annualResult(s).charges[0].advance,9600)
  assert.equal(model.annualResult(s).adjustment,1100)
  s.items.push({name:'Televize a internet',include:true,cost:'1000'})
  assert.equal(model.annualResult(s).adjustment,100)
  assert.equal(rows[0].lines[0].name,'Televize, internet')
+})
+
+test('SVJ • záloha jen jednou, rozpis, nová služba a kontrola režimu',()=>{
+ const api=load('app/lib/statements.ts',{require:()=>text})
+ const s={items:[],rows:[{contract:'CSA-514',services:1200,balance:0,valid:true,lines:[{name:'Teplo',amount:1200,settlement:'pausalni'}]}]}
+ const [heat]=api.serviceItems(s)
+ assert.equal(heat.include,true)
+ heat.parts=[{label:'Leden',amount:'500'},{label:'Únor',amount:'800'}]
+ s.items=[heat,{extra:true,name:'Výtah',cost:'60',price:'',quantity:'',include:true}]
+ assert.equal(api.validCosts(s,s.items),true)
+ assert.equal(api.annualResult(s).total,-160)
+ assert.equal(api.annualResult(s).charges[1].advance,0)
+ assert.equal(api.validCosts(s,[...s.items,s.items[1]]),false)
+ heat.parts[0].amount=''
+ assert.equal(api.annualResult(s).incomplete,true)
+ s.rows[0].contract='HNE-1'
+ assert.equal(api.validCosts(s,s.items),false)
+ assert.equal(api.serviceItems(s)[0].include,false)
 })

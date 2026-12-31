@@ -1,5 +1,5 @@
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
-import { type Source, describeStatement, serviceItems, type Item } from '../../lib/statements'
+import { type Source, describeStatement, validCosts, type Item } from '../../lib/statements'
 import { signedMessage, homeberryUrl } from '../../lib/receiptText'
 import { makeStatement } from './pdf'
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -49,7 +49,7 @@ export async function processStatement(
       const items = x.items
       if (
         !Array.isArray(items) ||
-        JSON.stringify(items.map((i) => i.name)) !== JSON.stringify(serviceItems(src).map((i) => i.name)) ||
+        !validCosts(src,items) ||
         items.some(
           (i) =>
             typeof i.include !== 'boolean' ||
@@ -64,7 +64,8 @@ export async function processStatement(
         return fail('Ověřte množství a ceny.')
       await call('costs', {
         expected: src,
-        items: items.map(({ name, include, quantity, price, cost, start, end, unit }) => ({
+        items: items.map(({ name, include, quantity, price, cost, start, end, unit, extra, parts }) => ({
+          extra:extra===true||undefined,parts:parts?.map(({label,amount})=>({label,amount})),
           start,end,unit,
           name,
           include,

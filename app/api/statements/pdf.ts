@@ -3,7 +3,7 @@ import { PDFDocument, rgb, PDFName, PDFString } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { brandFooter, paymentHeading, ink, accent as green, tint } from '../paymentLayout'
 import QRCode from 'qrcode'
-import { advances, domesticAccount, debtInstruction, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
+import { serviceItems, advances, domesticAccount, debtInstruction, debtNotice, describeStatement, requestAmounts, type Source } from '../../lib/statements'
 import { homeberryUrl, czDate } from '../../lib/receiptText'
 import { paymentCode } from '../../lib/paymentCode'
 export async function makeStatement(s: Source, annual: boolean, number: string, token?: string) {
@@ -268,6 +268,15 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
     table(['Služba (Kč)', 'Spotřeba', 'Cena/j.', 'Zálohy', 'Náklady', 'Rozdíl'], cols, true)
     for (const c of year.charges)
       table([c.name, [c.quantity,c.unit].filter(Boolean).join(' '), c.price, n(c.advance), n(c.actual!), n(c.difference!)], cols)
+    const flat=serviceItems(s).filter(i=>!i.include)
+    if(flat.length){
+      table(['Paušální služby','Předepsáno (Kč)'],[365,150],true)
+      for(const i of flat)table([i.name,n(s.rows.reduce((a,r)=>a+advances(r,i.name,s.items),0))],[365,150])
+    }
+    for(const c of year.charges.filter(c=>c.parts?.length)){
+      table([c.name,'Rozpis nákladů (Kč)'],[365,150],true)
+      for(const p of c.parts!)table([p.label,n(Number(p.amount))],[365,150])
+    }
     const readings=year.charges.filter(c=>c.start && c.end)
     if(readings.length){
       if(y<170)next()

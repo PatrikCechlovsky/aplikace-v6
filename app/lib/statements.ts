@@ -1,6 +1,17 @@
 import type { Bonus } from './bonus'
 import { czAmount as money, czDate, periodLabel, type PaymentReply } from './receiptText'
-export type Item = { start?: string; end?: string; unit?: string; name: string; include: boolean; quantity: string; price: string; cost: string }
+export type Item = {
+  extra?: boolean
+  parts?: { label: string; amount: string }[]
+  start?: string
+  end?: string
+  unit?: string
+  name: string
+  include: boolean
+  quantity: string
+  price: string
+  cost: string
+}
 export type Monthly = {
   id: string
   period: string
@@ -33,55 +44,112 @@ export type Source = {
 export const round = (n: number) => Math.round(n * 100) / 100
 const television = 'Televize a internet'
 export function annualServiceName(name: string) {
+  if (/^čerpadlo (užitkové|průmyslové) vody$/i.test(name.trim())) return 'Čerpadlo průmyslové vody'
+  if (/^pojištění$/i.test(name.trim())) return 'Pojištění'
   return /^televize(?:\s*,\s*|\s+a\s+)internet$/i.test(name.trim()) ? television : name
 }
 // Preserve separately recorded costs and choices in older settlements.
 function serviceKey(name: string, saved: Item[]) {
   const key = annualServiceName(name)
   if (key !== television) return key
-  const previous = saved.filter(i => annualServiceName(i.name) === television)
-  if (previous.length > 1 && previous.some(i =>
-    i.include !== previous[0].include || i.cost || i.price || i.quantity || i.start || i.end
-  )) return name
+  const previous = saved.filter((i) => annualServiceName(i.name) === television)
+  if (
+    previous.length > 1 &&
+    previous.some(
+      (i) => i.include !== previous[0].include || i.cost || i.price || i.quantity || i.start || i.end,
+    )
+  )
+    return name
   return key
 }
 export function advances(row: Monthly, name: string, saved: Item[] = []) {
   return round(
-    row.lines
-      .filter((l) => serviceKey(l.name, saved) === name && l.settlement !== 'pausalni')
-      .reduce((s, l) => s + Number(l.amount), 0),
+    row.lines.filter((l) => serviceKey(l.name, saved) === name).reduce((s, l) => s + Number(l.amount), 0),
   )
 }
 export function hneviceAdvance(name: string) {
   return /^(elektrická energie|elektřina|vodné a stočné|studená voda|voda)$/i.test(name.trim())
 }
 function savedItem(items: Item[], name: string) {
-  const item = items.find(i => serviceKey(i.name, items) === name)
+  const item = items.find((i) => serviceKey(i.name, items) === name)
   return item && item.name !== name ? { ...item, name } : item
 }
+export function annualPolicy(s: Source) {
+  if (s.rows.length && s.rows.every((r) => r.contract?.startsWith('HNE-'))) return 'hne'
+  if (s.rows.length && s.rows.every((r) => /^(CSA|ČSA|MAN|MÁN|OST|RAD)-/i.test(r.contract))) return 'svj'
+  return 'el'
+}
 export function serviceItems(s: Source): Item[] {
-  return Array.from(
-    new Set(s.rows.flatMap((r) => r.lines.filter((l) => l.settlement !== 'pausalni').map((l) => serviceKey(l.name, s.items)))),
-  )
-    .sort()
-    .map(
-      (name) =>
-        savedItem(s.items, name) || {
-          name,
-          include: s.rows.some((r) =>
-            r.lines.some(
-              (l) =>
-                serviceKey(l.name, s.items) === name &&
-                l.settlement !== 'pausalni' && (r.contract?.startsWith('HNE-') ? hneviceAdvance(name) : l.settlement === 'rocne'),
-            ),
-          ),
-          quantity: '',
-          price: '',
-          cost: '',
-        },
+  const policy = annualPolicy(s)
+  const names = Array.from(
+    new Set(
+      s.rows.flatMap((r) =>
+        r.lines
+          .filter((l) => policy !== 'hne' || Number(l.amount) !== 0)
+          .map((l) => serviceKey(l.name, s.items)),
+      ),
+    ),
+  ).sort()
+  const base = names.map((name) => {
+    const saved = savedItem(
+      s.items.filter((i) => !i.extra),
+      name,
     )
+    const include =
+      policy === 'hne'
+        ? hneviceAdvance(name)
+        : policy === 'svj'
+          ? true
+          : (saved?.include ??
+            s.rows.some((r) => r.lines.some((l) => l.name === name && l.settlement === 'rocne')))
+    return { ...(saved || { quantity: '', price: '', cost: '' }), name, include }
+  })
+  return policy === 'svj' ? [...base, ...s.items.filter((i) => i.extra)] : base
+}
+export function validCosts(s: Source, items: Item[]) {
+  const base = serviceItems(s).filter((i) => !i.extra)
+  if (items.length < base.length || items.length > base.length + 50) return false
+  const seen = new Set<string>()
+  return items.every((i, k) => {
+    if (!i || typeof i.name !== 'string' || typeof i.include !== 'boolean') return false
+    const key = annualServiceName(i.name).trim().toLowerCase()
+    if (k < base.length) {
+      if (i.extra || i.name !== base[k].name || (annualPolicy(s) !== 'el' && i.include !== base[k].include))
+        return false
+    } else if (
+      annualPolicy(s) !== 'svj' ||
+      i.extra !== true ||
+      !i.include ||
+      !key ||
+      seen.has(key) ||
+      i.name.length > 64 ||
+      /[\x00-\x1f]/.test(i.name)
+    )
+      return false
+    seen.add(key)
+    if (
+      i.parts !== undefined &&
+      (!Array.isArray(i.parts) ||
+        i.parts.length > 40 ||
+        i.parts.some(
+          (p) =>
+            !p ||
+            typeof p.label !== 'string' ||
+            p.label.length > 60 ||
+            typeof p.amount !== 'string' ||
+            !/^(?:[0-9]{1,9}(?:[.][0-9]{1,2})?)?$/.test(p.amount),
+        ))
+    )
+      return false
+    if (i.parts?.length && (i.cost || i.quantity || i.price || i.start || i.end)) return false
+    return true
+  })
 }
 export function cost(item: Item) {
+  if (item.parts?.length)
+    return item.parts.some((p) => !p.label.trim() || p.amount === '')
+      ? null
+      : round(item.parts.reduce((sum, p) => sum + Number(p.amount), 0))
   return item.cost !== ''
     ? Number(item.cost)
     : item.price !== '' && item.quantity !== ''
@@ -93,7 +161,7 @@ export function annualResult(s: Source, items = serviceItems(s)) {
   const charges = items
     .filter((i) => i.include)
     .map((i) => {
-      const advance = round(rows.reduce((a, r) => a + advances(r, i.name, s.items), 0))
+      const advance = i.extra ? 0 : round(rows.reduce((a, r) => a + advances(r, i.name, s.items), 0))
       const actual = cost(i)
       return { ...i, advance, actual, difference: actual === null ? null : round(advance - actual) }
     })
@@ -127,7 +195,7 @@ function previousDebt(s: Source, row: Monthly) {
 }
 
 export function debtInstruction(s: Source, row: Monthly) {
-  if (!s.previous || s.previous.incomplete || previousDebt(s,row) <= 0) return ''
+  if (!s.previous || s.previous.incomplete || previousDebt(s, row) <= 0) return ''
   if (s.previous.credit > 0) return 'Před doplacením si prosím ověřte započtení přeplatku.'
   const b = row.bonus
   return b?.available && b.debt_free
@@ -142,7 +210,14 @@ export function debtNotice(s: Source, row: Monthly) {
     return prefix + ' nemáme kompletní údaje o předchozích platbách.'
   const overdue = previousDebt(s, row)
   if (overdue && prior.credit)
-    return prefix + ' evidujeme dluh po splatnosti ' + money(overdue) + ' a samostatný přeplatek ' + money(prior.credit) + '.'
+    return (
+      prefix +
+      ' evidujeme dluh po splatnosti ' +
+      money(overdue) +
+      ' a samostatný přeplatek ' +
+      money(prior.credit) +
+      '.'
+    )
   if (overdue) return prefix + ' evidujeme dluh po splatnosti ' + money(overdue) + '.'
   if (prior.credit) return prefix + ' evidujeme přeplatek ' + money(prior.credit) + '.'
   if (!prior.count) return prefix + ' nemáme žádné předchozí schválené předpisy k porovnání.'
@@ -174,9 +249,19 @@ export function describeStatement(s: Source, annual: boolean) {
         b?.earned ? 'Přiznaný bonus ' + money(b.earned) : '',
         b?.blocked ? 'Bonus byl pozastaven. V případě dotazů nás kontaktujte.' : '',
         reduced !== null && b
-          ? '\nSe slevou ' + money(b.amount) + ' zaplaťte ' + money(reduced) + ' do ' + czDate(b.deadline) + ' včetně.'
+          ? '\nSe slevou ' +
+            money(b.amount) +
+            ' zaplaťte ' +
+            money(reduced) +
+            ' do ' +
+            czDate(b.deadline) +
+            ' včetně.'
           : '',
-        (reduced !== null ? 'Bez slevy zaplaťte ' : '\nK úhradě ') + money(due) + ' do ' + czDate(row.due) + '.',
+        (reduced !== null ? 'Bez slevy zaplaťte ' : '\nK úhradě ') +
+          money(due) +
+          ' do ' +
+          czDate(row.due) +
+          '.',
         reduced !== null && b ? 'Pro slevu rozhoduje datum připsání celé zvýhodněné částky na účet.' : '',
         '\nPříjemce platby – ' + s.owner,
         s.bank

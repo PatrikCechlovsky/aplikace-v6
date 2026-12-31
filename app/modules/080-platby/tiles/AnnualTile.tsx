@@ -2,10 +2,23 @@
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { czAmount as money, czDate } from '@/app/lib/receiptText'
-import { annualServiceName, annualResult, cost, serviceItems, round, type Source, type Item } from '@/app/lib/statements'
+import {
+  annualPolicy,
+  advances,
+  annualServiceName,
+  annualResult,
+  cost,
+  serviceItems,
+  round,
+  type Source,
+  type Item,
+} from '@/app/lib/statements'
 import ListView, { type ListViewRow } from '@/app/UI/ListView'
 import DetailTabs from '@/app/UI/DetailTabs'
-import Attachments from '@/app/UI/detail-sections/DetailAttachmentsSection'
+import Attachments, {
+  type AttachmentsManagerApi,
+  type AttachmentsManagerUiState,
+} from '@/app/UI/detail-sections/DetailAttachmentsSection'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import type { Board } from './RentTile'
 import Statements from './Statements'
@@ -278,6 +291,9 @@ function Detail({
     s = info?.src,
     items = s ? serviceItems(s) : [],
     r = s && annualResult(s)
+  const policy = s ? annualPolicy(s) : 'el'
+  const [adding, addNew] = useState(false)
+  const original = adding ? undefined : items.find((i) => i.extra && i.name === editing?.name)
   const blocked = busy || !enabled || changed || !s || !!decision?.approved
   const save = (list: Item[]) =>
     run(async () => {
@@ -306,7 +322,11 @@ function Detail({
   const tabs = ['Detail', 'Předpisy', 'Úhrady', 'Služby', 'Výpočet', 'Přílohy', 'Systém']
   const approved = decision?.approved
   const missing =
-    !!gaps.length || !r || r.incomplete || bills.some((x) => !x.valid || !x.confirmed) || s?.rows.length !== bills.length
+    !!gaps.length ||
+    !r ||
+    r.incomplete ||
+    bills.some((x) => !x.valid || !x.confirmed) ||
+    s?.rows.length !== bills.length
   const contracts = Array.from(new Map(bills.map((x) => [x.contract_id, x.cislo_smlouvy])))
   return (
     <section className="detail-form__section">
@@ -319,11 +339,30 @@ function Detail({
             icon(
               'save',
               'Uložit službu',
-              () => save(items.map((i) => (i.name === editing.name ? editing : i))),
+              () => {
+                if (editing.extra && !editing.name.trim()) return warn('Doplňte název služby.')
+                if (editing.extra && !original) {
+                  if (items.some((i) => i.name.trim().toLowerCase() === editing.name.trim().toLowerCase()))
+                    return warn('Služba již existuje.')
+                  return save([...items, { ...editing, name: editing.name.trim() }])
+                }
+                return save(items.map((i) => (i.name === editing.name ? editing : i)))
+              },
               blocked,
             )
           ) : (
             <>
+              {tab === 'Služby' &&
+                policy === 'svj' &&
+                icon(
+                  'add',
+                  'Přidat službu SVJ bez zálohy',
+                  () => {
+                    addNew(true)
+                    edit({ name: '', include: true, extra: true, quantity: '', price: '', cost: '' })
+                  },
+                  blocked,
+                )}
               {tab === 'Služby' && icon('save', 'Uložit výběr služeb', () => save(items), blocked)}
               {icon(
                 'file',
@@ -341,7 +380,31 @@ function Detail({
       {!!gaps.length && <p role="alert">Chybí předpis pro {gaps.map(month).join(', ')}.</p>}
       {!anchor && <p>Nejprve schvalte předpis.</p>}
       {editing ? (
-        <Service value={editing} edit={edit} disabled={busy || !!approved} />
+        <>
+          {editing.extra && (
+            <label>
+              Název služby SVJ
+              <input
+                className="detail-form__input"
+                value={editing.name}
+                maxLength={64}
+                disabled={blocked || !!original}
+                onChange={(e) => edit({ ...editing, name: e.target.value })}
+              />
+            </label>
+          )}
+          {editing.extra &&
+            original &&
+            icon(
+              'close',
+              'Odebrat službu SVJ',
+              () => {
+                if (confirm('Odebrat službu z vyúčtování?')) void save(items.filter((i) => i !== original))
+              },
+              blocked,
+            )}
+          <Service value={editing} edit={edit} disabled={blocked} fixed={policy !== 'el'} />
+        </>
       ) : (
         <>
           <DetailTabs items={tabs.map((id) => ({ id, label: id }))} activeId={tab} onChange={go} />
@@ -366,7 +429,9 @@ function Detail({
                   Stav: x.valid && x.confirmed ? 'Schváleno' : 'Ke kontrole',
                   ...totals([x]),
                   ...Object.fromEntries(
-                    Array.from(new Set(s?.rows.flatMap((m) => m.lines.map((l) => annualServiceName(l.name))))).map((n) => [
+                    Array.from(
+                      new Set(s?.rows.flatMap((m) => m.lines.map((l) => annualServiceName(l.name)))),
+                    ).map((n) => [
                       'EL · ' + n,
                       money(
                         s?.rows
@@ -403,16 +468,35 @@ function Detail({
           {tab === 'Služby' && (
             <Grid
               name="services"
-              open={(name) => edit(items.find((i) => i.name === name))}
+              open={(name) => {
+                addNew(false)
+                edit(items.find((i) => i.name === name))
+              }}
               rows={items.map((i) => ({
                 id: i.name,
                 data: {
                   Služba: i.name,
-                  Vyúčtovat: i.include ? 'Ano' : 'Ne',
+                  Režim: (
+                    <span
+                      style={{
+                        background: i.include ? '#075ca9' : '#087760',
+                        color: 'white',
+                        borderRadius: 15,
+                        padding: '3px 10px',
+                      }}
+                    >
+                      {i.include ? (i.extra ? 'SVJ navíc' : 'Vyúčtovat') : 'Paušální'}
+                    </span>
+                  ),
+                  Předepsáno: money(
+                    i.extra
+                      ? 0
+                      : s!.rows.filter((r) => r.valid).reduce((a, r) => a + advances(r, i.name, s!.items), 0),
+                  ),
                   Spotřeba: i.quantity,
                   Jednotka: i.unit,
                   Cena: i.price,
-                  Náklad: cost(i) == null ? '—' : money(cost(i)!),
+                  Náklad: !i.include || cost(i) == null ? '—' : money(cost(i)!),
                 },
               }))}
             />
@@ -511,7 +595,7 @@ function Detail({
                   </option>
                 ))}
               </select>
-              <Attachments key={contract} entityType="contracts" entityId={contract} mode="view" />
+              <Files key={contract} contract={contract} />
             </>
           )}
           {tab === 'Systém' &&
@@ -526,8 +610,56 @@ function Detail({
     </section>
   )
 }
-function Service({ value: v, edit, disabled }: { value: Item; edit: (i: Item) => void; disabled: boolean }) {
-  const [mode, set] = useState(v.start ? 'Odečty' : v.quantity || v.price ? 'Spotřeba' : 'Částka SVJ')
+function Files({ contract }: { contract: string }) {
+  const ref = React.useRef<AttachmentsManagerApi | null>(null)
+  const register = React.useCallback((a: AttachmentsManagerApi | null) => {
+    ref.current = a
+  }, [])
+  const [state, set] = useState<AttachmentsManagerUiState>({
+    mode: 'list',
+    hasSelection: false,
+    isDirty: false,
+  })
+  return (
+    <>
+      <div className="common-actions">
+        {state.mode === 'list' ? (
+          <>
+            {icon('add', 'Přiložit doklad ke smlouvě', () => ref.current?.add())}
+            {icon('view', 'Otevřít doklad', () => ref.current?.view(), !state.hasSelection)}
+          </>
+        ) : (
+          <>
+            {state.mode !== 'read' && icon('save', 'Uložit doklad', () => void ref.current?.save())}
+            {icon('close', 'Zpět na doklady', () => ref.current?.close())}
+          </>
+        )}
+      </div>
+      <Attachments
+        variant="manager"
+        entityType="contracts"
+        entityId={contract}
+        mode="edit"
+        onRegisterManagerApi={register}
+        onManagerStateChange={set}
+      />
+    </>
+  )
+}
+function Service({
+  value: v,
+  edit,
+  disabled,
+  fixed,
+}: {
+  fixed: boolean
+  value: Item
+  edit: (i: Item) => void
+  disabled: boolean
+}) {
+  const [mode, set] = useState(
+    v.parts?.length ? 'Rozpis' : v.start ? 'Odečty' : v.quantity || v.price ? 'Spotřeba' : 'Částka SVJ',
+  )
   const field = (key: keyof Item, label: string) => (
     <label>
       {label}
@@ -549,61 +681,124 @@ function Service({ value: v, edit, disabled }: { value: Item; edit: (i: Item) =>
       <label>
         <input
           type="checkbox"
+          disabled={fixed}
           checked={v.include}
           onChange={(e) => edit({ ...v, include: e.target.checked })}
         />{' '}
         Vyúčtovat službu
       </label>
-      <label>
-        Výpočet
-        <select
-          className="detail-form__input"
-          value={mode}
-          onChange={(e) => {
-            set(e.target.value)
-            edit({ ...v, start: '', end: '', cost: '', price: '', quantity: '' })
-          }}
-        >
-          {['Částka SVJ', 'Spotřeba', 'Odečty'].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </label>
-      {mode === 'Částka SVJ' ? (
-        field('cost', 'Skutečné náklady (Kč)')
-      ) : (
+      {v.include && (
         <>
-          {mode === 'Odečty' ? (
-            <>
-              {field('start', 'Počáteční stav')}
-              {field('end', 'Konečný stav')}
-              <label>
-                Spotřeba
-                <input className="detail-form__input" readOnly value={v.quantity} />
-              </label>
-            </>
-          ) : (
-            field('quantity', 'Spotřeba')
-          )}
+          {' '}
           <label>
-            Jednotka
+            Výpočet
             <select
               className="detail-form__input"
-              value={v.unit || ''}
-              onChange={(e) => edit({ ...v, unit: e.target.value })}
+              value={mode}
+              onChange={(e) => {
+                set(e.target.value)
+                edit({
+                  ...v,
+                  parts: e.target.value === 'Rozpis' ? [{ label: '', amount: '' }] : undefined,
+                  start: '',
+                  end: '',
+                  cost: '',
+                  price: '',
+                  quantity: '',
+                })
+              }}
             >
-              {['', 'm³', 'kWh', 'GJ', 'ks'].map((u) => (
-                <option key={u}>{u}</option>
+              {['Částka SVJ', 'Spotřeba', 'Odečty', 'Rozpis'].map((x) => (
+                <option key={x}>{x}</option>
               ))}
             </select>
           </label>
-          {field('price', 'Cena za jednotku (Kč)')}
+          {mode === 'Rozpis' ? (
+            <>
+              {v.parts?.map((p, j) => (
+                <React.Fragment key={j}>
+                  <label>
+                    Položka {j + 1}
+                    <input
+                      className="detail-form__input"
+                      value={p.label}
+                      maxLength={60}
+                      onChange={(e) =>
+                        edit({
+                          ...v,
+                          parts: v.parts?.map((t, k) => (j === k ? { ...t, label: e.target.value } : t)),
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Částka (Kč)
+                    <input
+                      className="detail-form__input"
+                      inputMode="decimal"
+                      value={p.amount}
+                      onChange={(e) =>
+                        edit({
+                          ...v,
+                          parts: v.parts?.map((t, k) =>
+                            j === k ? { ...t, amount: e.target.value.replace(',', '.') } : t,
+                          ),
+                        })
+                      }
+                    />
+                    {icon(
+                      'close',
+                      'Odebrat položku ' + (j + 1),
+                      () => edit({ ...v, parts: v.parts?.filter((_, k) => k !== j) }),
+                      v.parts?.length === 1,
+                    )}
+                  </label>
+                </React.Fragment>
+              ))}
+              {icon(
+                'add',
+                'Přidat položku',
+                () => edit({ ...v, parts: [...(v.parts || []), { label: '', amount: '' }] }),
+                (v.parts?.length || 0) >= 40,
+              )}
+            </>
+          ) : mode === 'Částka SVJ' ? (
+            field('cost', 'Skutečné náklady (Kč)')
+          ) : (
+            <>
+              {mode === 'Odečty' ? (
+                <>
+                  {field('start', 'Počáteční stav')}
+                  {field('end', 'Konečný stav')}
+                  <label>
+                    Spotřeba
+                    <input className="detail-form__input" readOnly value={v.quantity} />
+                  </label>
+                </>
+              ) : (
+                field('quantity', 'Spotřeba')
+              )}
+              <label>
+                Jednotka
+                <select
+                  className="detail-form__input"
+                  value={v.unit || ''}
+                  onChange={(e) => edit({ ...v, unit: e.target.value })}
+                >
+                  {['', 'm³', 'kWh', 'GJ', 'ks'].map((u) => (
+                    <option key={u}>{u}</option>
+                  ))}
+                </select>
+              </label>
+              {field('price', 'Cena za jednotku (Kč)')}
+            </>
+          )}
+          <label>
+            Celkem
+            <input className="detail-form__input" readOnly value={cost(v) == null ? '—' : money(cost(v)!)} />
+          </label>
         </>
       )}
-      <label>
-        Celkem
-        <input className="detail-form__input" readOnly value={cost(v) == null ? '—' : money(cost(v)!)} />
-      </label>
     </fieldset>
   )
 }
