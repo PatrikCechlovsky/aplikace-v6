@@ -1,6 +1,7 @@
 'use client'
 import Statements from './Statements'
 import ReceiptDocument from './ReceiptDocument'
+import RelationSummary from '@/app/UI/RelationSummary'
 import PaymentList from '@/app/UI/PaymentList'
 import BillForm from '../../060-smlouva/components/BillForm'
 import { approvalTime, linkCells, type BillLinks } from '@/app/lib/billLinks'
@@ -247,6 +248,7 @@ export default function RentTile({
   const [receipt, setReceipt] = useState<string>()
   const [archive, setArchive] = useState(false)
   const [phaseFilter, setPhase] = useState('')
+  const [future,showFuture]=useState(false)
   const [time, setTime] = useState('')
   function inspect(id: string, next: Mode = 'view') {
     showReceipts(false)
@@ -355,6 +357,7 @@ export default function RentTile({
   const bills = (board?.bills || []).filter(
     (b) =>
       contracts.some((c) => c.id === b.contract_id) &&
+      (!tenantId || annual || future || time || month || filter==='Budoucí' || b.due<=today() || b.paid>0) &&
       (!minimum || b.rent + b.services - (b.bonus?.earned || 0) >= Number(minimum)) &&
       (!maximum || b.rent + b.services - (b.bonus?.earned || 0) <= Number(maximum)) &&
       (annual ? b.period.startsWith(year + '-') : time.startsWith('year:') ? b.period.startsWith(time.slice(5)+'-') : b.period.startsWith(month)) &&
@@ -378,7 +381,6 @@ export default function RentTile({
       info.channel==='email' && !info.contact?.trim() ? 'e-mail pro rozesílku' : ''].filter(Boolean)
   }
   const c = board?.contracts.find((x) => x.id === b?.contract_id)
-  const chosen = bills.find((x) => x.id === selected)
   const receiptId = receipt ?? (!receiptQuery && b?.history?.length === 1 ? b.history[0].id : undefined)
   const [docRevision, refreshDocs] = useState(0)
   const [documentRows, documents] = useState<
@@ -456,6 +458,7 @@ export default function RentTile({
       )
     })
 
+  const chosen = rows.find(x=>x.id===selected) ?? (tenantId?rows[0]:undefined)
   const active = b ?? chosen
   const canPay = !!(editable(active) && active?.confirmed && active.balance > 0)
   const draft = mode === 'edit' && !b?.confirmed
@@ -580,7 +583,8 @@ export default function RentTile({
     <div className="common-actions" aria-label="Akce předpisů">
       {!annual && (
         <>
-          <RentIcon icon="filter" label="Filtry" onClick={() => reveal(!filters)} />
+          {tenantId && <label><input type="checkbox" checked={future} onChange={e=>{showFuture(e.target.checked);setTime('');period('');if(filter==='Budoucí') choose('')}}/> Zobrazit budoucí</label>}
+          <RentIcon icon="filter"  label="Filtry" onClick={() => reveal(!filters)} />
           {writable && board?.contracts.some(x=>!x.archived && !x.delegated) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
           <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
           {chosen?.allocations && chosen.tenant_id && !chosen.archived && <RentIcon icon="wallet" label="Saldo a započtení" onClick={()=>showAccount(chosen.id)}/>}
@@ -1126,7 +1130,7 @@ export default function RentTile({
           )}
       </section>
     ) : (
-      <div className="hb-rent">
+      <div className={tenantId?"hb-rent hb-tenant-list":"hb-rent"}>
         {annual && filterPanel}
         {annual && tableActions}
         {error && <p role="alert">{error}</p>}
@@ -1170,9 +1174,6 @@ export default function RentTile({
               </details>
             ) : null}
 
-            {tenantId && board && !annual && board.bills.filter(x=>x.tenant_id===tenantId&&!x.archived&&x.allocations)
-              .filter((x,i,all)=>all.findIndex(y=>y.unit_id===x.unit_id&&y.owner_id===x.owner_id)===i)
-              .map(x=><AccountSummary key={x.id} items={accountRows(board,x)} open={()=>showAccount(x.id)}/>)}
             {view === 'payments' && !annual && (
               <PaymentList
                 scope={
@@ -1208,13 +1209,13 @@ export default function RentTile({
                 filterValue={query}
                 onFilterChange={search}
                 filterPlaceholder="Jednotka, nájemník, smlouva"
-                selectedId={selected}
+                selectedId={chosen?.id}
                 onRowClick={(r) => select(r.raw!.id)}
                 onRowDoubleClick={(r) => inspect(r.raw!.id)}
                 sort={sort}
                 onSortChange={sortBy}
                 emptyText="Žádné předpisy ve výběru."
-                tableWrapperMaxHeight="60vh"
+                tableWrapperMaxHeight={tenantId?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":"60vh"}
                 rows={rows.map((x) => ({
                   id: x.id,
                   raw: x,
@@ -1246,6 +1247,14 @@ export default function RentTile({
                 }))}
               />
             )}
+            {tenantId && !annual && chosen && <>
+              <RelationSummary title={chosen.unit_name+' · '+monthLabel(chosen.period)} fields={{
+                Smlouva:chosen.number,EL:String(linkCells(chosen).EL),Splatnost:fmt(chosen.due),Stav:chosen.status,
+                Předpis:money(chosen.total),Uhrazeno:money(chosen.paid),
+                [chosen.balance<0?'Přeplatek':'Zbývá']:money(Math.abs(chosen.balance)),Doplaceno:fmt(chosen.resolved||null)
+              }}/>
+              {!chosen.archived && chosen.allocations && <AccountSummary items={accountRows(board,chosen)}/>}
+            </>}
             {view === 'payments' && annual && <SettlementPreview bills={bills} year={year} />}
             {view === 'payments' && annual && (
               <div className="hb-scroll">
@@ -1542,9 +1551,9 @@ function AccountSummary({ items, open }: { items: Bill[]; open?: () => void }) {
           'Doplaceno po splatnosti': late.length,
           'Poslední doplacení': fmt(late.at(-1) || null),
         }).map(([k, v]) => (
-          <label key={k}>
+          <label className="detail-form__field" key={k}>
             {k}
-            <input readOnly value={v} />
+            <input className="detail-form__input" readOnly value={v} />
           </label>
         ))}
       </div>

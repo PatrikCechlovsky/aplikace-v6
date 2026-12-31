@@ -3,6 +3,7 @@
 // NOTES: Otevírá se z CommonActions akce „Vazby“.
 
 'use client'
+import { supabase } from '@/app/lib/supabaseClient'
 import EvidenceIndex from '@/app/modules/060-smlouva/tiles/EvidenceIndex'
 
 import RentTile from '@/app/modules/080-platby/tiles/RentTile'
@@ -43,7 +44,7 @@ import '@/app/styles/components/CommonActions.css'
 
 const logger = createLogger('TenantRelationsHub')
 
-type RelationsTabId = 'tenant' | 'landlord' | 'property' | 'units' | 'contracts' | 'evidence' | 'payments' | 'energy'
+type RelationsTabId = 'tenant' | 'landlord' | 'property' | 'units' | 'contracts' | 'evidence' | 'payments'
 
 type Props = {
   tenantId: string
@@ -530,7 +531,19 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
   const [propertiesFilter, setPropertiesFilter] = useState('')
   const [landlordsFilter, setLandlordsFilter] = useState('')
   const [contractsFilter, setContractsFilter] = useState('')
-  const [placeholderFilter, setPlaceholderFilter] = useState('')
+  const [counts, setCounts] = useState<{ tenant:string; sheets?:number; bills?:number }>()
+  useEffect(() => {
+    if (!tenantId) return
+    let live=true
+    void Promise.all([
+      supabase.rpc('evidence_index',{scope:{tenant:tenantId,archive:false}}),
+      supabase.rpc('rent_board',{p_unit:null}),
+    ]).then(([el,plan])=>{
+      if(live) setCounts({tenant:tenantId,sheets:el.data?.length,
+        bills:plan.data?.bills?.filter((b:{tenant_id:string;archived?:boolean})=>b.tenant_id===tenantId&&!b.archived).length})
+    })
+    return ()=>{live=false}
+  },[tenantId])
 
   const [subjectTypes, setSubjectTypes] = useState<SubjectType[]>([])
   const [propertyTypes, setPropertyTypes] = useState<GenericTypeRow[]>([])
@@ -592,12 +605,16 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
 
     ;(async () => {
       try {
-        const [tenantRow, relations] = await Promise.all([
+        const [tenantRow, rows] = await Promise.all([
           getTenantDetail(tenantId),
-          getTenantRelations(tenantId, { includeArchived: false }),
+          listContracts({ tenantId, includeArchived: false, limit: 500 }),
         ])
         if (!active) return
 
+        const relations = await getTenantRelations(tenantId, { includeArchived:false, contracts:rows })
+        if (!active) return
+        setContracts(rows)
+        setSelectedContractId(rows[0]?.id ?? null)
         setTenantDetail(mapTenantDetailToUi(tenantRow))
         setUnits(relations.units)
         setProperties(relations.properties)
@@ -612,36 +629,6 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
         setErrorText(err?.message || 'Nepodařilo se načíst vazby nájemníka.')
       } finally {
         if (active) setLoading(false)
-      }
-    })()
-
-    return () => {
-      active = false
-    }
-  }, [tenantId])
-
-  useEffect(() => {
-    let active = true
-    if (!tenantId) {
-      setContracts([])
-      setSelectedContractId(null)
-      return () => {
-        active = false
-      }
-    }
-
-    ;(async () => {
-      try {
-        const rows = await listContracts({ tenantId, includeArchived: false, limit: 500 })
-        if (!active) return
-        setContracts(rows)
-        setSelectedContractId((prev) => prev ?? rows[0]?.id ?? null)
-      } catch (err) {
-        logger.error('Failed to load tenant contracts', { tenantId, err })
-        if (active) {
-          setContracts([])
-          setSelectedContractId(null)
-        }
       }
     })()
 
@@ -1039,11 +1026,11 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
       { id: 'units', label: `Jednotky (${unitsRows.length})` },
       { id: 'tenant', label: `Nájemník (${tenantRows.length})` },
       { id: 'contracts', label: `Smlouvy (${contractRows.length})` },
-      { id: 'evidence', label: 'Evidenční listy' },
-      { id: 'payments', label: 'Platby' },
-      { id: 'energy', label: 'Energie (0)' },
+      { id: 'evidence', label: 'Evidenční listy' + (counts?.tenant===tenantId && counts?.sheets!=null ? ' ('+counts.sheets+')':'') },
+      { id: 'payments', label: 'Platby' + (counts?.tenant===tenantId && counts?.bills!=null ? ' ('+counts.bills+')':'') },
+
     ]
-  }, [landlordsRows.length, propertiesRows.length, unitsRows.length, tenantRows.length, contractRows.length])
+  }, [landlordsRows.length, propertiesRows.length, unitsRows.length, tenantRows.length, contractRows.length,counts,tenantId])
 
   const headerTitle = tenantDetail?.displayName || tenantLabel || 'Nájemník'
 
@@ -1077,9 +1064,9 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
     <div className="tile-layout">
       <div className="tile-layout__header">
         <h1 className="tile-layout__title">Vazby – {headerTitle}</h1>
-        <p className="tile-layout__description">Přehled vazeb entity s rychlým přepínáním detailů.</p>
+
       </div>
-      <div className="tile-layout__content" style={{ display: 'grid', gap: 12 }}>
+      <div className="tile-layout__content" style={{ display: 'grid', gap: 12, gridTemplateRows:'auto minmax(0,1fr)', gridTemplateColumns:'minmax(0,1fr)' }}>
         <DetailTabs items={tabs} activeId={activeTab} onChange={(id) => setActiveTab(id as RelationsTabId)} ariaLabel="Vazby" />
 
         {activeTab === 'tenant' && (
@@ -1415,23 +1402,6 @@ export default function TenantRelationsHub({ tenantId, tenantLabel }: Props) {
         {activeTab === 'evidence' && <EvidenceIndex key={tenantId} tenant={tenantId} />}
         {activeTab === 'payments' && <RentTile embedded key={tenantId} tenantId={tenantId} />}
 
-        {activeTab === 'energy' && (
-          <div className="relation-pane">
-            <div className="relation-pane__list">
-              <ListView
-                columns={[{ key: 'name', label: 'Energie', width: 260 }]}
-                rows={[]}
-                filterValue={placeholderFilter}
-                onFilterChange={setPlaceholderFilter}
-                emptyText="Zatím nejsou žádné vazby na energie."
-                tableWrapperMaxHeight={MAX_RELATION_ROWS_HEIGHT}
-              />
-            </div>
-            <div className="relation-pane__detail">
-              <div className="detail-form__hint">Detail energií bude dostupný po doplnění vazeb.</div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   )

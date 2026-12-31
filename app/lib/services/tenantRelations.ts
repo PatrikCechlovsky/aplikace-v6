@@ -25,9 +25,11 @@ export type TenantRelationsResult = {
   landlords: TenantRelationLandlord[]
 }
 
-export async function getTenantRelations(tenantId: string, opts?: { includeArchived?: boolean }): Promise<TenantRelationsResult> {
+export async function getTenantRelations(tenantId: string, opts?: { includeArchived?: boolean; contracts?: import("./contracts").ContractsListRow[] }): Promise<TenantRelationsResult> {
   const includeArchived = !!opts?.includeArchived
 
+  const links = (opts?.contracts ?? []).filter(c => c.tenant_id === tenantId)
+  const unitIds = Array.from(new Set(links.map(c => c.unit_id).filter(Boolean)))
   let unitsQuery = supabase
     .from('units')
     .select(
@@ -60,10 +62,12 @@ export async function getTenantRelations(tenantId: string, opts?: { includeArchi
         unit_type:generic_types!fk_units_type_generic(name, icon, color)
       `
     )
-    .eq('tenant_id', tenantId)
     .order('display_name', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false })
 
+  unitsQuery = unitIds.length
+    ? unitsQuery.or(`tenant_id.eq.${tenantId},id.in.(${unitIds.join(',')})`)
+    : unitsQuery.eq('tenant_id', tenantId)
   if (!includeArchived) {
     unitsQuery = unitsQuery.or('is_archived.is.null,is_archived.eq.false')
   }
@@ -111,8 +115,8 @@ export async function getTenantRelations(tenantId: string, opts?: { includeArchi
     }
   })
 
-  const propertyIds = Array.from(new Set(units.map((u) => u.property_id).filter(Boolean))) as string[]
-  const landlordIdsFromUnits = Array.from(new Set(units.map((u) => u.landlord_id).filter(Boolean))) as string[]
+  const propertyIds = Array.from(new Set([...units.map(u => u.property_id), ...links.map(c => c.property_id)].filter(Boolean))) as string[]
+  const landlordIdsFromUnits = Array.from(new Set([...units.map(u => u.landlord_id), ...links.map(c => c.landlord_id)].filter(Boolean))) as string[]
 
   let properties: TenantRelationProperty[] = []
   if (propertyIds.length > 0) {

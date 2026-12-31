@@ -1,6 +1,7 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import '@/app/modules/080-platby/tiles/rent.css'
+import RelationSummary from '@/app/UI/RelationSummary'
 import ListView, { type ListViewSortState } from '@/app/UI/ListView'
 import ListViewColumnsDrawer from '@/app/UI/ListViewColumnsDrawer'
 import { applyColumnPrefs, loadViewPrefs, saveViewPrefs, type ViewPrefs } from '@/app/lib/services/viewPrefs'
@@ -230,9 +231,10 @@ export default function EvidenceIndex(props: Props) {
         String(a.data[sort.key]).localeCompare(String(b.data[sort.key]), 'cs', { numeric: true }) *
         (sort.dir === 'asc' ? 1 : -1),
     )
-  const current = filtered.find((r) => r.id === selected)?.raw
+  const focus = filtered.find(r => r.id === selected) ?? (tenant ? filtered[0] : undefined)
+  const current = focus?.raw
   return (
-    <section className="hb-rent">
+    <section className={tenant ? "hb-rent hb-tenant-list" : "hb-rent"}>
       {!embedded && <h2>Přehled evidenčních listů</h2>}
       {error && <p role="alert">{error}</p>}
       <div className="hb-tools">
@@ -276,13 +278,13 @@ export default function EvidenceIndex(props: Props) {
           choose('')
         }}
         showArchivedLabel="Zobrazit archivní"
-        selectedId={selected}
+        selectedId={current?.id}
         onRowClick={(r) => select(String(r.id))}
         onRowDoubleClick={(r) => open(r.raw)}
         onColumnSettings={() => drawer(true)}
         sort={sort}
         onSortChange={order}
-        tableWrapperMaxHeight="55vh"
+        tableWrapperMaxHeight={tenant?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":"55vh"}
         emptyText={busy ? 'Načítám…' : 'Žádné evidenční listy ve výběru.'}
         toolbarRightSlot={
           <div className="common-actions">
@@ -319,6 +321,12 @@ export default function EvidenceIndex(props: Props) {
           },
         }))}
       />
+      {tenant && current && focus && <RelationSummary title={'EL '+current.sheet_number+' · '+current.unit} fields={{
+        Smlouva:current.number,Stav:evidenceStatus(current),'Platí od':date(current.valid_from),'Platí do':date(current.valid_to),
+        Nájemné:amount(current.rent),Služby:amount(current.services),'Celkem měsíčně':amount(current.total),
+        'Po slevě při splnění podmínek':current.bonus_amount?amount(current.total-current.bonus_amount):'—',
+        'Plán · schválené měsíce':String(focus.data.Plán),Finance:String(focus.data.Finance)
+      }}/>}
       <ListViewColumnsDrawer
         open={settings}
         columns={columns}

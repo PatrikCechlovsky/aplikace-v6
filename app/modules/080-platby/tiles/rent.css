@@ -203,3 +203,11 @@
 .hb-queues strong { display:block; margin-top:12px; font-size:clamp(15px,4.3vw,21px); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .hb-quick .hb-quick-action > span:first-child { padding:10px; border-radius:12px; background:color-mix(in srgb,#119b82 11%,transparent); }
 .hb-quick .hb-quick-action::after { content:'›'; margin-left:auto; font-size:1.35rem; }
+
+.hb-tenant-list {
+  min-height: 0;
+  padding: 0;
+}
+.hb-tenant-list .detail-form__section { margin-top: 10px; }
+.hb-tenant-list .hb-tools { margin-top: 0; }
+.hb-tenant-list .common-actions { flex-wrap: wrap; }
