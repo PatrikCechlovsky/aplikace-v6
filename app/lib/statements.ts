@@ -31,29 +31,47 @@ export type Source = {
   items: Item[]
 }
 export const round = (n: number) => Math.round(n * 100) / 100
-export function advances(row: Monthly, name: string) {
+const television = 'Televize a internet'
+export function annualServiceName(name: string) {
+  return /^televize(?:\s*,\s*|\s+a\s+)internet$/i.test(name.trim()) ? television : name
+}
+// Preserve separately recorded costs and choices in older settlements.
+function serviceKey(name: string, saved: Item[]) {
+  const key = annualServiceName(name)
+  if (key !== television) return key
+  const previous = saved.filter(i => annualServiceName(i.name) === television)
+  if (previous.length > 1 && previous.some(i =>
+    i.include !== previous[0].include || i.cost || i.price || i.quantity || i.start || i.end
+  )) return name
+  return key
+}
+export function advances(row: Monthly, name: string, saved: Item[] = []) {
   return round(
     row.lines
-      .filter((l) => l.name === name && l.settlement !== 'pausalni')
+      .filter((l) => serviceKey(l.name, saved) === name && l.settlement !== 'pausalni')
       .reduce((s, l) => s + Number(l.amount), 0),
   )
 }
 export function hneviceAdvance(name: string) {
   return /^(elektrická energie|elektřina|vodné a stočné|studená voda|voda)$/i.test(name.trim())
 }
+function savedItem(items: Item[], name: string) {
+  const item = items.find(i => serviceKey(i.name, items) === name)
+  return item && item.name !== name ? { ...item, name } : item
+}
 export function serviceItems(s: Source): Item[] {
   return Array.from(
-    new Set(s.rows.flatMap((r) => r.lines.filter((l) => l.settlement !== 'pausalni').map((l) => l.name))),
+    new Set(s.rows.flatMap((r) => r.lines.filter((l) => l.settlement !== 'pausalni').map((l) => serviceKey(l.name, s.items)))),
   )
     .sort()
     .map(
       (name) =>
-        s.items.find((i) => i.name === name) || {
+        savedItem(s.items, name) || {
           name,
           include: s.rows.some((r) =>
             r.lines.some(
               (l) =>
-                l.name === name &&
+                serviceKey(l.name, s.items) === name &&
                 l.settlement !== 'pausalni' && (r.contract?.startsWith('HNE-') ? hneviceAdvance(name) : l.settlement === 'rocne'),
             ),
           ),
@@ -75,7 +93,7 @@ export function annualResult(s: Source, items = serviceItems(s)) {
   const charges = items
     .filter((i) => i.include)
     .map((i) => {
-      const advance = round(rows.reduce((a, r) => a + advances(r, i.name), 0))
+      const advance = round(rows.reduce((a, r) => a + advances(r, i.name, s.items), 0))
       const actual = cost(i)
       return { ...i, advance, actual, difference: actual === null ? null : round(advance - actual) }
     })

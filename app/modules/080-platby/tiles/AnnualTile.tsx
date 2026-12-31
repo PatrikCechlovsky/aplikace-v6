@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import { czAmount as money, czDate } from '@/app/lib/receiptText'
-import { annualResult, cost, serviceItems, round, type Source, type Item } from '@/app/lib/statements'
+import { annualServiceName, annualResult, cost, serviceItems, round, type Source, type Item } from '@/app/lib/statements'
 import ListView, { type ListViewRow } from '@/app/UI/ListView'
 import DetailTabs from '@/app/UI/DetailTabs'
 import Attachments from '@/app/UI/detail-sections/DetailAttachmentsSection'
@@ -366,12 +366,12 @@ function Detail({
                   Stav: x.valid && x.confirmed ? 'Schváleno' : 'Ke kontrole',
                   ...totals([x]),
                   ...Object.fromEntries(
-                    Array.from(new Set(s?.rows.flatMap((m) => m.lines.map((l) => l.name)))).map((n) => [
+                    Array.from(new Set(s?.rows.flatMap((m) => m.lines.map((l) => annualServiceName(l.name))))).map((n) => [
                       'EL · ' + n,
                       money(
                         s?.rows
                           .find((m) => m.id === x.id)
-                          ?.lines.filter((l) => l.name === n)
+                          ?.lines.filter((l) => annualServiceName(l.name) === n)
                           .reduce((a, l) => a + Number(l.amount), 0) || 0,
                       ),
                     ]),

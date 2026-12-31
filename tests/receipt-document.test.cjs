@@ -279,3 +279,19 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal(events.at(-1).op,'test_finish')
  assert.equal(mail.length,4)
 })
+
+test('A6 • televize a internet tvoří jediný sloupec za 5 + 7 měsíců',()=>{
+ const model=load('app/lib/statements.ts',{require:()=>text})
+ const rows=Array.from({length:12},(_,i)=>({contract:'HNE-6',valid:true,services:800,balance:0,
+   lines:[{name:i<5?'Televize, internet':'Televize a internet',amount:800}]}))
+ const s={rows,items:[]}
+ assert.deepEqual(Array.from(model.serviceItems(s),i=>i.name),['Televize a internet'])
+ assert.equal(model.serviceItems(s)[0].include,false)
+ assert.equal(model.annualServiceName('Internet'),'Internet')
+ s.items=[{name:'Televize, internet',include:true,cost:'8500'}]
+ assert.equal(model.annualResult(s).charges[0].advance,9600)
+ assert.equal(model.annualResult(s).adjustment,1100)
+ s.items.push({name:'Televize a internet',include:true,cost:'1000'})
+ assert.equal(model.annualResult(s).adjustment,100)
+ assert.equal(rows[0].lines[0].name,'Televize, internet')
+})

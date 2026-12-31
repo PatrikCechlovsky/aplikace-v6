@@ -356,7 +356,7 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
                           {!r.valid ? ' ⚠' : ''}
                         </td>
                         {result.charges.map((c) => (
-                          <td key={c.name}>{money(advances(r, c.name))}</td>
+                          <td key={c.name}>{money(advances(r, c.name, s.items))}</td>
                         ))}
                         {[
                           r.services,

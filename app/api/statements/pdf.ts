@@ -260,7 +260,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
       y -= 12
       const size = [65, ...group.map(() => Math.floor(450 / group.length))]
       table(['Zálohy', ...group.map((c) => c.name)], size, true)
-      for (const r of s.rows) table([r.period.slice(0, 7), ...group.map((c) => n(advances(r, c.name)))], size)
+      for (const r of s.rows) table([r.period.slice(0, 7), ...group.map((c) => n(advances(r, c.name, s.items)))], size)
     }
     if (y < 150) next()
     y -= 12
