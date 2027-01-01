@@ -64,7 +64,7 @@ test('Ruční potvrzení • bez odeslání při náhledu, výslovný souhlas, P
     rpc: async (_, x) => {
       events.push(x)
       if (x.op === 'read')
-        return { data: { verification:true,reply:{name:"Agent",email:"agent@example.invalid"},source: sample, current, eligible: true, balance: 500, due: '2026-05-25', bank } }
+        return { data: { verification:true,contact:'user@example.invalid',reply:{name:"Agent",email:"agent@example.invalid"},source: sample, current, eligible: true, balance: 500, due: '2026-05-25', bank } }
       if (x.op === 'send') return { data: { pdf: 'YWJj', filename: 'a.pdf' } }
       return { data: true }
     },
@@ -226,7 +226,7 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
 
 test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živé pošty',async()=>{
  const model=load('app/lib/statements.ts',{require:()=>text})
- const src={target:'a',today:'2027-01-01',year:2027,unit:'Byt',owner:'Majitel',tenant:'Nájemník',reply:{name:'Správce',email:'agent@example.invalid'},bank:{iban:'CZ7603000000000076327632',vs:'001'},rows:[{id:'a',valid:true,period:'2027-02-01',due:'2027-01-25',rent:200,services:0,balance:200,paid:0,lines:[]}],items:[]}
+ const src={target:'a',email:'tenant@example.invalid',today:'2027-01-01',year:2027,unit:'Byt',owner:'Majitel',tenant:'Nájemník',reply:{name:'Správce',email:'agent@example.invalid'},bank:{iban:'CZ7603000000000076327632',vs:'001'},rows:[{id:'a',valid:true,period:'2027-02-01',due:'2027-01-25',rent:200,services:0,balance:200,paid:0,lines:[]}],items:[]}
  const mail=[],events=[]
  const db={auth:{getUser:async()=>({data:{user:{id:'owner'}}})},rpc:async(_,x)=>{events.push(x);return {data:x.op==='read'?{src,history:[]}:true}}}
  const env={NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_PRODUCTION_ORIGIN:'https://test.invalid',SUPABASE_SECRET_KEY:'mock',RENT_FROM:'mail@example.invalid',RESEND_API_KEY:'fake',VERCEL_ENV:'production'}

@@ -118,7 +118,7 @@ export async function POST(req: Request) {
     )
       return fail('Zkontrolujte aktuální potvrzení a zůstatek.')
     if (
-      typeof x.to !== 'string' ||
+      typeof x.to !== 'string' || x.to !== info.contact?.trim() ||
       x.to.length > 254 ||
       !/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(x.to) ||
       typeof x.subject !== 'string' ||

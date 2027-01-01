@@ -166,7 +166,7 @@ export default function ReceiptDocument({ id, changed, close }: { id: string; ch
     .join('\n\n')
   function compose() {
     const draft = message(s)
-    address(i.contact || '')
+    address(i.contact?.trim() || '')
     title(draft.subject)
     edit(draft.body)
     setQR(false)
@@ -394,9 +394,9 @@ export default function ReceiptDocument({ id, changed, close }: { id: string; ch
               required
               maxLength={254}
               value={to}
-              onChange={(e) => address(e.target.value)}
+              readOnly
             />
-            {!to.trim() && <small role="alert">Pro odeslání doplňte e-mail adresáta.</small>}
+            {!to.trim() && <small role="alert">Pro odeslání doplňte e-mail na kartě nájemníka.</small>}
           </label>
           <label className="detail-form__field">
             Předmět

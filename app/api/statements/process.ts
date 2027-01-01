@@ -6,7 +6,7 @@ const headers = { 'Cache-Control': 'private, no-store' }
 const fail = (error: string, status = 400) => Response.json({ error }, { status, headers })
 const email = (v: unknown) =>
   typeof v === 'string' && v.length <= 254 && /^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(v)
-type Input = { batch?:boolean; verifyDelivery?:boolean; date?: string; method?: string; op: string; annual?: boolean; ticket?: string; stamp?: string; items?: Item[]; to?: string; confirm?: boolean }
+type Input = { batch?:boolean; changedRecipient?:string; verifyDelivery?:boolean; date?: string; method?: string; op: string; annual?: boolean; ticket?: string; stamp?: string; items?: Item[]; to?: string; confirm?: boolean }
 export async function processStatement(
   call: (op:string,p?:Record<string,unknown>)=>Promise<any>,
   x:Input,
@@ -37,7 +37,8 @@ export async function processStatement(
       const to = src.email?.trim() || ''
       const previous = info.mail
       const {amount,row} = describeStatement(src,false)
-      const blocked = previous && ['accepted','unknown','pending'].includes(previous.state)
+      const changed = previous?.state==='accepted' && !!previous.recipient && !!to && previous.recipient.trim().toLowerCase()!==to.toLowerCase()
+      const blocked = !changed && previous && ['accepted','unknown','pending'].includes(previous.state)
       const reason = blocked ? 'Předchozí odeslání' : src.mailMode==='off' ? 'Nezasílat' :
         !email(to) ? 'Chybí platný e-mail' : !row.valid || !row.due || amount<=0 ? 'Není k úhradě' :
         !env.RESEND_API_KEY || !from || env.VERCEL_ENV!=='production' || (src.reply.email && !email(src.reply.email)) ? 'Zkontrolujte odesílatele' : ''
@@ -50,12 +51,13 @@ export async function processStatement(
             event=response.ok ? (await response.json()).last_event : 'unavailable'
           }catch{event='unavailable'}
         }
-        return Response.json({stamp,to,amount,reason,event,mode:src.mailMode,qr:!!src.bank,
+        return Response.json({stamp,to,amount,reason,event,changed,mode:src.mailMode,qr:!!src.bank,
           state:previous?.state,recipient:previous?.recipient,issued:previous?.issued},{headers})
       }
-      if(x.op==='send' && (reason || x.to!==to))return fail(reason || 'Změnil se adresát.',409)
+      if(x.op==='send' && (reason || x.to!==to || (changed && x.changedRecipient!==previous.recipient)))return fail(reason || 'Změnil se adresát.',409)
     }
     if (x.op === 'read') return Response.json({ ...info, stamp, from }, { headers })
+    if (x.op==='send' && (!src.email?.trim() || x.to!==src.email.trim())) return fail('Ověřte aktuální e-mail na kartě nájemníka.',409)
     if (!annual && x.op === 'send' && src.mailMode === 'off') return fail('Zasílání předpisů je vypnuté.')
     if (automatic && (x.op !== 'send' || annual || src.mailMode !== 'monthly' || src.email?.trim() !== x.to))
       return fail('Ověřte příjemce a nastavení smlouvy.',409)
@@ -148,6 +150,7 @@ export async function processStatement(
     if (test) await call('test', { ticket, expected: src })
     else await call(x.op, {
       dispatch: automatic?.ticket,
+      changedRecipient:x.batch===true ? x.changedRecipient : undefined,
       expected: src,
       annual,
       ticket,

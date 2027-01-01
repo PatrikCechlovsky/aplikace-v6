@@ -1489,8 +1489,8 @@ function DeliveryForm({contract:c,editable,busy,saved,submit}:{
           <option value={id} key={id}>{label}</option>)}
       </select>
     </label>
-    {monthly && <label className="detail-form__field">E-mail z karty nájemníka
-      <input className="detail-form__input" type="email" name="contact" required readOnly={!editable} defaultValue={c.contact?.includes('@')?c.contact:''}/>
+    {<label className="detail-form__field">E-mail z karty nájemníka
+      <input className="detail-form__input" type="email" name="contact" required={monthly} readOnly value={c.contact?.includes('@')?c.contact:''}/>
     </label>}
     {mode!=='off' && <>
       <label className="detail-form__field">IBAN pronajímatele pro QR

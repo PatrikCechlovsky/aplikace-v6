@@ -476,6 +476,9 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const readerSql=readFileSync('supabase/migrations/150_bill_read_grants.sql','utf8').replace(/^begin;|commit;\s*$/g,'')
     await db.exec(readerSql)
     await db.exec(readerSql)
+    const emailSql=readFileSync('supabase/migrations/153_current_tenant_email.sql','utf8').replace(/^begin;/,'').replace('commit;','')
+    await db.exec(emailSql)
+    await db.exec(emailSql)
     await db.exec('insert into hb_rent.bill_read_grants(property_id,owner_id,delegate_id,account_id,link_id) select property_id,owner_id,delegate_id,account_id,link_id from hb_rent.plan_grants;set role authenticated')
     await db.exec(`reset role;savepoint roles;
       create table app_admins(user_id uuid);
@@ -752,7 +755,8 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     assert.equal((await statement('download',{ticket:uid(9)})).replace(/\s/g,''),originalPdf)
     const batchSql=readFileSync('supabase/migrations/152_manual_statement_batch.sql','utf8')
     await db.exec(batchSql)
-    await db.exec(batchSql)
+    await db.exec(readFileSync('supabase/migrations/150_bill_read_grants.sql','utf8'))
+    await db.exec(readFileSync('supabase/migrations/153_current_tenant_email.sql','utf8'))
     await db.exec('begin')
     const batchId=(await one("select id from hb_rent.review where valid and confirmed and balance>0 and due is not null and archived is not true limit 1")).id
     const batch=async(op,p={},actor=uid(1))=>(await db.query('select statement_batch($1,$2,$3,$4) as v',[actor,batchId,op,JSON.stringify(p)])).rows[0].v
@@ -766,6 +770,11 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.query("select statement_command($1,$2,'finish',$3)",[uid(1),batchId,JSON.stringify({ticket:batchParams.ticket,state:'accepted',provider:uid('b')})])
     assert.equal((await batch('read')).mail.provider,uid('b'))
     await blockedOp(()=>batch('send',batchParams),/evidujeme/)
+    await db.exec("update subjects set email='new@example.invalid' where id='"+uid(2)+"'")
+    const updated={...batchParams,expected:(await batch('read')).src,to:'new@example.invalid',ticket:uid('d'),hash:'b'.repeat(64)}
+    await blockedOp(()=>batch('send',updated),/evidujeme/)
+    await batch('send',{...updated,changedRecipient:batchParams.to})
+    await blockedOp(()=>batch('send',{...updated,changedRecipient:batchParams.to}),/evidujeme/)
     assert.equal((await filesFor('rent_bill',batchId)).filter(x=>x.id===batchParams.ticket).length,1)
     await db.exec('rollback')
     const verify=async(key='a'.repeat(64),file=null)=>(await db.query('select verify_receipt($1,$2,$3) as v',['1'.repeat(64),key,file])).rows[0].v

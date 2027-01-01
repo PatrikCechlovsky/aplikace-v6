@@ -38,7 +38,7 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
   const [tab, go] = useState(annualOnly?'Vyúčtování':'Předpis')
   const [items, update] = useState<Item[]>([])
   const [filter,search]=useState('')
-  const [to, address] = useState('')
+
   const [error, warn] = useState('')
   const [message, tell] = useState('')
   const [busy, lock] = useState(false)
@@ -68,7 +68,7 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
     const i: Info = await request('read')
     setRevision(false)
     set(i)
-    address(i.src.email || '')
+
     update(serviceItems(i.src))
   }
   async function run(fn: () => Promise<void>) {
@@ -128,7 +128,7 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
   const result = annualResult(s, items)
   const dirty = JSON.stringify(items) !== JSON.stringify(serviceItems(s))
   const disable = annual ? dirty || result.incomplete : !row.valid || !row.due || row.balance <= 0
-  const recipient=to.trim()
+  const recipient=s.email?.trim()||''
   const validRecipient=/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(recipient) && recipient.length<=254
   const tabs=annualOnly ? ['Vyúčtování','Historie'] : monthlyOnly ? ['Předpis','Historie'] : ['Předpis', ...(b ? ['Bonus'] : []), 'Vyúčtování', 'Historie']
   const body = signedMessage(
@@ -183,7 +183,7 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
               {showSaved && testSelf}
               {showSaved && !disable && icon(s.mailMode==='off' ? 'add' : 'email',
                 s.mailMode==='off' ? 'Připravit novou verzi předpisu' : 'Připravit předpis k odeslání',()=>{
-                  address(s.email || '')
+
                   tell('')
                   warn('')
                   setRevision(true)
@@ -236,7 +236,8 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
           {showSaved && saved && <div className="detail-form__grid detail-form__grid--narrow">
             <label className="detail-form__field">Uložené PDF<input className="detail-form__input detail-form__input--readonly" value={saved.subject} readOnly /></label>
             <label className="detail-form__field">Vystaveno<input className="detail-form__input" value={time(saved.issued)} readOnly /></label>
-            <label className="detail-form__field">Původní adresát<input className="detail-form__input detail-form__input--readonly" value={saved.recipient||'—'} readOnly /></label>
+            <label className="detail-form__field">E-mail z karty nájemníka<input className="detail-form__input" value={recipient||'—'} readOnly /></label>
+            {saved.recipient && saved.recipient!==recipient && <small>Původní adresa je v historii. Pro nové odeslání platí adresa z karty nájemníka.</small>}
             <label className="detail-form__field">Stav<input className="detail-form__input" value={states[saved.status]} readOnly /></label>
           </div>}
           {(annual || (tab==='Předpis' && !showSaved)) && <div className="detail-form__grid detail-form__grid--narrow">
@@ -478,10 +479,9 @@ export default function Statements({ id, close, monthlyOnly = false, annualOnly=
                 <input
                   className="detail-form__input"
                   type="email"
-                  value={to}
-                  onChange={(e) => address(e.target.value)}
+                  value={recipient} readOnly
                 />
-                {!validRecipient && <small role="alert">Doplňte platný e-mail adresáta.</small>}
+                {!validRecipient && <small role="alert">Doplňte e-mail na kartě nájemníka.</small>}
                 {!info.from && <small role="alert">Chybí nastavení odesílatele.</small>}
               </label>
               <label style={{ gridColumn: '1/-1' }}>

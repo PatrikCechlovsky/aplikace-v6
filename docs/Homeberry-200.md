@@ -69,3 +69,9 @@ Zaškrtněte adresáty nebo Vybrat připravené. Oko otevře náhled bez zápisu
 Po potvrzení zůstane přehled otevřený až do dokončení. Prohlížeč předává vybrané předpisy postupně. Server před každým odesláním znovu ověří práva a podklady. Pro každého adresáta vytvoří samostatné PDF, uloží ho k předpisu a zapíše výsledek do historie. Při zavření stránky zbylé položky neodcházejí. Po výpadku nejprve obnovte stav. Přijaté, probíhající a nejisté odeslání blokuje opakování v dávce. Ověřenou chybu lze po kontrole řešit individuálně. Ostrý test na skutečného nájemníka se počítá jako odeslání. Test sobě se do něj nezapočítá.
 
 Ikona Obnovit se dotáže Resendu na poslední událost. Přijetí službou ještě nepotvrzuje doručení. Bez přístupu ke čtení zpráv ověřte doručení v Resendu. Doručení nepotvrzuje přečtení. Rozesílka nemění režim smlouvy. Před automatickou rozesílkou zkontrolujte souhlas, kontakt, schválené předpisy a plánovač.
+
+## 213 · Adresa nájemníka a vypnutí zasílání
+
+Předpis, vyúčtování i potvrzení úhrady se odesílají na aktuální e-mail z karty nájemníka. Adresa je při odesílání pouze pro čtení. Po úpravě karty obnovte rozesílku. Pro zkoušku použijte u předpisu Odeslat test sobě. Původní příjemce zůstává v historii. Pokud byla zpráva přijata službou na starou adresu, řádek po změně kontaktu vyberte jednotlivě. Hromadný výběr ho vynechá.
+
+V hromadném přehledu má řádek sloupec Zasílání smlouvy. Volba Nezasílat nebo Ručně po potvrzení změní režim pro celou smlouvu. Pro jednorázové vynechání pouze zrušte zaškrtnutí. Režim Nezasílat se vztahuje na předpisy. Ruční potvrzení úhrady zůstává dostupné. Automatické zasílání nastavte úpravou smlouvy na kartě Účty v části Platební údaje, QR a rozesílka. Po změně e-mailu znovu ověřte kontakt a potvrďte souhlas před uložením automatiky.
