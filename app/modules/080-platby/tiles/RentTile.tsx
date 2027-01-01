@@ -1610,6 +1610,7 @@ function ContractHandover({
   refresh: () => void
   close: () => void
 }) {
+  const [withCancelled, includeCancelled] = useState(false)
   const [entries, setEntries] = useState<Handover[]>()
   const [error, warn] = useState('')
   const [busy, lock] = useState(false)
@@ -1743,6 +1744,12 @@ function ContractHandover({
         <>
           <ListView
             settingsKey="RentTile.handover"
+            showArchived={withCancelled}
+            showArchivedLabel={`Zobrazit zrušené (${entries.filter(x => x.cancelled).length})`}
+            onShowArchivedChange={entries.some(x => x.cancelled) ? value => {
+              if (entry?.cancelled) reset()
+              includeCancelled(value)
+            } : undefined}
             filterValue={query}
             onFilterChange={search}
             selectedId={selected}
@@ -1754,7 +1761,7 @@ function ContractHandover({
               label: key,
               width: key === 'Částka' ? 125 : 230,
             }))}
-            rows={entries.map((x) => ({
+            rows={entries.filter(x => withCancelled || !x.cancelled).map((x) => ({
               id: x.id,
               data: {
                 Stav: x.cancelled ? 'Storno' : x.allocation ? 'Započteno' : 'Návrh bez vlivu na saldo',
@@ -1920,6 +1927,7 @@ function AccountPanel({
   const [busy, lock] = useState(false)
   const [error, warn] = useState('')
   const [query, search] = useState('')
+  const [withReversed, includeReversed] = useState(false)
   const [movementQuery, searchMovements] = useState('')
   const { debts, sources } = allocationChoices(items)
   const suggested = sources.find(s => canApply(s.x,anchor) && debts.some(d=>d.id===anchor.id))
@@ -1971,6 +1979,8 @@ function AccountPanel({
   }
   if (transfer) return <ContractHandover board={board} anchor={anchor} refresh={refresh} close={()=>showTransfer(false)}/>
   const events = items.flatMap((x) => (x.allocations || []).filter((a) => !a.incoming).map((a) => ({ x, a })))
+  const reversedCount = events.filter(({ a }) => a.reversed).length
+  const movementFilter = movementQuery.trim().toLocaleLowerCase('cs')
   return (
     <section className="detail-form__section">
       <div className="hb-document-header">
@@ -2067,11 +2077,14 @@ function AccountPanel({
       />
       {!!events.length && (
         <ListView
+          showArchived={withReversed}
+          showArchivedLabel={`Zobrazit zrušené (${reversedCount})`}
+          onShowArchivedChange={reversedCount ? includeReversed : undefined}
           settingsKey="RentTile.movements" filterValue={movementQuery} onFilterChange={searchMovements}
           columns={['Z období', 'Na období', 'Částka', 'Přijato dne', 'Zapsáno', 'Zrušeno', 'Akce'].map(
             (key) => ({ key, label: key, width: 165 }),
           )}
-          rows={events.map(({ x, a }) => ({
+          rows={events.filter(({ a }) => withReversed || !a.reversed).map(({ x, a }) => ({
             id: a.id,
             data: {
               'Z období': monthLabel(x.period),
@@ -2089,7 +2102,9 @@ function AccountPanel({
                 />
               ),
             },
-          }))}
+          })).filter(row => !movementFilter || Object.values(row.data).some(value =>
+            typeof value === 'string' && value.toLocaleLowerCase('cs').includes(movementFilter)
+          ))}
         />
       )}
     </section>

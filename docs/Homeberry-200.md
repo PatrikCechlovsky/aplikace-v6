@@ -12,3 +12,7 @@ V Předpisech nájemníků vyberte původní nevyrovnaný předpis. Otevřete pe
 Obě smlouvy musejí být na stejnou jednotku u stejného pronajímatele a druhá musí začít den po konci první. Vyžaduje se oprávnění k oběma smlouvám. Aktivní návrh nerezervuje peníze. Databáze při zápisu znovu kontroluje platnost, dostupné prostředky, uzavření EL a vyúčtování. Každý návrh je na jednu dvojici předpisů a čerpá z jedné úhrady. Pro částečné doplacení zvolte nižší částku, případně původní návrh zrušte a založte nový.
 
 Při opravě chybně evidované hotovosti zachovejte skutečnou částku a datum. Případné snížení pohledávky evidujte samostatně. Převod se používá jen pro skutečné peníze.
+
+## Zrušená započtení a převody
+
+V přehledu Saldo a započtení a v tabulce Převody mezi smlouvami jsou standardně vidět platné záznamy včetně rozpracovaných návrhů. Pokud existují storna, přepínač Zobrazit zrušené s jejich počtem zpřístupní historii. Zrušený záznam už nelze znovu stornovat. Přepínač nemění výpočet salda ani historii úhrad.

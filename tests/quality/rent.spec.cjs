@@ -125,7 +125,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
             history:[{id:'early',date:'2020-05-21',amount:19000,method:'cash'}],
             allocations:[{...move,period:'2020-10-01',incoming:true}]})
           Object.assign(bills[1],{paid:21000,balance:0,direct_paid:23000,allocated:-2000,
-            allocations:[{...move,period:'2020-06-01',incoming:false}]})
+            allocations:[{...move,period:'2020-06-01',incoming:false},{...move,id:'old',period:'2020-06-01',incoming:false,reversed:'2020-10-16'}]})
           return {data:'ok'}
         }
         if (name === 'rent_write') {
@@ -386,6 +386,11 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByTitle('Potvrdit započtení').click()
   await expect.poll(()=>page.evaluate(()=>window.allocation)).toEqual({p_source:'oct',p_target:'june',p_receipt:'bank',p_amount:2000,p_undo:null})
   await expect(page.getByText('Bez dluhu po splatnosti')).toBeVisible()
+  const movements=page.locator('table').filter({hasText:'Na období'})
+  await expect(movements.locator('tbody tr')).toHaveCount(1)
+  await page.getByLabel('Zobrazit zrušené (1)',{exact:true}).check()
+  await expect(movements.locator('tbody tr')).toHaveCount(2)
+  await expect(movements.getByTitle('Vrátit započtení')).toHaveCount(1)
   await page.getByTitle('Zpět').click()
   await page.getByLabel('Zobrazit i započtené').check()
   const june = page.locator('tbody tr').filter({hasText:'06/2020'})
