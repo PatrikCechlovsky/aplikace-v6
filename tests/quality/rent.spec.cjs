@@ -1154,3 +1154,42 @@ test('080 • roční vyúčtování spojí navazující smlouvy, oddělí náje
   await page.getByRole('tab',{name:'Výpočet'}).click()
   await expect(page.getByLabel('Celkem před vypořádáním')).toHaveValue(/^30,/)
 })
+
+test('Ruční rozesílka • jednotlivé adresy, vyřazení a ověření doručení bez skutečné pošty',async({page})=>{
+  await page.setContent('<main></main>')
+  for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
+  await page.evaluate(()=>{
+    window.exports={}
+    window.sent=[]
+    const supabase={auth:{getSession:async()=>({data:{session:{access_token:'test'}}})}}
+    window.require=n=>n==='react'?window.React:{supabase,getIcon:k=>k}
+    window.fetch=async(url,options)=>{
+      const x=JSON.parse(options.body)
+      const to=x.id+'@example.invalid'
+      if(x.op==='send'){
+        window.sent.push(x)
+        return Response.json({state:'accepted'})
+      }
+      const sent=window.sent.some(y=>y.id===x.id)||x.id==='5'
+      return Response.json({stamp:'abc'+x.id,to,amount:x.id==='4'?0:100,state:sent?'accepted':undefined,
+        event:sent&&x.verifyDelivery?'delivered':'',reason:sent?'Odesláno':x.id==='3'?'Nezasílat':x.id==='4'?'Není k úhradě':''})
+    }
+  })
+  const js=ts.transpileModule(fs.readFileSync(path.join(root,'app/modules/080-platby/tiles/BatchMail.tsx'),'utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}
+  }).outputText
+  await page.addScriptTag({content:'(function(){'+js+'})()'})
+  await page.evaluate(()=>{
+    const [y,m]=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}).split('-').map(Number)
+    const period=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10)
+    const bills=['1','2','3','4','5'].map(id=>({id,unit_name:'Byt '+id,tenant_name:'Test',period,due:period,valid:true,confirmed:true,balance:100}))
+    window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(window.exports.default,{board:{bills}}))
+  })
+  await page.getByLabel('Vybrat připravené (2)').check()
+  page.once('dialog',d=>d.accept())
+  await page.getByRole('button',{name:'Odeslat vybrané předpisy'}).click()
+  await expect(page.getByText('Přijato službou',{exact:false})).toHaveCount(3)
+  await page.getByRole('button',{name:'Ověřit doručení a obnovit adresy'}).click()
+  await expect(page.getByText('Doručeno')).toHaveCount(3)
+  expect(await page.evaluate(()=>window.sent.map(x=>x.to))).toEqual(['1@example.invalid','2@example.invalid'])
+})

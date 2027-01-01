@@ -1,4 +1,5 @@
 'use client'
+import BatchMail from './BatchMail'
 import Statements from './Statements'
 import ReceiptDocument from './ReceiptDocument'
 import PaymentList from '@/app/UI/PaymentList'
@@ -267,6 +268,7 @@ export default function RentTile({
   }
   const [account,showAccount]=useState('')
   const [preferredReceipt, preferReceipt]=useState('')
+  const [batch,openBatch]=useState(false)
   const [reviewOpen, openReview] = useState(false)
   const [includeSettled, showSettled] = useState(false)
   const [reviewSelection, selectReview] = useState('')
@@ -550,6 +552,7 @@ export default function RentTile({
   const anchor=board?.bills.find(x=>x.id===account && x.tenant_id && !x.archived && (!tenantId||x.tenant_id===tenantId))
   const retry = error && <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
   if (board&&anchor) return <AccountPanel board={board} items={accountRows(board,anchor)} anchor={anchor} preferredReceipt={preferredReceipt} close={()=>{showAccount('');preferReceipt('')}} refresh={()=>{preferReceipt('');reload(v=>v+1)}}/>
+  if(batch && board && writable)return <BatchMail board={board} close={()=>{openBatch(false);reload(n=>n+1)}}/>
   if (reviewOpen && opened === null) {
     return <section className="hb-rent hb-full-list">
       <div className="hb-document-header">
@@ -627,6 +630,7 @@ export default function RentTile({
             <span aria-hidden="true">{getIcon(icon)}</span>
             <span><b>{title}</b><small>{description}</small></span>
           </button>)}
+        {writable && <button type="button" onClick={()=>openBatch(true)}>Hromadné odeslání předpisů</button>}
         {writable && <button type="button" onClick={()=>openReview(true)}>Kontrola nedoplatků a přeplatků</button>}
         <button type="button" onClick={()=>chooseQuick('table')}>Celá tabulka předpisů</button>
       </> : <>
@@ -1145,6 +1149,7 @@ export default function RentTile({
         {ListActions ? <ListActions actions={annual ? {
           close: () => run('rentList'),
         } : {
+          rentBatch: writable ? ()=>openBatch(true) : undefined,
           rentReview: writable ? () => openReview(true) : undefined,
           add: writable && board?.contracts.some(x => !x.archived && !x.readOnly) ? () => run('add') : undefined,
           view: chosen ? () => run('view') : undefined,

@@ -221,3 +221,16 @@
   background: var(--color-surface, white);
   justify-content: flex-end;
 }
+.hb-batch {min-width:0;max-height:100%;overflow:auto}
+.hb-batch-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.hb-batch table :is(th,td) {padding:8px;text-align:left;border-bottom:1px solid var(--color-border);white-space:nowrap}
+.hb-batch input[type=checkbox] {width:18px;height:18px;vertical-align:middle}
+@media(max-width:640px){
+ .hb-batch .hb-document-header{flex-wrap:wrap}
+ .hb-batch table,.hb-batch tbody{display:block;width:100%;min-width:0}
+ .hb-batch table thead{display:none}
+ .hb-batch table tr{display:grid;grid-template-columns:30px minmax(0,1fr) 40px;height:auto;border-bottom:1px solid var(--color-border);padding:8px 0}
+ .hb-batch table tr td{grid-column:2;height:auto;padding:3px;white-space:normal;overflow-wrap:anywhere;border:none}
+ .hb-batch table tr td:first-child{grid-column:1;grid-row:1}
+ .hb-batch table tr td:last-child{grid-column:3;grid-row:1}
+}

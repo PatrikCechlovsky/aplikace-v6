@@ -59,3 +59,13 @@ Vyúčtování zobrazuje správci směr platby, splatnost, datum úhrady a zbýv
 - Z účtu zástupce zkontrolovat zpřístupněné nemovitosti a čtení při odebrání správy na testovací vazbě.
 - Ověřit nastavení účtů subjektů bez vlastního přihlášení před změnou bankovních údajů.
 - Doplnit skutečné odečty, podklady SVJ a provést kontrolu rozdílů před schválením.
+
+## 212 · Ruční odeslání více předpisů
+
+Po instalaci migrace 152 otevřete Platby → Předpisy nájemníků → Hromadné odeslání předpisů (obálka). Na telefonu je akce v nabídce plateb. Samostatný přehled má vlastní výběr měsíce, výchozí je následující kalendářní měsíc v Praze. Zahrnuje všechny přístupné nearchivované předpisy za tento měsíc bez ohledu na filtry hlavní tabulky.
+
+Zaškrtněte adresáty nebo Vybrat připravené. Oko otevře náhled bez zápisu do historie. Před potvrzením zkontrolujte kontakty, zůstatky, slevy a případné označení bez QR. Režim Nezasílat, nedostupná adresa, neplatné, neschválené, uzavřené nebo uhrazené předpisy a záznamy pouze ke čtení nejsou k výběru. Připravené mohou být i smlouvy se zapnutou automatikou.
+
+Po potvrzení zůstane přehled otevřený až do dokončení. Prohlížeč předává vybrané předpisy postupně. Server před každým odesláním znovu ověří práva a podklady. Pro každého adresáta vytvoří samostatné PDF, uloží ho k předpisu a zapíše výsledek do historie. Při zavření stránky zbylé položky neodcházejí. Po výpadku nejprve obnovte stav. Přijaté, probíhající a nejisté odeslání blokuje opakování v dávce. Ověřenou chybu lze po kontrole řešit individuálně. Ostrý test na skutečného nájemníka se počítá jako odeslání. Test sobě se do něj nezapočítá.
+
+Ikona Obnovit se dotáže Resendu na poslední událost. Přijetí službou ještě nepotvrzuje doručení. Bez přístupu ke čtení zpráv ověřte doručení v Resendu. Doručení nepotvrzuje přečtení. Rozesílka nemění režim smlouvy. Před automatickou rozesílkou zkontrolujte souhlas, kontakt, schválené předpisy a plánovač.

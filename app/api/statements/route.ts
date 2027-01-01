@@ -24,8 +24,9 @@ export async function POST(req: Request) {
     } = await db.auth.getUser(token)
     if (error || !user || user.is_anonymous) return fail('Přihlaste se.', 401)
     const x = await req.json()
+    if (x.batch === true && (x.annual || !['read','send','preview'].includes(x.op))) return fail('Neplatná operace.')
     const call = async (op: string, p: Record<string, unknown> = {}) => {
-      const result = await db.rpc(op.startsWith('annual') ? 'annual_action' : op === 'test' || op === 'test_finish' ? 'statement_test' : 'statement_command', { who: user.id, target: x.id, op, p })
+      const result = await db.rpc(x.batch === true && (op==='read'||op==='send') ? 'statement_batch' : op.startsWith('annual') ? 'annual_action' : op === 'test' || op === 'test_finish' ? 'statement_test' : 'statement_command', { who: user.id, target: x.id, op, p })
       if (result.error) throw Error(result.error.code === 'PGRST202' ? 'migration' : 'db')
       return result.data
     }

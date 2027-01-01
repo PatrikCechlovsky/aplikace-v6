@@ -286,6 +286,20 @@ test('Předpis • ruční odeslání, zastaralé podklady a příloha bez živ�
  assert.equal(events.at(-2).op,'test')
  assert.equal(events.at(-1).op,'test_finish')
  assert.equal(mail.length,4)
+ src.email='batch@example.invalid'
+ const check=async()=> (await request('read',{batch:true})).json()
+ assert.equal((await check()).reason,'Nezasílat')
+ src.mailMode='manual'
+ const batchArgs={batch:true,stamp:(await check()).stamp,to:src.email,confirm:true}
+ assert.equal((await request('send',{...batchArgs,to:'other@example.invalid'})).status,409)
+ assert.equal((await request('send',batchArgs)).status,200)
+ assert.equal(mail[4].to[0],src.email)
+ assert.equal(mail[4].attachments[0].content,'UERG')
+ db.rpc=async(name)=>({data:{src,mail:{state:'accepted',provider:'private'}}})
+ assert.equal((await check()).state,'accepted')
+ assert.equal((await check()).provider,undefined)
+ assert.equal((await request('send',batchArgs)).status,409)
+ assert.equal(mail.length,5)
 })
 
 test('A6 • televize a internet tvoří jediný sloupec za 5 + 7 měsíců',()=>{

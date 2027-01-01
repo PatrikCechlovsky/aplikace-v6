@@ -750,6 +750,24 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     assert.equal((await filesFor('rent_bill',ids[4]))[0].id,uid(9))
     assert.equal((await filesFor('contract_evidence_sheets',sheet))[0].id,uid(9))
     assert.equal((await statement('download',{ticket:uid(9)})).replace(/\s/g,''),originalPdf)
+    const batchSql=readFileSync('supabase/migrations/152_manual_statement_batch.sql','utf8')
+    await db.exec(batchSql)
+    await db.exec(batchSql)
+    await db.exec('begin')
+    const batchId=(await one("select id from hb_rent.review where valid and confirmed and balance>0 and due is not null and archived is not true limit 1")).id
+    const batch=async(op,p={},actor=uid(1))=>(await db.query('select statement_batch($1,$2,$3,$4) as v',[actor,batchId,op,JSON.stringify(p)])).rows[0].v
+    await blockedOp(()=>batch('read',{},uid(2)),/dostupný/)
+    const batchInfo=await batch('read')
+    const batchParams={expected:batchInfo.src,ticket:uid('c'),annual:false,snapshot:{number:'N2'},hash:'9'.repeat(64),pdf:originalPdf,to:batchInfo.src.email}
+    await blockedOp(()=>batch('send',{...batchParams,to:'wrong@example.invalid'}),/adresu/)
+    await batch('send',batchParams)
+    assert.equal((await batch('read')).mail.state,'pending')
+    await blockedOp(()=>batch('send',{...batchParams,ticket:uid('d')}),/evidujeme/)
+    await db.query("select statement_command($1,$2,'finish',$3)",[uid(1),batchId,JSON.stringify({ticket:batchParams.ticket,state:'accepted',provider:uid('b')})])
+    assert.equal((await batch('read')).mail.provider,uid('b'))
+    await blockedOp(()=>batch('send',batchParams),/evidujeme/)
+    assert.equal((await filesFor('rent_bill',batchId)).filter(x=>x.id===batchParams.ticket).length,1)
+    await db.exec('rollback')
     const verify=async(key='a'.repeat(64),file=null)=>(await db.query('select verify_receipt($1,$2,$3) as v',['1'.repeat(64),key,file])).rows[0].v
     assert.equal((await verify('d'.repeat(64))).state,'issued')
     const receipt = (await one("select id from hb_rent.receipts where bill='" + ids[4] + "'")).id
