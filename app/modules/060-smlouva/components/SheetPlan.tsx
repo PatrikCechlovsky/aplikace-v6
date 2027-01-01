@@ -117,7 +117,7 @@ export default function SheetPlan({
   const [from, start] = useState('')
   const [to, end] = useState('')
   const [day, setDay] = useState('')
-  const [status, filter] = useState('')
+  const [showCancelled, toggleCancelled] = useState(false)
   useEffect(() => {
     let live = true
     set(undefined)
@@ -174,14 +174,14 @@ export default function SheetPlan({
       ? [{ ...ev.before, paid: 0, sheet: p.sheet, valid: false, full: true, cancelled: ev.date }]
       : [],
   )
-  const available = (status === 'cancelled' ? cancelled : p.rows).filter(
+  const available = (showCancelled ? cancelled : p.rows).filter(
     (r) =>
-      (!status || status === 'cancelled' || status === (r.confirmed ? 'approved' : 'draft')) &&
       [month(r.period), r.period, fmt(r.due), r.reason].join(' ').toLowerCase().includes(query.toLowerCase()),
   )
   const eligible = (x: Row) => x.valid && !x.delivery && !x.paid && usable
   const visibleRows=available.filter(r=>!visibleIds||visibleIds.includes(String(r.id)))
-  const candidates = visibleRows.filter((x) => eligible(x) && x.confirmed === (status === 'approved'))
+  const selectApproved = visibleRows.length>0 && visibleRows.every(r=>r.confirmed)
+  const candidates = visibleRows.filter((x) => eligible(x) && x.confirmed === selectApproved)
   const selected = visibleRows.filter((r) => eligible(r) && ids.includes(r.id))
   const draftsOnly = selected.length > 0 && selected.every((r) => !r.confirmed)
   const approvedOnly = selected.length > 0 && selected.every((r) => r.confirmed)
@@ -642,7 +642,7 @@ export default function SheetPlan({
         <>
           <PaymentList
             scope="060.plan" onVisibleRows={limitRows}
-            amounts={status === 'cancelled' ? [] : available}
+            amounts={showCancelled ? [] : available}
             checked={selected}
             sums={{
               Nájemné: 'rent',
@@ -665,20 +665,13 @@ export default function SheetPlan({
                     ⚠️
                   </span>
                 )}
-                <select
-                  aria-label="Stav plánu"
-                  value={status}
-                  onChange={(e) => {
-                    filter(e.target.value)
+                {!!cancelled.length && <label>
+                  <input type="checkbox" checked={showCancelled} onChange={e=>{
+                    toggleCancelled(e.target.checked)
                     show('')
                     pick([])
-                  }}
-                >
-                  <option value="">Všechny</option>
-                  <option value="draft">Návrhy</option>
-                  <option value="approved">Schválené</option>
-                  {!!cancelled.length && <option value="cancelled">Zrušené</option>}
-                </select>
+                  }}/> Pouze zrušené
+                </label>}
                 {tools}
               </>
             }
@@ -694,12 +687,12 @@ export default function SheetPlan({
                           type="checkbox"
                           disabled={!candidates.length}
                           title={
-                            status === 'approved'
+                            selectApproved
                               ? 'Vybrat schválené bez úhrady'
                               : 'Vybrat všechny viditelné návrhy'
                           }
                           aria-label={
-                            status === 'approved'
+                            selectApproved
                               ? 'Všechny schválené bez úhrady'
                               : 'Všechny viditelné návrhy'
                           }
@@ -725,7 +718,7 @@ export default function SheetPlan({
                 'Termín bonusu',
                 'Přiznáno',
                 'Stav',
-                ...(status === 'cancelled' ? ['Zrušeno dne', 'Důvod zrušení'] : []),
+                ...(showCancelled ? ['Zrušeno dne', 'Důvod zrušení'] : []),
                 'Schváleno',
                 'Smlouva',
                 'EL',

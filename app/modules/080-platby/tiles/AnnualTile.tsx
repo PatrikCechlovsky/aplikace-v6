@@ -70,10 +70,12 @@ function Grid({
   const shown = rows.filter((r) =>
     Object.values(r.data).join(' ').toLowerCase().includes(q.trim().toLowerCase()),
   )
-  const active = shown.find((r) => r.id === id)?.id ?? shown[0]?.id
+  const [visibleIds,limit]=useState<string[]|null>(null)
+  const visible=visibleIds ? shown.filter(r=>visibleIds.includes(String(r.id))) : shown
+  const active = visible.find((r) => r.id === id)?.id ?? visible[0]?.id
   return (
     <ListView
-      settingsKey={'annual-' + name}
+      settingsKey={'annual-' + name} onVisibleRows={limit}
       columns={Array.from(new Set(rows.flatMap((r) => Object.keys(r.data)))).map((key) => ({
         key,
         label: key,
@@ -112,8 +114,7 @@ export default function AnnualTile() {
     [error, warn] = useState(''),
     [year, choose] = useState('2026'),
     [focus, show] = useState(''),
-    [rev, reload] = useState(0),
-    [property, filter] = useState('')
+    [rev, reload] = useState(0)
   useEffect(() => {
     let live = true
     const sub = supabase.auth.onAuthStateChange((event) => {
@@ -158,7 +159,7 @@ export default function AnnualTile() {
   const all = board.bills.filter((b) => !b.archived)
   const groups = new Map<string, Bill[]>()
   for (const b of all) {
-    if (!b.period.startsWith(year) || (property && property !== b.property_name)) continue
+    if (!b.period.startsWith(year)) continue
     const tenant =
       b.tenant_id || board.contracts.find((c) => c.id === b.contract_id)?.tenantKey || b.contract_id
     const key = [b.owner_id, b.unit_id, tenant, year].join('/')
@@ -214,12 +215,6 @@ export default function AnnualTile() {
             .map((v) => (
               <option key={v}>{v}</option>
             ))}
-        </select>
-        <select aria-label="Nemovitost" value={property} onChange={(e) => filter(e.target.value)}>
-          <option value="">Všechny nemovitosti</option>
-          {Array.from(new Set(all.map((b) => b.property_name).filter(Boolean))).map((v) => (
-            <option key={v}>{v}</option>
-          ))}
         </select>
       </header>
       {!statuses && <p role="alert">Stav vyúčtování není dostupný. Ověřte instalaci SQL 178.</p>}

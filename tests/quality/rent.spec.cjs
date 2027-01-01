@@ -16,6 +16,7 @@ async function loadPaymentUI(page) {
   await page.evaluate(() => {
     const original = window.require
     window.require = (n) => {
+      if (n.includes('AttachmentsManagerFrame')) return p=>window.React.createElement('output',{},'Přílohy '+p.entityId)
       if (n.includes('PaymentList')) return window.PaymentList
       if (n.includes('viewPrefs'))
         return {
@@ -130,7 +131,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     }
     window.exports = {}
     window.require = (n) =>
-      n.includes('ReceiptDocument') ? (p)=>el('output',{},'Potvrzení '+p.id)
+      n.includes('ColumnFilter') ? window.filterModule : n.includes('ReceiptDocument') ? (p)=>el('output',{},'Potvrzení '+p.id)
       : n.includes('Statements') ? (p)=>el('button',{onClick:p.close},'Předpis '+p.id)
       : n.includes('billLinks')
         ? window.billLinks
@@ -153,6 +154,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
           onRegisterCommonActionHandler: (fn) => {
             window.invoke = fn
           },
+          onCloseList:key==='main'?()=>{window.closedList=true}:undefined,
           mobilePayments: key==='quick',
           embedded: key==='contractBills',
           contractId: key==='contractBills'?'0':undefined,
@@ -165,6 +167,8 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.addStyleTag({
     path: path.join(root, 'app/styles/components/ListView.css'),
   })
+  const filterCode=ts.transpileModule(fs.readFileSync(path.join(root,'app/UI/ColumnFilter.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}}).outputText
+  await page.addScriptTag({content:'window.filterModule={};(function(exports){'+filterCode+'\n})(window.filterModule)'})
   await page.addScriptTag({
     content:
       '(function(){' +
@@ -228,7 +232,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByLabel('Zobrazit historii').check()
   await expect(page.getByText(/Jan/).first()).toBeVisible()
   await page.evaluate(() => window.mount('payments'))
-  await page.getByTitle('Filtry').click()
+  await expect(page.getByTitle('Filtry')).toHaveCount(0)
   await expect(page.getByLabel('Zobrazit historii')).not.toBeChecked()
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await page.getByRole('button', { name: 'Byt' }).click()
@@ -250,11 +254,24 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.evaluate(() => window.mount('main'))
   await expect(page.locator('tbody tr')).toHaveCount(2)
   const search = page.getByPlaceholder('Jednotka, nájemník, smlouva')
-  await page.getByTitle('Filtry').click()
-  await page.getByLabel('Stav smlouvy', { exact: true }).selectOption('Ve vypořádání')
+  await expect(page.getByTitle('Filtry')).toHaveCount(0)
+  await expect(page.getByTitle('Kontrola nedoplatků a přeplatků')).toBeVisible()
+  await page.getByTitle('Zavřít seznam předpisů').click()
+  expect(await page.evaluate(()=>window.closedList)).toBe(true)
+  await expect(page.getByTitle('Přílohy předpisu')).toBeDisabled()
+  await page.getByTitle('Filtr – Stav smlouvy').click()
+  await page.getByLabel('Aktivní',{exact:true}).uncheck()
+  await page.getByRole('button',{name:'Použít',exact:true}).click()
   await expect(page.locator('tbody tr')).toHaveCount(1)
-  await page.getByLabel('Stav smlouvy', { exact: true }).selectOption('')
-  await page.getByLabel('Stav', { exact: true }).selectOption('Částečně')
+  await page.getByLabel('Zrušit všechny filtry sloupců').click()
+  await page.locator('tbody tr').getByText('Eva').click()
+  await page.getByTitle('Přílohy předpisu').click()
+  await expect(page.locator('output')).toHaveText('Přílohy 0')
+  await page.getByTitle('Zpět').click()
+  await page.getByTitle('Filtr – Stav',{exact:true}).click()
+  await page.getByLabel('Návrh',{exact:true}).uncheck()
+  await page.getByRole('button',{name:'Použít',exact:true}).click()
+  await expect(page.locator('tbody tr')).toHaveCount(1)
   await page.locator('tbody tr').getByText('Eva').click()
   await expect.poll(() => page.evaluate(() => window.actions)).toEqual([])
   const pay = page.locator('.listview__toolbar-right').getByTitle('Zapsat úhradu')
@@ -277,7 +294,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.getByLabel('Způsob úhrady')).toHaveValue('cash')
   await page.getByRole('button', { name: 'Zrušit změny' }).click()
   await page.getByRole('button', { name: 'Zpět' }).click()
-  await page.getByLabel('Stav', { exact: true }).selectOption('')
+  await expect(page.locator('tbody tr')).toHaveCount(2)
   await page.getByRole('button', { name: 'Přidat předpis' }).click()
   await expect(page.getByRole('button', { name: 'Vytvořit návrh' })).toBeVisible()
   await page.getByRole('button', { name: 'Zpět' }).click()

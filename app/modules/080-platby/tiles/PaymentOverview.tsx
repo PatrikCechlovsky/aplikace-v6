@@ -45,11 +45,6 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
   const [rows, set] = useState<Entry[]>()
   const [error, warn] = useState(false)
   const [query, search] = useState('')
-  const [min, lower] = useState('')
-  const [max, upper] = useState('')
-  const [period, month] = useState('')
-  const [states, filter] = useState<string[]>([])
-  const [direction, choose] = useState('')
   const [visibleIds,limit]=useState<string[]|null>(null)
   const [focus, show] = useState('')
   const [currency, denom] = useState('CZK')
@@ -155,12 +150,7 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
   if (!rows) return <p>Načítám přehled…</p>
   const shown = rows.filter(
     (r) =>
-      (!related || future || period || !r.due || r.paid>0 || r.due<=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})) &&
-      (!direction || r.direction === direction) &&
-      (!period || r.month === period) &&
-      (!states.length || states.includes(r.state)) &&
-      (!min || r.total >= Number(min)) &&
-      (!max || r.total <= Number(max)) &&
+      (!related || future || !r.due || r.paid>0 || r.due<=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})) &&
       [r.source, r.party, r.place, ...(r.bill ? Object.values(linkCells(r.bill)) : [])]
         .join(' ')
         .toLowerCase()
@@ -283,46 +273,7 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
         filterPlaceholder="Místo, osoba, smlouva nebo služba"
         toolbarRightSlot={<>
           {related&&<label><input type="checkbox" checked={future} onChange={event=>showFuture(event.target.checked)}/> Zobrazit budoucí</label>}
-          <details>
-            <summary>Filtry ({shown.length})</summary>
-            <div className="hb-tools">
-              <select aria-label="Směr" value={direction} onChange={(e) => choose(e.target.value)}>
-                <option value="">Oba směry</option>
-                <option>Příjem</option>
-                <option>Výdaj</option>
-              </select>
-              <input
-                type="month"
-                aria-label="Období"
-                value={period}
-                onChange={(e) => month(e.target.value)}
-              />
-              <input
-                type="number"
-                placeholder="Částka od"
-                value={min}
-                onChange={(e) => lower(e.target.value)}
-              />
-              <input
-                type="number"
-                placeholder="Částka do"
-                value={max}
-                onChange={(e) => upper(e.target.value)}
-              />
-              {Array.from(new Set(rows.map((r) => r.state))).map((s) => (
-                <label key={s}>
-                  <input
-                    type="checkbox"
-                    checked={states.includes(s)}
-                    onChange={(e) =>
-                      filter(e.target.checked ? [...states, s] : states.filter((x) => x !== s))
-                    }
-                  />
-                  {s}
-                </label>
-              ))}
-            </div>
-          </details></>
+</>
         }
         columns={[
           'Období',

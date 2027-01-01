@@ -17,3 +17,9 @@ Na počítači tlačítko ☰ u cesty postupně přepíná postranní menu mezi 
 Vazby z jednotky, nemovitosti, pronajímatele a nájemníka sdílejí rozložení. Ze smlouvy se otevírají Vazby příslušné jednotky. Prázdná záložka Energie byla odebrána. U nemovitosti a pronajímatele se přímé vazby na nájemníky doplňují podle aktivních smluv. Smlouvy jednotky a nemovitosti mají přepínač historie. EL a nájemní předpisy zobrazují původní formulář pro čtení. U výdajů a položek vyúčtování je dvousloupcový souhrn. Počet plateb vychází z načtených položek před filtrem budoucí splatnosti. Zobrazit budoucí doplní i dosud neuhrazené předpisy před splatností.
 
 Kontrola před vydáním zahrnuje sestavení, typy, lint a testy včetně tests/quality/workspace.spec.cjs. V přihlášeném prostředí ověřit na skutečných datech počty, úplnost příjmů a výdajů, dostupnost formulářů a čitelnost na telefonu. Úprava nevyžaduje novou migraci.
+
+## Lišta předpisů a filtry od 1. 1. 2027
+
+V hlavním seznamu předpisů je kontrola nedoplatků a přeplatků dostupná bez výběru řádku. Sponka otevře přímo záložku Přílohy vybraného předpisu. Peněženka otevře saldo nájemníka. Kalendář přepne na roční přehled. Křížek zavírá aktuální úroveň. Z ročního přehledu vede do seznamu, z celé tabulky na telefonu do rychlých plateb a z hlavního seznamu na počítači domů.
+
+Pro hodnoty zobrazené v tabulce patří filtry do záhlaví. Samostatné panely byly odebrány u předpisů a všech plateb. Typ nájemníka, nemovitost ve vyúčtování a stav plánu EL se filtrují ve sloupci. Ponechat volby měnící rozsah načtených dat a výpočet, například historii, archiv, budoucí platby a rok vyúčtování. V plánu EL přepínač Pouze zrušené zpřístupní záznamy z historie. Hromadný výběr se týká viditelných návrhů, při zobrazení výhradně schválených řádků vybírá schválené položky bez úhrad splňující podmínky akce.

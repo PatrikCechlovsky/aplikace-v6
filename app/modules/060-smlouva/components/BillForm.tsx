@@ -32,6 +32,7 @@ type Props = {
     valid: boolean
     delivery?: string | null
   }
+  startAttachments?: boolean
   startReceipts?: boolean
   actions?: React.ReactNode
   receipts?: React.ReactNode
@@ -103,13 +104,14 @@ export default function BillForm({
   approved,
   readOnly,
   onAction,
+  startAttachments,
   startReceipts,
   actions,
   receipts,
   system,
   qr,
 }: Props) {
-  const [tab, go] = useState(tabs[startReceipts ? 2 : 0])
+  const [tab, go] = useState(tabs[startAttachments ? 3 : startReceipts ? 2 : 0])
   const [actor, setActor] = useState('Nezjištěno')
   const [records, set] = useState<Record<string, string>[]>([])
   const [error, warn] = useState('')

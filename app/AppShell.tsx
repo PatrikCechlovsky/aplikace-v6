@@ -1354,7 +1354,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
             <section className="content__section" aria-label={tile.label}>
               <TileComponent
                 key={`${selection.tileId}-${tileRenderKey}`}
-                {...(selection.tileId === 'rent-schedule' ? { mobilePayments: smallScreen } : {})}
+                {...(selection.tileId === 'rent-schedule' ? { mobilePayments: smallScreen, onCloseList: handleHomeClick } : {})}
                 onRegisterCommonActions={registerCommonActions}
                 onRegisterCommonActionsState={registerCommonActionsUi}
                 onRegisterCommonActionHandler={registerCommonActionHandler}

@@ -1084,26 +1084,6 @@ export default function TenantsTile({
           </div>
         ) : (
           <div className="tile-layout__content">
-            {!propSubjectTypeFilter && (
-              <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 10 }}>
-                <select
-                  value={subjectTypeFilter || ''}
-                  onChange={(e) => {
-                    const val = e.target.value || null
-                    // Změnit URL na tenants-type-{typ} nebo tenants-list
-                    setUrl({ t: val ? `tenants-type-${val}` : 'tenants-list' })
-                  }}
-                  className="generic-type__filter-input"
-                >
-                  <option value="">Všechny typy</option>
-                  {subjectTypes.map((type) => (
-                    <option key={type.code} value={type.code}>
-                      {type.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
             <ListView
               columns={columns}
               rows={rows}
