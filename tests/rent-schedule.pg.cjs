@@ -438,6 +438,13 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.exec(`set role authenticated;set test.uid='${uid(2)}'`)
     await assert.rejects(correction(draftId,change),/dostupná/)
     await db.exec('rollback')
+    await db.exec(readFileSync('supabase/migrations/145_annual_review.sql','utf8'))
+    await db.exec(readFileSync('supabase/migrations/146_receipt_allocations.sql','utf8'))
+    await db.exec(readFileSync('supabase/migrations/147_forward_credit.sql','utf8'))
+    const nextContract=(await one("select id from contracts where cislo_smlouvy='NEXT'")).id
+    const createSql=readFileSync('supabase/migrations/149_delegated_bill_create.sql','utf8')
+    await db.exec(createSql)
+    await db.exec(createSql)
     await db.exec(readFileSync('scripts/checks/hnevice-a2.sql','utf8'))
     await db.exec(`begin;insert into subjects(id,auth_user_id,display_name,is_archived) values('${uid(8)}','${uid(8)}','Delegate',false);
       insert into subject_delegates values('${uid(1)}','${uid(8)}','${uid(3)}');
@@ -469,6 +476,14 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
        update contracts set periodicita_najmu='mesic' where cislo_smlouvy='NEXT';
        update contract_evidence_sheets set status='archived',valid_to='2025-06-30',is_archived=false where id='${draftId}';
        set role authenticated`)
+    const createJune=()=>db.query("select rent_write($2,'create',$1)",[JSON.stringify({month:'2025-06'}),nextContract])
+    await db.exec('savepoint create_june')
+    await createJune()
+    await assert.rejects(createJune(),/již předpis existuje/)
+    await db.exec('rollback to create_june')
+    await db.exec(`set test.uid='${uid(2)}'`)
+    await assert.rejects(createJune(),/Nedostupná/)
+    await db.exec('rollback to create_june')
     const historic=()=>rpc('read',{},draftId)
     assert.equal((await historic()).finance,true)
     await db.query("select el_description($1,$2,'test','memo')",[draftId,JSON.stringify({description:'',notes:''})])

@@ -59,6 +59,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     const el = window.React.createElement
     const year = new Date().getFullYear()
     const contracts = ['Eva', 'Jan'].map((tenant, i) => ({
+      delegated: i === 1,
       tenantKey: tenant,
       status: i ? 'vyporadani' : 'aktivni',
       tenant,
@@ -314,6 +315,10 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByRole('button', { name: 'Zpět' }).click()
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await page.getByRole('button', { name: 'Přidat předpis' }).click()
+  await page.locator('select[name="contract"]').selectOption('1')
+  await page.locator('input[name="month"]').fill('2020-01')
+  await expect(page.getByRole('button',{name:'Otevřít existující předpis'})).toBeVisible()
+  await page.locator('input[name="month"]').fill('2020-02')
   await expect(page.getByRole('button', { name: 'Vytvořit návrh' })).toBeVisible()
   await page.getByRole('button', { name: 'Zpět' }).click()
   await search.fill('Jan')
@@ -417,6 +422,12 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   })
   await expect(page.getByText('Zobrazit archivní',{exact:true})).toBeVisible()
   await expect(page.getByTitle('Roční přehled')).toHaveCount(0)
+  await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentYear')
+  await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentPay')
+  await page.evaluate(()=>window.invoke('rentPay'))
+  await expect(page.getByRole('heading',{name:'Přijmout platbu'})).toBeVisible()
+  await expect(page.getByRole('searchbox',{name:'Nájemník nebo jednotka'})).toBeVisible()
+  await page.evaluate(()=>window.invoke('close'))
   await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentYear')
   await page.locator('tbody tr').first().click()
   await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentAttachments')

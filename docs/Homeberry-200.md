@@ -22,3 +22,9 @@ V přehledu Saldo a započtení a v tabulce Převody mezi smlouvami jsou standar
 Jedním kliknutím vyberte řádek. Oko v liště otevře úhrady, peněženka otevře saldo a započtení. Dvojklik otevře úhrady přímo. Vyhledávání a sloupcové filtry omezují výběr, ale nemění výpočet salda.
 
 Původní nedoplatek a Původní přeplatek porovnávají aktuální předpis po slevách s penězi přijatými přímo na tento předpis před započtením. Sloupec Započtení ukazuje období a částku každého aktivního přesunu. Doplatit a Volný přeplatek ukazují, co zbývá po přesunech. Při zapnutí Zobrazit i započtené se zobrazí také plně vyrovnané řádky s nulovými zůstatky.
+
+### Příjem platby na PC a zastupované smlouvy (208)
+
+V nabídce Platby → Předpisy nájemníků otevře ikona karty „Přijmout platbu“ bez výběru řádku vyhledávání schválených předpisů podle nájemníka, jednotky nebo smlouvy. Nejstarší splatnosti jsou první. S vybraným předpisem dostupným pro úhradu otevře přímo formulář. V kontrole nedoplatků je karta dostupná po výběru řádku s kladným zůstatkem. Úhrada patří jednomu předpisu.
+
+Plus zakládá měsíční návrh podle EL. Výběr zahrnuje i nearchivované smlouvy v rozsahu oprávnění zástupce. Při shodě smlouvy a měsíce lze otevřít existující předpis. Migrace 149 vyžaduje instalovanou verzi rent_write s podporou další úhrady. Spusťte celý soubor a ověřte oba výsledky true. Migrace nepřiděluje oprávnění ani nemění záznamy plateb.

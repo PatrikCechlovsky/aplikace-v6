@@ -97,7 +97,7 @@ const COMMON_ACTION_DEFS: Record<CommonActionId, CommonActionDefinition> = {
   rentReview: { id: 'rentReview', icon: 'account-balance', label: { cs: 'Kontrola nedoplatků a přeplatků', en: 'Review balances' } },
   rentAccount: { id: 'rentAccount', icon: 'wallet', label: { cs: 'Saldo a započtení', en: 'Balance and allocation' } },
   rentAttachments: { id: 'rentAttachments', icon: 'paperclip', label: { cs: 'Přílohy předpisu', en: 'Bill attachments' } },
-  rentPay: { id: 'rentPay', icon: 'payments', label: { cs: 'Zapsat úhradu', en: 'Record payment' } },
+  rentPay: { id: 'rentPay', icon: 'payments', label: { cs: 'Přijmout platbu', en: 'Record payment' } },
   rentConfirm: { id: 'rentConfirm', icon: 'check', label: { cs: 'Potvrdit předpis', en: 'Confirm bill' } },
   rentYear: { id: 'rentYear', icon: 'calendar', label: { cs: 'Roční přehled', en: 'Annual overview' } },
   rentList: { id: 'rentList', icon: 'list', label: { cs: 'Seznam', en: 'List' } },

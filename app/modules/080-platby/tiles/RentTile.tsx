@@ -233,11 +233,14 @@ export default function RentTile({
   onRegisterCommonActionHandler,
 }: Props) {
   const [quick, chooseQuick] = useState<'late'|'soon'|'pay'|'statements'|'document'|'table'|null>(null)
+  const [newContract, chooseContract] = useState('')
+  const [newMonth, chooseMonth] = useState('')
   const [includePaid, setIncludePaid]=useState(false)
   const [quickSearch, setQuickSearch] = useState('')
   const [quickMonth, setQuickMonth] = useState('')
-  const compact = mobilePayments && quick !== 'table' && !planBill && !unitId && !embedded
   const [opened, open] = useState<string | null>(planBill?.id ?? null)
+  const desktopPicker = !mobilePayments && quick === 'pay' && opened === null
+  const compact = (desktopPicker || (mobilePayments && quick !== 'table')) && !planBill && !unitId && !embedded
   const [visibleIds,limitRows]=useState<string[]|null>(null)
   const [selected, select] = useState<string | null>(null)
   const [sort, sortBy] = useState<ListViewSortState>(null)
@@ -506,6 +509,8 @@ export default function RentTile({
       case 'add':
         if (writable) {
           open(null)
+          chooseContract(editable(chosen) ? chosen?.contract_id || '' : '')
+          chooseMonth(today().slice(0, 7))
           setMode('create')
           warn('')
         }
@@ -518,6 +523,12 @@ export default function RentTile({
         break
       case 'rentPay':
         if (active && canPay) inspect(active.id, 'pay')
+        else if (writable) {
+          setQuickSearch('')
+          setQuickMonth('')
+          setIncludePaid(false)
+          chooseQuick('pay')
+        }
         break
       case 'rentReload':
         reload((v) => v + 1)
@@ -544,7 +555,7 @@ export default function RentTile({
         {(!board || error) && <RentIcon icon="close" label="Zavřít kontrolu" onClick={()=>openReview(false)}/>}
       </div>
       {error ? <p role="alert">{error}{retry}</p> : !board ? <p>Načítám…</p> :
-        <BalanceReview ListActions={ListActions} close={()=>openReview(false)}
+        <BalanceReview pay={id=>inspect(id, "pay")} ListActions={ListActions} close={()=>openReview(false)}
           selected={reviewSelection} select={selectReview} includeSettled={includeSettled} showSettled={showSettled} board={board} query={reviewQuery} search={searchReview}
           allocate={showAccount} detail={id=>{inspect(id);showReceipts(true)}}/>}
     </section>
@@ -584,11 +595,13 @@ export default function RentTile({
       item.period.startsWith(quickMonth) &&
       normalize([item.unit_name,item.tenant_name,item.cislo_smlouvy].join(' ')).includes(normalize(quickSearch.trim())) &&
       (quick === 'document' ? item.history?.length : (item.balance>0 || (quick==='pay' && includePaid && !!item.allocations)) && (quick!=='pay' || !item.settled)))
-    if (queue) matches.sort((a,b) => a.due.localeCompare(b.due) || a.unit_name.localeCompare(b.unit_name,'cs',{numeric:true}))
+    if (queue || quick==='pay') matches.sort((a,b) => (a.due || '9999').localeCompare(b.due || '9999') || a.unit_name.localeCompare(b.unit_name,'cs',{numeric:true}))
     const total = (rows:Bill[]) => money(rows.reduce((sum,item) => sum + Math.round(item.balance*100),0)/100)
     return <section className="hb-quick">
       <header>
-        {quick && <button type="button" onClick={()=>chooseQuick(null)}>‹ Platby</button>}
+        {quick && !desktopPicker && <button type="button" onClick={()=>chooseQuick(null)}>‹ Platby</button>}
+        {desktopPicker && ListActions && <ListActions actions={{ close: () => chooseQuick(null) }} />}
+        {desktopPicker && !ListActions && <RentIcon icon="close" label="Zavřít výběr" onClick={()=>chooseQuick(null)} />}
         <h2>{queue?.label || actions.find(a=>a[0]===quick)?.[1] || 'K vyřízení'}</h2>
         {!quick && onCloseList && <RentIcon icon="close" label="Zavřít seznam předpisů" onClick={onCloseList}/>}
       </header>
@@ -632,6 +645,7 @@ export default function RentTile({
         {board && !matches.length && <p>Žádné odpovídající {quick==='document'?'úhrady':'schválené předpisy k úhradě'}.</p>}
         {(queue ? outstanding(matches) : matches).map(item => (quick==='document' ? item.history || [] : [null]).map(r =>
           <button type="button" key={r?.id || item.id} onClick={()=>{
+            if (desktopPicker) chooseQuick(null)
             inspect(item.id,quick==='late'||quick==='soon'?'view':quick)
             if(r) setReceipt(r.id)
           }}>
@@ -651,7 +665,7 @@ export default function RentTile({
           {tenantId && <label><input type="checkbox" checked={future} onChange={e=>showFuture(e.target.checked)}/> Zobrazit budoucí</label>}
           {unitId && <label><input type="checkbox" checked={history} onChange={e=>show(e.target.checked)}/> Zobrazit historii</label>}
           {!contractId && !tenantId && !embedded && !unitId && <RentIcon icon="account-balance" label="Kontrola nedoplatků a přeplatků" disabled={!writable} onClick={()=>openReview(true)} />}
-          {writable && board?.contracts.some(x=>!x.archived && !x.delegated) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
+          {writable && board?.contracts.some(x=>!x.archived) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
           <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
           <RentIcon icon="paperclip" label="Přílohy předpisu" disabled={!chosen} onClick={()=>{if(chosen){inspect(chosen.id);openAttachments(true)}}}/>
           <RentIcon icon="wallet" label="Saldo a započtení" disabled={!chosen?.allocations || !chosen.tenant_id || chosen.archived} onClick={()=>chosen && showAccount(chosen.id)}/>
@@ -669,7 +683,7 @@ export default function RentTile({
               <RentIcon
                 icon="payments"
                 label="Zapsat úhradu"
-                disabled={!canPay}
+                disabled={busy}
                 onClick={() => run('rentPay')}
               />
             </>
@@ -730,6 +744,7 @@ export default function RentTile({
     })))
     .sort((a,b)=>a.raw.date.localeCompare(b.raw.date))
     .filter((r) => Object.values(r.data).join(' ').toLowerCase().includes(receiptQuery.toLowerCase()))
+  const existingBill = newMonth && board?.bills.find(item => item.contract_id === newContract && item.period === newMonth + '-01')
   const content =
     mode === 'create' && writable && board ? (
       <section className="hb-rent detail-form">
@@ -739,12 +754,17 @@ export default function RentTile({
           onSubmit={(e) => {
             e.preventDefault()
             const p = Object.fromEntries(new FormData(e.currentTarget))
+            if (existingBill) {
+              setMode('view')
+              inspect(existingBill.id)
+              return
+            }
             void act(String(p.contract), 'create', p)
           }}
         >
           <div className="common-actions" style={{ gridColumn: '1 / -1' }}>
             <b style={{ marginRight: 'auto' }}>Nový předpis podle EL</b>
-            <RentIcon type="submit" icon="save" label="Vytvořit návrh" disabled={busy} />
+            <RentIcon type="submit" icon={existingBill ? 'eye' : 'save'} label={existingBill ? 'Otevřít existující předpis' : 'Vytvořit návrh'} disabled={busy} />
             <RentIcon icon="close" label="Zpět" disabled={busy} onClick={back} />
           </div>
           <label className="detail-form__field">
@@ -752,12 +772,13 @@ export default function RentTile({
             <select
               className="detail-form__input"
               name="contract"
-              defaultValue={editable(chosen) ? chosen?.contract_id : ''}
+              value={newContract}
+              onChange={e => { chooseContract(e.target.value); warn('') }}
               required
             >
               <option value="">Vyberte smlouvu</option>
               {board.contracts
-                .filter((x) => !x.archived && !x.delegated)
+                .filter((x) => !x.archived)
                 .map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.unit} · {x.tenant} · {x.number} · {phase(x)}
@@ -772,12 +793,14 @@ export default function RentTile({
               name="month"
               type="month"
               required
-              defaultValue={today().slice(0, 7)}
+              value={newMonth}
+              onChange={e => { chooseMonth(e.target.value); warn('') }}
             />
           </label>
           <label className="detail-form__field">
-            Splatnost podle smlouvy nebo vlastní
-            <input className="detail-form__input" name="due" type="date" />
+            {existingBill ? 'Předpis již existuje' : 'Splatnost podle smlouvy nebo vlastní'}
+            {existingBill ? <output className="detail-form__input">{monthLabel(existingBill.period)} · {money(existingBill.rent + existingBill.services - (existingBill.bonus?.earned || 0))}</output> :
+              <input className="detail-form__input" name="due" type="date" key={newContract+newMonth} />}
           </label>
         </form>
       </section>
@@ -1121,12 +1144,12 @@ export default function RentTile({
           close: () => run('rentList'),
         } : {
           rentReview: writable ? () => openReview(true) : undefined,
-          add: writable && board?.contracts.some(x => !x.archived && !x.delegated) ? () => run('add') : undefined,
+          add: writable && board?.contracts.some(x => !x.archived) ? () => run('add') : undefined,
           view: chosen ? () => run('view') : undefined,
           rentAttachments: chosen ? () => { inspect(chosen.id); openAttachments(true) } : undefined,
           rentAccount: chosen?.allocations && chosen.tenant_id && !chosen.archived ? () => showAccount(chosen.id) : undefined,
           edit: writable && canEditBill(chosen) ? () => run('edit') : undefined,
-          rentPay: writable && canPay ? () => run('rentPay') : undefined,
+          rentPay: writable ? () => run('rentPay') : undefined,
           rentYear: () => run('rentYear'),
           close: mobilePayments ? () => chooseQuick(null) : onCloseList,
         }}/> : annual && tableActions}
@@ -2124,7 +2147,7 @@ function ContractBalance({items}:{items:Bill[]}){
  </div>
 }
 
-function BalanceReview({
+function BalanceReview({ pay,
   ListActions, selected, select, close,
   board,
   query,
@@ -2134,6 +2157,7 @@ function BalanceReview({
   includeSettled,
   showSettled,
 }: import('@/app/UI/CommonActions').ListTools & {
+  pay: (id: string) => void
   selected: string
   select: (id: string) => void
   close: () => void
@@ -2180,10 +2204,12 @@ function BalanceReview({
   return (
     <>
     {ListActions ? <ListActions actions={{
+      rentPay: chosen && chosen.balance > 0 ? () => pay(chosen.id) : undefined,
       rentReceipts: chosen ? () => detail(chosen.id) : undefined,
       rentAccount: chosen ? () => allocate(chosen.id) : undefined,
       close,
     }}/> : <div className="common-actions">
+      <RentIcon icon="payments" label="Přijmout platbu" disabled={!chosen || chosen.balance <= 0} onClick={() => chosen && pay(chosen.id)} />
       <RentIcon icon="eye" label="Zobrazit úhrady" disabled={!chosen} onClick={() => chosen && detail(chosen.id)} />
       <RentIcon icon="wallet" label="Saldo a započtení" disabled={!chosen} onClick={() => chosen && allocate(chosen.id)} />
       <RentIcon icon="close" label="Zavřít kontrolu" onClick={close} />
