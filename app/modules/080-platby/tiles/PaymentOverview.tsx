@@ -37,7 +37,15 @@ const status = (draft: boolean, paid: number, total: number, due: string) => {
 export function FinanceOverview() {
   return <PaymentOverview finance />
 }
-export default function PaymentOverview({ ListActions, onCloseList, active=true,onCount,finance, units, propertyId, ownerId, unitId }: Scope) {
+export default function PaymentOverview(props: Scope) {
+  const overview = <OverviewContent {...props} />
+  if (props.finance || props.unitId || props.propertyId || props.ownerId || props.active === false) return overview
+  return <div className="tile-layout">
+    <div className="tile-layout__header"><h1 className="tile-layout__title">Všechny platby</h1></div>
+    <div className="tile-layout__content" style={{ overflow: 'auto' }}>{overview}</div>
+  </div>
+}
+function OverviewContent({ ListActions, onCloseList, active=true,onCount,finance, units, propertyId, ownerId, unitId }: Scope) {
   const related=!!(unitId||propertyId||ownerId)
   const [future,showFuture]=useState(false)
   const [retry,refresh]=useState(0)
@@ -68,7 +76,7 @@ export default function PaymentOverview({ ListActions, onCloseList, active=true,
         const annual=annualResult.status==='fulfilled'?annualResult.value:null
         const costs=costResult.status==='fulfilled'?costResult.value:[]
         const missing=[!rent?.data||rent.error?'předpisy':'',costResult.status==='rejected'?'výdaje':'',!annual||annual.error?'vyúčtování':''].filter(Boolean)
-        if(missing.length&&(!related||missing.length===3))throw new Error('incomplete')
+        if(missing.length&&(finance||missing.length===3))throw new Error('incomplete')
         report(missing.join(', '))
         const board = (rent?.data || {bills:[]}) as Board
         const incoming = board.bills
@@ -144,7 +152,7 @@ export default function PaymentOverview({ ListActions, onCloseList, active=true,
       alive = false
       data.subscription.unsubscribe()
     }
-  }, [ownerId, unitId, propertyId, units,related,retry])
+  }, [ownerId, unitId, propertyId, units,related,finance,retry])
   useEffect(()=>{if(rows)onCount?.(rows.length)},[rows,onCount])
   if(!active)return null
   if (error) return <p role="alert">Přehled plateb se nepodařilo načíst. <button type="button" onClick={()=>refresh(n=>n+1)}>Obnovit</button></p>

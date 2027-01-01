@@ -136,7 +136,7 @@ test('Platby ve Vazbách • nedostupné výdaje nezakryjí nájemné a lze vybr
     content:
       '(function(){' +
       js +
-      '\nReactDOM.createRoot(document.querySelector("main")).render(React.createElement(exports.default,{unitId:"a"}))})()',
+      '\nwindow.overviewRoot=ReactDOM.createRoot(document.querySelector("main"));window.overviewRoot.render(React.createElement(exports.default,{unitId:"a"}))})()',
   })
   await expect(page.getByRole('alert')).toContainText('výdaje')
   await expect(page.locator('output')).toHaveText('a1')
@@ -145,4 +145,8 @@ test('Platby ve Vazbách • nedostupné výdaje nezakryjí nájemné a lze vybr
   await page.getByText('2099-01').click()
   await expect(page.locator('output')).toHaveText('a2')
   await expect(page.getByText('2020-07')).toHaveCount(0)
+  await page.evaluate(() => window.overviewRoot.render(window.React.createElement(window.exports.default, {})))
+  await expect(page.getByRole('heading', { name: 'Všechny platby' })).toBeVisible()
+  await expect(page.getByText('2020-07')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('výdaje')
 })

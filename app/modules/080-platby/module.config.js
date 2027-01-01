@@ -14,9 +14,8 @@ export default {
   icon: 'payments',
   enabled: true,
   tiles: [
-    { id: 'annual-settlements', label: 'Vyúčtování', icon: 'calendar', component: AnnualTile, order: 15 },
-    { id: 'all-payments', label: 'Všechny platby', icon: 'payments', component: PaymentOverview, order: 1 },
-    { id: 'rent-schedule', label: 'Předpisy nájemníků', icon: 'payments', component: RentTile, order: 5 },
+    { id: 'rent-schedule', label: 'Předpisy nájemníků', icon: 'payments', component: RentTile, order: 1 },
+    { id: 'all-payments', label: 'Všechny platby', icon: 'payments', component: PaymentOverview, order: 5 },
     {
       id: 'landlord-cost-groups',
       label: 'Přehled plateb pronajímatele',
@@ -24,5 +23,6 @@ export default {
       component: LandlordCostsTile,
       order: 10,
     },
+    { id: 'annual-settlements', label: 'Vyúčtování', icon: 'calendar', component: AnnualTile, order: 15 },
   ],
 }
