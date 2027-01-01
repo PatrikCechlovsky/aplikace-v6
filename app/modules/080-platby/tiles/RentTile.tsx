@@ -302,7 +302,7 @@ export default function RentTile({
       data.subscription.unsubscribe()
     }
   }, [unitId, revision])
-  async function act(id: string, op: string, p: Record<string, unknown> = {}) {
+  async function act(id: string, op: string, p: Record<string, unknown> = {}, reviewCredit = false) {
     if (busy) return
     lock(true)
     warn('')
@@ -323,6 +323,7 @@ export default function RentTile({
         if (write) {
           inspect(result as string, op === 'create' ? 'edit' : 'view')
           showReceipts(op === 'correct' || op === 'pay')
+          if (reviewCredit) showAccount(id)
           if (compact && op === 'pay' && typeof p.key === 'string') {
             setReceipt(p.key)
             setMode('document')
@@ -525,6 +526,14 @@ export default function RentTile({
       documentsAllowed(item) && item.confirmed && !item.archived &&
       board?.contracts.some(contract => contract.id === item.contract_id))
     const pending = eligible.filter(item => !item.settled && item.balance > 0 && item.due)
+    // A credit may cover several arrears. Keep the whole case for review until explicitly assigned.
+    const review = new Set<string>()
+    for (const item of pending) {
+      if (!board || !item.tenant_id || item.due >= now || !item.owner_id || !item.unit_id) continue
+      const { sources } = allocationChoices(accountRows(board,item))
+      if (sources.some(s => s.x.period > item.period)) review.add(item.id)
+    }
+    const outstanding = (rows:Bill[]) => rows.filter(item => !review.has(item.id))
     const queues = [
       { key:'late', label:'Po splatnosti', rows:pending.filter(item => item.due < now) },
       { key:'soon', label:'Do 7 dnů', rows:pending.filter(item => item.due >= now && item.due < week) },
@@ -548,9 +557,9 @@ export default function RentTile({
         {board && writable && !error && <div className="hb-queues">
           {queues.map(group => <button key={group.key} type="button" data-kind={group.key}
             onClick={()=>{chooseQuick(group.key);setQuickMonth('');setQuickSearch('')}}>
-            <span>{group.label} <b>{group.rows.length}</b></span>
-            <strong>{total(group.rows)}</strong>
-            <small>{group.key==='late'?'Zbývá uhradit':'Od dneška včetně'}</small>
+            <span>{group.label} <b>{outstanding(group.rows).length}</b></span>
+            <strong>{total(outstanding(group.rows))}</strong>
+            <small>{group.key==='late'?review.size ? 'K prověření navíc · '+review.size : 'Zbývá uhradit':'Od dneška včetně'}</small>
           </button>)}
         </div>}
         {actions.map(([key,title,description,icon])=>
@@ -565,9 +574,19 @@ export default function RentTile({
       </> : <>
         <input type="search" aria-label="Nájemník nebo jednotka" placeholder="Nájemník, jednotka nebo smlouva" value={quickSearch} onChange={e=>setQuickSearch(e.target.value)} />
         <label>Období <input type="month" value={quickMonth} onChange={e=>setQuickMonth(e.target.value)} /></label>
-        {queue && <strong role="status">Zbývá uhradit · {matches.length} · {total(matches)}</strong>}
+        {queue && <strong role="status">Zbývá uhradit · {outstanding(matches).length} · {total(outstanding(matches))}</strong>}
+        {queue && matches.some(item=>review.has(item.id)) && <aside className="hb-credit-review">
+          <strong>K prověření · {matches.filter(x=>review.has(x.id)).length}</strong>
+          <small>Existuje pozdější přeplatek. Tyto měsíce jsou mimo součet do kontroly započtení.</small>
+          {matches.filter(x=>review.has(x.id)).map(item=>
+            <button type="button" key={item.id} onClick={()=>showAccount(item.id)}>
+              <span><b>{item.tenant_name}</b><small>{item.unit_name} · {monthLabel(item.period)}</small>
+              <small>Zůstatek před započtením {money(item.balance)}</small></span>
+              <b>Prověřit</b>
+            </button>)}
+        </aside>}
         {board && !matches.length && <p>Žádné odpovídající {quick==='document'?'úhrady':'schválené předpisy k úhradě'}.</p>}
-        {matches.map(item => (quick==='document' ? item.history || [] : [null]).map(r =>
+        {(queue ? outstanding(matches) : matches).map(item => (quick==='document' ? item.history || [] : [null]).map(r =>
           <button type="button" key={r?.id || item.id} onClick={()=>{
             inspect(item.id,quick==='late'||quick==='soon'?'view':quick)
             if(r) setReceipt(r.id)
@@ -1027,6 +1046,8 @@ export default function RentTile({
                     return
                   if (mode === 'pay' && !form.dataset.key) form.dataset.key = crypto.randomUUID()
 
+                  const reviewCredit = p.reviewCredit === 'on'
+                  delete p.reviewCredit
                   const saveDraft =
                     (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
                   void act(b.id, mode === 'edit' && !b.confirmed ? (saveDraft ? 'draft' : 'confirm') : mode, {
@@ -1036,7 +1057,7 @@ export default function RentTile({
                     receipt: mode === 'correct' ? receiptId : undefined,
                     ...p,
                     key: form.dataset.key,
-                  })
+                  }, reviewCredit)
                 }}
               >
                 <div className="common-actions" style={{ gridColumn: '1 / -1' }}>
@@ -1075,7 +1096,8 @@ export default function RentTile({
                 </div>
                 {paying ? (
                   <>
-                    <PaymentFields key={b.id+':'+(correction?.id||'new')} bill={b} correction={correction} />
+                    <PaymentFields hasDebt={!!board && !!b.allocations && accountRows(board,b).some(x=>
+                      x.valid && x.confirmed && !x.settled && x.balance>0 && x.period<b.period && x.due && x.due<=today())} key={b.id+':'+(correction?.id||'new')} bill={b} correction={correction} />
                   </>
                 ) : (
                   <>
@@ -1321,7 +1343,7 @@ export default function RentTile({
   )
 }
 
-function PaymentFields({bill,correction}:{bill:Bill;correction?:Receipt}) {
+function PaymentFields({hasDebt,bill,correction}:{hasDebt:boolean;bill:Bill;correction?:Receipt}) {
   const [date,setDate]=useState(correction?.date || today())
   const [amount,setAmount]=useState(String(correction?.amount ?? bill.balance))
   const cents=(n:number)=>Math.round(n*100)
@@ -1405,6 +1427,9 @@ function PaymentFields({bill,correction}:{bill:Bill;correction?:Receipt}) {
         <input className="detail-form__input" name="reason" maxLength={500} />
       </label>
     )}
+    {hasDebt && valid && remaining<0 && <label style={{gridColumn:'1/-1'}}>
+      <input type="checkbox" name="reviewCredit" defaultChecked /> Po uložení vybrat starší dluh k doplacení z přeplatku
+    </label>}
     <output style={{gridColumn:'1/-1'}} aria-live="polite">
       {valid ? <>
         {bonus && <div>Sleva po uložení {money(earned/100)} · termín {fmt(bonus.deadline)}</div>}
@@ -1560,6 +1585,27 @@ function AccountSummary({ items, open }: { items: Bill[]; open?: () => void }) {
     </section>
   )
 }
+function allocationChoices(items: Bill[]) {
+  const active = items.filter((x) => x.confirmed && x.valid && !x.settled)
+  const debts = active
+    .filter((x) => x.balance > 0 && x.due && x.due <= today())
+    .sort((a, b) => a.due.localeCompare(b.due))
+  const sources = active.flatMap((x) => {
+    let sum = 0
+    return [...(x.history || [])].sort((a,b)=>a.date.localeCompare(b.date)).flatMap((r) => {
+      sum += cents(r.amount)
+      const used = (x.allocations || [])
+        .filter((a) => !a.incoming && !a.reversed && a.receipt === r.id)
+        .reduce((s, a) => s + cents(a.amount), 0)
+      const left = Math.min(
+        -cents(x.balance),
+        Math.min(cents(r.amount), sum - cents(x.paid + x.balance)) - used,
+      )
+      return left > 0 && r.date <= today() && debts.some((d) => d.period < x.period) ? [{ x, r, left }] : []
+    })
+  })
+  return { debts, sources }
+}
 function AccountPanel({
   items,
   anchor,
@@ -1572,32 +1618,16 @@ function AccountPanel({
   refresh: () => void
 }) {
   const [receipt, pick] = useState('')
-  const [target, select] = useState('')
+  const [target, select] = useState(anchor.balance > 0 ? anchor.id : '')
   const [amount, edit] = useState('')
   const [busy, lock] = useState(false)
   const [error, warn] = useState('')
   const [query, search] = useState('')
   const [movementQuery, searchMovements] = useState('')
-  const active = items.filter((x) => x.confirmed && x.valid && !x.settled)
-  const debts = active
-    .filter((x) => x.balance > 0 && x.due && x.due <= today())
-    .sort((a, b) => a.due.localeCompare(b.due))
-  const sources = active.flatMap((x) => {
-    let sum = 0
-    return (x.history || []).flatMap((r) => {
-      sum += cents(r.amount)
-      const used = (x.allocations || [])
-        .filter((a) => !a.incoming && !a.reversed && a.receipt === r.id)
-        .reduce((s, a) => s + cents(a.amount), 0)
-      const left = Math.min(
-        -cents(x.balance),
-        Math.min(cents(r.amount), sum - cents(x.paid + x.balance)) - used,
-      )
-      return left > 0 && r.date <= today() && debts.some((d) => d.period < x.period) ? [{ x, r, left }] : []
-    })
-  })
+  const { debts, sources } = allocationChoices(items)
+  const suggested = sources.find(s => s.x.period > anchor.period && anchor.balance > 0)
   const source =
-    sources.find((s) => s.r.id === receipt) || sources.find((s) => s.x.id === anchor.id) || sources[0]
+    sources.find((s) => s.r.id === receipt) || sources.find((s) => s.x.id === anchor.id) || suggested || sources[0]
   const options = debts.filter((x) => source && x.period < source.x.period)
   const dst = options.find((x) => x.id === target) || options[0]
   const max = dst ? Math.min(source.left, cents(dst.balance)) / 100 : 0

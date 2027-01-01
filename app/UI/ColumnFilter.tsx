@@ -50,7 +50,7 @@ export function matches(rule:Rule,text:string){
  return mode==='starts'?t.startsWith(v):mode==='not'?!t.includes(v):t.includes(v)
 }
 const modes={all:'Bez podmínky',empty:'Prázdné',filled:'Vyplněné',contains:'Obsahuje',not:'Neobsahuje',starts:'Začíná na',range:'Číslo od–do',gt:'Větší než',lt:'Menší než',eq:'Rovná se',date:'Datum od–do',month:'Měsíc',year:'Rok'}
-type Props={column?:{key:string;label:string};rules:Rule[];items:string[];close:()=>void;apply:(rules:Rule[])=>void;sort:(v:ListViewSortState)=>void;remember:boolean;toggle:(v:boolean)=>void;canRemember:boolean;choose:(key:string)=>void}
+type Props={column?:{key:string;label:string;sortable?:boolean};rules:Rule[];items:string[];close:()=>void;apply:(rules:Rule[])=>void;sort:(v:ListViewSortState)=>void;remember:boolean;toggle:(v:boolean)=>void;canRemember:boolean;choose:(key:string)=>void}
 export default function ColumnFilter({column,rules,items,close,apply,sort,remember,toggle,canRemember,choose}:Props){
  const dialog=useRef<HTMLDialogElement>(null)
  useEffect(()=>{const el=dialog.current!;el.showModal();return ()=>el.close()},[])
@@ -73,7 +73,7 @@ export default function ColumnFilter({column,rules,items,close,apply,sort,rememb
  <div>
  <header><strong>{column?.label||'Filtry sloupců'}</strong><button type="button" onClick={close}>Zavřít</button></header>
  {column?<>
- <div className="hb-filter-actions">{(['asc','desc'] as const).map(dir=><button type="button" key={dir} onClick={()=>{sort({key:column.key,dir});close()}}>{dir==='asc'?'Vzestupně':'Sestupně'}</button>)}<button type="button" onClick={()=>{sort(null);close()}}>Bez řazení</button></div>
+ {column.sortable!==false&&<div className="hb-filter-actions">{(['asc','desc'] as const).map(dir=><button type="button" key={dir} onClick={()=>{sort({key:column.key,dir});close()}}>{dir==='asc'?'Vzestupně':'Sestupně'}</button>)}<button type="button" onClick={()=>{sort(null);close()}}>Bez řazení</button></div>}
  <select aria-label="Podmínka" value={mode} onChange={e=>{setMode(e.target.value);setValue('');setEnd('')}}>{Object.entries(modes).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select>
  {!['all','empty','filled'].includes(mode)&&<div className="hb-filter-actions">
  <label>{range?'Od':'Hodnota'}<input type={fieldType} step={fieldType==='number'?'any':undefined} value={value} onChange={e=>setValue(e.target.value)}/></label>

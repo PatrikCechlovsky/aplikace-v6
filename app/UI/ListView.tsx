@@ -97,12 +97,6 @@ function getColStyle(w?: number | string): React.CSSProperties | undefined {
   return { width: widthValue, minWidth: widthValue, maxWidth: widthValue }
 }
 
-function nextSortState(current: ListViewSortState | undefined, key: string): ListViewSortState {
-  if (!current || current.key !== key) return { key, dir: 'asc' }
-  if (current.dir === 'asc') return { key, dir: 'desc' }
-  return null
-}
-
 function sortIndicator(current: ListViewSortState | undefined, key: string): string {
   if (!current || current.key !== key) return ''
   return current.dir === 'asc' ? '▲' : '▼'
@@ -339,7 +333,7 @@ export default function ListView<TData = any>({
         <button type="button" className="common-actions__btn" aria-label="Zavřít upozornění" onClick={()=>setIssueId(null)}>×</button>
         {' Doplnit – '+issues.join(', ')}
       </div>}
-      {panel!==null&&<ColumnFilter key={panel} column={column?{key:column.key,label:column.label}:undefined} rules={rules} close={()=>showPanel(null)}
+      {panel!==null&&<ColumnFilter key={panel} column={column?{key:column.key,label:column.label,sortable:base.find(c=>c.key===column.key)?.sortable}:undefined} rules={rules} close={()=>showPanel(null)}
         choose={showPanel} apply={applyRules} sort={sortColumn} canRemember={!!identity} remember={memory.remember} toggle={remember}
         items={column?inputRows.filter(r=>rules.every(rule=>rule.key===column.key||matches(rule,cellText(r.data[rule.key])))).map(r=>cellText(r.data[column.key])):[]}/>}
       <div className="listview__table-wrapper" style={tableWrapperStyle} ref={wrapper} onScroll={e=>{
@@ -365,18 +359,17 @@ export default function ListView<TData = any>({
                       // ❗DŮLEŽITÉ: už NENÍ inline `position: relative`
                       // sticky se řídí CSS (thead th { position: sticky })
                     }}
-                    onClick={() => {
-                      if (!canSort) return
-                      sortColumn(nextSortState(localSort ?? sort ?? undefined, col.key))
-                    }}
-                    title={canSort ? 'Klik: A–Z → Z–A → bez řazení' : undefined}
+                    aria-sort={indicator === '▲' ? 'ascending' : indicator ? 'descending' : undefined}
                   >
-                    {col.key!=='select'&&!!col.label&&<button type="button" className="hb-filter-trigger" aria-pressed={rules.some(r=>r.key===col.key)}
-                      title={'Filtr – '+col.label} aria-label={'Filtr – '+col.label} onClick={e=>{e.stopPropagation();showPanel(col.key)}}>{getIcon('column-filter')}</button>}
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                      <span>{col.headerContent ?? col.label}</span>
-                      {indicator ? <span aria-hidden="true">{indicator}</span> : null}
-                    </span>
+                    {col.key !== 'select' && col.label ? (
+                      <button type="button" className="hb-filter-trigger"
+                        aria-pressed={rules.some(r=>r.key===col.key)} aria-haspopup="dialog"
+                        title={'Filtr – '+col.label} aria-label={'Filtr – '+col.label}
+                        onClick={()=>showPanel(col.key)}>
+                        <span>{col.headerContent ?? col.label}</span>
+                        <span aria-hidden="true">{indicator || getIcon('column-filter')}</span>
+                      </button>
+                    ) : col.headerContent ?? col.label}
 
                     {/* RESIZE úchyt (tahání šířky) */}
                     {canResize ? (

@@ -234,8 +234,8 @@
 }
 
 .listview .generic-type__cell button.hb-filter-trigger {
-  float:right; border:0; border-radius:4px; background:transparent; color:inherit;
-  font:inherit; font-size:11px; line-height:22px; min-width:20px; margin-right:2px; padding:0; cursor:pointer;
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px; width:100%; text-align:inherit; border:0; border-radius:4px; background:transparent; color:inherit;
+  font:inherit; min-width:0; min-height:24px; padding:0; cursor:pointer;
 }
 .listview .generic-type__cell button.hb-filter-trigger:hover {background:var(--color-primary-soft,#e0e7ff)}
 .listview .generic-type__cell button.hb-filter-trigger[aria-pressed=true],.hb-active-filters {color:#783600;background:#ffdc86}
@@ -264,3 +264,13 @@
 .layout .hb-full-list>.listview .listview__table-wrapper {max-height:none;overflow:auto}
 .hb-contract-balance{display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:8px}
 @media(max-width:768px){.listview .generic-type__cell button.hb-filter-trigger{min-width:25px;line-height:26px}}
+
+.hb-filter-trigger > span:first-child {white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.hb-filter-trigger > span:last-child {font-size:11px}
+.hb-filter-trigger > span:first-child > span[title] {white-space:normal;overflow-wrap:anywhere}
+@media(max-width:768px){
+ .listview .generic-type__cell button.hb-filter-trigger {min-height:40px}
+ .hb-column-filter {box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+ .hb-column-filter :is(button,input:not([type=checkbox]),select,label){min-height:42px;font-size:16px}
+ .hb-column-filter footer{position:sticky;bottom:0;background:var(--color-surface,white);padding-block:6px}
+}
