@@ -26,6 +26,7 @@ import { getIcon } from './icons'
 
 // Základní akce
 export type CommonActionId =
+  | 'rentReceipts'
   | 'rentReview'
   | 'rentAccount'
   | 'rentAttachments'
@@ -92,6 +93,7 @@ type CommonActionDefinition = {
    ========================================================= */
 
 const COMMON_ACTION_DEFS: Record<CommonActionId, CommonActionDefinition> = {
+  rentReceipts: { id: 'rentReceipts', icon: 'eye', label: { cs: 'Zobrazit úhrady', en: 'View receipts' } },
   rentReview: { id: 'rentReview', icon: 'account-balance', label: { cs: 'Kontrola nedoplatků a přeplatků', en: 'Review balances' } },
   rentAccount: { id: 'rentAccount', icon: 'wallet', label: { cs: 'Saldo a započtení', en: 'Balance and allocation' } },
   rentAttachments: { id: 'rentAttachments', icon: 'paperclip', label: { cs: 'Přílohy předpisu', en: 'Bill attachments' } },

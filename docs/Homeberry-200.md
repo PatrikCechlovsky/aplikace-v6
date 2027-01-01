@@ -16,3 +16,9 @@ Při opravě chybně evidované hotovosti zachovejte skutečnou částku a datum
 ## Zrušená započtení a převody
 
 V přehledu Saldo a započtení a v tabulce Převody mezi smlouvami jsou standardně vidět platné záznamy včetně rozpracovaných návrhů. Pokud existují storna, přepínač Zobrazit zrušené s jejich počtem zpřístupní historii. Zrušený záznam už nelze znovu stornovat. Přepínač nemění výpočet salda ani historii úhrad.
+
+## Kontrola nedoplatků a přeplatků
+
+Jedním kliknutím vyberte řádek. Oko v liště otevře úhrady, peněženka otevře saldo a započtení. Dvojklik otevře úhrady přímo. Vyhledávání a sloupcové filtry omezují výběr, ale nemění výpočet salda.
+
+Původní nedoplatek a Původní přeplatek porovnávají aktuální předpis po slevách s penězi přijatými přímo na tento předpis před započtením. Sloupec Započtení ukazuje období a částku každého aktivního přesunu. Doplatit a Volný přeplatek ukazují, co zbývá po přesunech. Při zapnutí Zobrazit i započtené se zobrazí také plně vyrovnané řádky s nulovými zůstatky.

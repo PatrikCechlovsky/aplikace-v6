@@ -264,6 +264,7 @@ export default function RentTile({
   const [preferredReceipt, preferReceipt]=useState('')
   const [reviewOpen, openReview] = useState(false)
   const [includeSettled, showSettled] = useState(false)
+  const [reviewSelection, selectReview] = useState('')
   const [reviewQuery, searchReview] = useState('')
   const [board, set] = useState<Board>()
   const [error, warn] = useState('')
@@ -540,10 +541,11 @@ export default function RentTile({
     return <section className="hb-rent hb-full-list">
       <div className="hb-document-header">
         <strong>Kontrola nedoplatků a přeplatků</strong>
-        <RentIcon icon="close" label="Zavřít kontrolu" onClick={()=>openReview(false)}/>
+        {(!board || error) && <RentIcon icon="close" label="Zavřít kontrolu" onClick={()=>openReview(false)}/>}
       </div>
       {error ? <p role="alert">{error}{retry}</p> : !board ? <p>Načítám…</p> :
-        <BalanceReview includeSettled={includeSettled} showSettled={showSettled} board={board} query={reviewQuery} search={searchReview}
+        <BalanceReview ListActions={ListActions} close={()=>openReview(false)}
+          selected={reviewSelection} select={selectReview} includeSettled={includeSettled} showSettled={showSettled} board={board} query={reviewQuery} search={searchReview}
           allocate={showAccount} detail={id=>{inspect(id);showReceipts(true)}}/>}
     </section>
   }
@@ -2123,6 +2125,7 @@ function ContractBalance({items}:{items:Bill[]}){
 }
 
 function BalanceReview({
+  ListActions, selected, select, close,
   board,
   query,
   search,
@@ -2130,7 +2133,10 @@ function BalanceReview({
   detail,
   includeSettled,
   showSettled,
-}: {
+}: import('@/app/UI/CommonActions').ListTools & {
+  selected: string
+  select: (id: string) => void
+  close: () => void
   includeSettled: boolean
   showSettled: (v: boolean) => void
   board: Board
@@ -2139,6 +2145,9 @@ function BalanceReview({
   allocate: (id: string) => void
   detail: (id: string) => void
 }) {
+  const [visible, limit] = useState<string[] | null>(null)
+  const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const term = normalize(query.trim())
   const now = today()
   const eligible = board.bills.filter(
     (b) =>
@@ -2149,6 +2158,7 @@ function BalanceReview({
       board.contracts.some((c) => c.id === b.contract_id && !c.archived),
   )
   const entries = eligible
+    .filter(b => !term || normalize([b.unit_name, b.tenant_name, b.cislo_smlouvy, monthLabel(b.period)].join(' ')).includes(term))
     .filter(
       (b) =>
         (includeSettled && b.allocations?.some((a) => !a.reversed)) ||
@@ -2161,21 +2171,27 @@ function BalanceReview({
         a.tenant_name.localeCompare(b.tenant_name, 'cs') ||
         a.period.localeCompare(b.period),
     )
+  const chosen = entries.find(b => b.id === selected && (!visible || visible.includes(String(b.id))))
   const columns = [
-    'Akce',
-    'Jednotka',
-    'Nájemník',
-    'Období',
-    'Stav',
-    'Doplatit',
-    'Volný přeplatek',
-    'Možnosti',
-    'Splatnost',
-    'Doplaceno',
-    'Smlouva',
+    'Jednotka', 'Nájemník', 'Období', 'Původní nedoplatek', 'Původní přeplatek',
+    'Doplatit', 'Volný přeplatek', 'Započtení', 'Stav', 'Předepsáno', 'Přijato',
+    'Možnosti', 'Splatnost', 'Doplaceno', 'Smlouva',
   ]
   return (
+    <>
+    {ListActions ? <ListActions actions={{
+      rentReceipts: chosen ? () => detail(chosen.id) : undefined,
+      rentAccount: chosen ? () => allocate(chosen.id) : undefined,
+      close,
+    }}/> : <div className="common-actions">
+      <RentIcon icon="eye" label="Zobrazit úhrady" disabled={!chosen} onClick={() => chosen && detail(chosen.id)} />
+      <RentIcon icon="wallet" label="Saldo a započtení" disabled={!chosen} onClick={() => chosen && allocate(chosen.id)} />
+      <RentIcon icon="close" label="Zavřít kontrolu" onClick={close} />
+    </div>}
     <ListView
+      selectedId={chosen?.id}
+      onVisibleRows={limit}
+      onRowClick={row => select(String(row.id))}
       settingsKey="RentTile.balanceReview"
       filterValue={query}
       onFilterChange={search}
@@ -2190,8 +2206,9 @@ function BalanceReview({
       columns={columns.map((key) => ({
         key,
         label: key,
-        sortable: key !== 'Akce',
-        width: key === 'Možnosti' ? 250 : key === 'Období' || key === 'Akce' ? 105 : 170,
+        sortable: true,
+        width: key === 'Období' ? 96 : key === 'Jednotka' ? 136 : key === 'Doplatit' ? 118 :
+          key === 'Volný přeplatek' ? 145 : ['Možnosti', 'Započtení'].includes(key) ? 245 : 170,
       }))}
       rows={entries.map((b) => {
         const items = accountRows({ ...board, bills: eligible }, b)
@@ -2205,26 +2222,27 @@ function BalanceReview({
             : b.balance < 0
               ? 'Volný přeplatek'
               : 'Bez volného přeplatku'
+        const total = cents(b.rent + b.services) - cents(b.bonus?.earned ?? 0)
+        const received = b.direct_paid == null ? cents(b.paid) - cents(b.allocated ?? 0) : cents(b.direct_paid)
+        const original = total - received
+        const transfers = (b.allocations || []).filter(a => !a.reversed).map(a =>
+          (a.incoming ? 'Z ' : 'Na ') + monthLabel(a.period) + ' · ' + money(a.amount)
+        )
         return {
           id: b.id,
           data: {
-            Akce: (
-              <div
-                className="common-actions"
-                onClick={(e) => e.stopPropagation()}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                <RentIcon icon="eye" label="Zobrazit úhrady" onClick={() => detail(b.id)} />
-                <RentIcon icon="wallet" label="Saldo a započtení" onClick={() => allocate(b.id)} />
-              </div>
-            ),
+            'Původní nedoplatek': money(Math.max(0, original) / 100),
+            'Původní přeplatek': money(Math.max(0, -original) / 100),
+            Předepsáno: money(total / 100),
+            Přijato: money(received / 100),
+            Započtení: transfers.join(', ') || '—',
             Jednotka: b.unit_name,
             Nájemník: b.tenant_name,
             Období: monthLabel(b.period),
             Doplaceno: fmt(resolved(b) || null),
             Stav: b.balance > 0 ? (b.paid ? 'Částečně uhrazeno' : 'Neuhrazeno') : state(b),
-            Doplatit: b.balance > 0 ? money(b.balance) : '—',
-            'Volný přeplatek': b.balance < 0 ? money(-b.balance) : '—',
+            Doplatit: money(Math.max(0, b.balance)),
+            'Volný přeplatek': money(Math.max(0, -b.balance)),
             Možnosti: action,
             Splatnost: fmt(b.due),
             Smlouva: b.cislo_smlouvy,
@@ -2233,5 +2251,6 @@ function BalanceReview({
       })}
       onRowDoubleClick={(row) => detail(String(row.id))}
     />
+    </>
   )
 }
