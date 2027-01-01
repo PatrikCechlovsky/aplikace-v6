@@ -180,6 +180,7 @@ export async function makeStatement(s: Source, annual: boolean, number: string, 
           money(row.rent + row.services) +
           '   ·   Uhrazeno ' +
           money(row.paid) +
+          (s.previous?.applied ? ' (z toho z přeplatku ' + money(s.previous.applied) + ')' : '') +
           '   ·   Přiznaný bonus ' +
           money(row.bonus?.earned || 0),
         39,

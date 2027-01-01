@@ -526,6 +526,9 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.exec(previousSql)
     await db.exec(allocSql)
     await db.exec(allocSql)
+    const forwardSql=readFileSync('supabase/migrations/147_forward_credit.sql','utf8')
+    await db.exec(forwardSql)
+    await db.exec(forwardSql)
     await db.exec('begin')
     const assign=async(amount,undo=null)=>(await db.query(
       'select rent_allocate($1,$2,(select id from hb_rent.receipts where bill=$1 order by paid desc,created_at desc limit 1),$3,$4) a',
@@ -533,6 +536,27 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.exec(`set test.uid='${uid(2)}'`)
     await blockedOp(()=>assign(10),/dostupné/)
     await db.exec(`set test.uid='${uid(1)}'`)
+    await db.exec('savepoint extra_credit')
+    const extraPayment={key:uid(9),date:'2025-03-02',method:'cash',amount:20,expectedPaid:950,revision:(await one("select count(*) n from hb_rent.adjustments where bill='"+ids[4]+"'")).n,allowCredit:true,extraPayment:true}
+    await db.query("select rent_write($1,'pay',$2)",[ids[4],JSON.stringify(extraPayment)])
+    assert.equal(+(await db.query('select balance from hb_rent.review where id=$1',[ids[4]])).rows[0].balance,-70)
+    await db.exec('rollback to extra_credit')
+    await db.exec('savepoint forward_credit')
+    await db.query('update hb_rent.bills set due=current_date+15 where id=$1',[ids[4]])
+    await db.query("update hb_rent.receipts set amount=100 where bill=$1",[ids[4]])
+    await db.query("insert into hb_rent.receipts(id,bill,paid,amount,actor) values($1,$2,'2025-01-03',1050,$3)",[uid(9),ids[0],uid(1)])
+    const forward=async amount=>(await db.query('select rent_allocate($1,$2,$3,$4,null) id',[ids[0],ids[4],uid(9),amount])).rows[0].id
+    const creditSnapshot=async()=>(await db.query("select hb_rent.previous_payments($1,current_date) v",[ids[4]])).rows[0].v
+    const beforeCredit=await creditSnapshot()
+    await blockedOp(()=>forward(101),/zůstatky/)
+    const applied=await forward(60)
+    assert.equal((await creditSnapshot()).credit,beforeCredit.credit-60)
+    assert.equal((await creditSnapshot()).applied,60)
+    assert.equal(+(await db.query("select paid from hb_rent.review where id=$1",[ids[4]])).rows[0].paid,160)
+    await blockedOp(()=>forward(41),/zůstatky/)
+    await assign(null,applied)
+    assert.deepEqual(await creditSnapshot(),beforeCredit)
+    await db.exec('rollback to forward_credit')
     await blockedOp(()=>assign(51),/zůstatky/)
     const transfer=await assign(50)
     await blockedOp(()=>assign(1),/zůstatky/)

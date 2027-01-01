@@ -19,7 +19,8 @@ Pravidla:
 - [x] Kontrola splatných částečných a neuhrazených předpisů i přeplatků na telefonu a počítači. Odkaz na původní období, rozlišení skutečného příjmu a započtení, datum doplacení a včasnost.
 - [x] Porovnání dostupných exportů 14 a 17 za rok 2026 a návrh rozdělení pozdějších přeplatků mimo repozitář.
 - [ ] Porovnat návrhy s aktuálními úhradami, potvrdit jednotlivá započtení a zkontrolovat zůstatky. Oddělit osoby i při změně nájemníka ve stejné jednotce.
-- [ ] Rozhodnout o použití staršího přeplatku na novější předpis. Současné započtení umožňuje jen doplacení staršího období.
+- [x] Volba mezi ponecháním přeplatku a započtením na starší splatný nebo příští schválený předpis. Rozlišení volné a použité částky v PDF a e-mailu.
+- [ ] Potvrdit instalaci SQL 197 (migrace 147) v produkci. Ověřit náhled předpisu po částečném započtení a zbývající částku QR.
 - [ ] Vyúčtování odloženo nejméně do 15. 1. 2027, podle dostupnosti odečtů a podkladů SVJ.
 - [ ] Pojmenované pohledy pro opakované kombinace filtrů.
 - [ ] Ověřit na produkčních účtech přehled smlouvy a roční porovnání výdajů s podklady.

@@ -27,7 +27,7 @@ export type Monthly = {
   lines: { name: string; amount: number; settlement?: string | null }[]
 }
 export type Source = {
-  previous?: { overdue: number; credit: number; incomplete: boolean; count: number }
+  previous?: { overdue: number; credit: number; applied?: number; incomplete: boolean; count: number }
   mailMode?: 'off' | 'monthly' | 'manual'
   today: string
   year: number
@@ -195,7 +195,9 @@ function previousDebt(s: Source, row: Monthly) {
 }
 
 export function debtInstruction(s: Source, row: Monthly) {
-  if (!s.previous || s.previous.incomplete || previousDebt(s, row) <= 0) return ''
+  if (!s.previous || s.previous.incomplete) return ''
+  if (previousDebt(s, row) <= 0)
+    return s.previous.credit > 0 ? 'Volný přeplatek si prosím neodečítejte. Započtené částky už předpis zohledňuje.' : ''
   if (s.previous.credit > 0) return 'Před doplacením si prosím ověřte započtení přeplatku.'
   const b = row.bonus
   return b?.available && b.debt_free
@@ -219,7 +221,7 @@ export function debtNotice(s: Source, row: Monthly) {
       '.'
     )
   if (overdue) return prefix + ' evidujeme dluh po splatnosti ' + money(overdue) + '.'
-  if (prior.credit) return prefix + ' evidujeme přeplatek ' + money(prior.credit) + '.'
+  if (prior.credit) return prefix + ' evidujeme volný přeplatek ' + money(prior.credit) + '.'
   if (!prior.count) return prefix + ' nemáme žádné předchozí schválené předpisy k porovnání.'
   return prefix + ' neevidujeme žádný dluh po splatnosti.'
 }
@@ -245,6 +247,7 @@ export function describeStatement(s: Source, annual: boolean) {
     : [
         debtNotice(s, row),
         debtInstruction(s, row),
+        s.previous?.applied ? 'Na tento předpis jsme z přeplatku započetli ' + money(s.previous.applied) + '.' : '',
         row.paid ? 'Předepsáno ' + money(row.rent + row.services) + ' · Uhrazeno ' + money(row.paid) : '',
         b?.earned ? 'Přiznaný bonus ' + money(b.earned) : '',
         b?.blocked ? 'Bonus byl pozastaven. V případě dotazů nás kontaktujte.' : '',

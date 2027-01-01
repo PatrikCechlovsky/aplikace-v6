@@ -85,6 +85,13 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       paid: i ? 0 : 15000,
       due: '2020-01-01',
     }))
+    window.forwardFixture=()=>{
+      const common={...bills[0],owner_id:'o',unit_id:'u',tenant_id:'t',allocations:[],confirmed:true,valid:true}
+      bills.splice(0,bills.length,
+        {...common,id:'early',period:'2020-06-01',due:'2020-05-25',paid:19000,balance:2000,history:[]},
+        {...common,id:'later',period:'2099-10-01',due:'2099-09-25',paid:0,balance:21000,history:[]})
+      window.mount('main')
+    }
     window.accountFixture=()=>{
       const common={...bills[0],owner_id:'o',unit_id:'u',tenant_id:'t',allocations:[],confirmed:true,valid:true}
       bills.splice(0,bills.length,
@@ -106,6 +113,9 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
         }
         if (name === 'rent_write') {
           window.savedReceipt = args
+          if(args.p_id==='early' && args.p_op==='pay'){
+            Object.assign(bills[0],{paid:22000,balance:-1000,history:[{id:'earlyCash',date:'2020-05-21',amount:19000}]})
+          }
           if(args.p_op==='pay') bills[0].history.push({id:args.p.key,amount:Number(args.p.amount),date:args.p.date})
           return { data: args.p_id }
         }
@@ -313,6 +323,15 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.getByLabel('Částka v Kč')).toHaveValue('6000')
   await page.getByTitle('Přidat úhradu').click()
   await expect(page.locator('output')).toHaveText(/^Potvrzení [a-f0-9-]{36}$/)
+  await page.evaluate(()=>window.forwardFixture())
+  await page.locator('tbody tr').filter({hasText:'06/2020'}).first().click()
+  await page.getByTitle('Zapsat úhradu').click()
+  await page.getByLabel('Částka v Kč').fill('3000')
+  await page.getByLabel('Jak použít přeplatek?').selectOption('on')
+  await page.getByTitle('Přidat úhradu').click()
+  await expect(page.getByLabel('Použít na období')).toHaveValue('later')
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('1000')
+  await page.getByText('Ponechat přeplatek').click()
   await page.evaluate(()=>window.accountFixture())
   await expect(page.getByText('Eva',{exact:true}).first()).toBeVisible()
   await page.evaluate(()=>window.mount('quick'))
@@ -320,7 +339,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(overdue.locator('strong')).toHaveText('0,00 Kč')
   await overdue.click()
   await page.getByText('Prověřit',{exact:true}).click()
-  await expect(page.getByLabel('Doplatit období')).toHaveValue('june')
+  await expect(page.getByLabel('Použít na období')).toHaveValue('june')
   expect(await page.evaluate(()=>window.allocation)).toBeUndefined()
   await page.getByText('Ponechat přeplatek').click()
   expect(await page.evaluate(()=>window.allocation)).toBeUndefined()

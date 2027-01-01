@@ -190,6 +190,14 @@ test('Předpis a vyúčtování • dvě částky, přeplatek, služby bez dvoj�
  assert.equal(model.describeStatement(a2,false).amount,38000)
  assert.equal(model.annualResult(a2).total,model.annualResult(s).total)
  assert.match(model.debtNotice({...a2,previous:{...a2.previous,credit:100}},row),/samostatný přeplatek/)
+ const partial={...s,previous:{...s.previous,credit:40,applied:60},rows:[{...row,paid:60,balance:37940}]}
+ const notice=model.describeStatement(partial,false)
+ assert.match(notice.messages.join(' '),/volný přeplatek 40/)
+ assert.match(notice.messages.join(' '),/z přeplatku započetli 60/)
+ assert.equal(notice.amount,37940)
+ await pdf.makeStatement(partial,false,'P2','abc')
+ assert.match(codes.at(-1),/AM:37940.00/)
+ codes.length=0
  const monthly=await require('pdf-lib').PDFDocument.load(await pdf.makeStatement(s,false,'P1','abc'))
  assert.equal(codes.length,2)
  for(const code of codes) assert.match(code,/\*RN:MAJITEL\*MSG:NAJEM 02\/2027 BYT\*/)
