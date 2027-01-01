@@ -472,6 +472,18 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await rpc('approve',{expected:await delegated(),ids:[generated.id]},uid(7))
     await revise('reopen',[generated.id])
     assert.equal((await db.query('select rent_board() as b')).rows[0].b.bills.length,0)
+    await db.exec('reset role;savepoint read_test')
+    const readerSql=readFileSync('supabase/migrations/150_bill_read_grants.sql','utf8').replace(/^begin;|commit;\s*$/g,'')
+    await db.exec(readerSql)
+    await db.exec(readerSql)
+    await db.exec('insert into hb_rent.bill_read_grants(property_id,owner_id,delegate_id,account_id,link_id) select property_id,owner_id,delegate_id,account_id,link_id from hb_rent.plan_grants;set role authenticated')
+    const readerBoard=(await one('select rent_board() as data')).data
+    assert.ok(readerBoard.bills.some(b=>b.readOnly && b.id===generated.id))
+    assert.ok(readerBoard.contracts.every(c=>c.readOnly && !c.iban && !c.contact))
+    assert.equal((await one(`select rent_board('${uid(8)}') as data`)).data.bills.length,0)
+    await db.exec('reset role;delete from subject_delegates;set role authenticated')
+    assert.equal((await one('select rent_board() as data')).data.bills.length,0)
+    await db.exec('rollback to read_test')
     await db.exec(`reset role;update hb_rent.plan_grants set settlement=true;
        update contracts set periodicita_najmu='mesic' where cislo_smlouvy='NEXT';
        update contract_evidence_sheets set status='archived',valid_to='2025-06-30',is_archived=false where id='${draftId}';

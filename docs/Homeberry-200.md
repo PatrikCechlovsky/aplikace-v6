@@ -28,3 +28,7 @@ Původní nedoplatek a Původní přeplatek porovnávají aktuální předpis po
 V nabídce Platby → Předpisy nájemníků otevře ikona karty „Přijmout platbu“ bez výběru řádku vyhledávání schválených předpisů podle nájemníka, jednotky nebo smlouvy. Nejstarší splatnosti jsou první. S vybraným předpisem dostupným pro úhradu otevře přímo formulář. V kontrole nedoplatků je karta dostupná po výběru řádku s kladným zůstatkem. Úhrada patří jednomu předpisu.
 
 Plus zakládá měsíční návrh podle EL. Výběr zahrnuje i nearchivované smlouvy v rozsahu oprávnění zástupce. Při shodě smlouvy a měsíce lze otevřít existující předpis. Migrace 149 vyžaduje instalovanou verzi rent_write s podporou další úhrady. Spusťte celý soubor a ověřte oba výsledky true. Migrace nepřiděluje oprávnění ani nemění záznamy plateb.
+
+### Čtení předpisů v zastoupení (210)
+
+Migrace 150 odděluje čtení od správy úhrad. Samotné zastoupení nestačí. Správce povoluje čtení v hb_rent.bill_read_grants pro konkrétní nemovitost, vlastníka, zástupce, účet a aktuální vazbu. Po zrušení vazby se při dalším načtení přístup ztratí. Přehled vrací částky a zůstatky bez detailů jednotlivých úhrad, kontaktů a bankovních údajů. Při další úpravě rent_board zachovejte čtecí větev a původní oprávnění v hb_rent.writable_board.

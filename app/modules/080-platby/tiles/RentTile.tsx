@@ -14,6 +14,7 @@ import ListView, { type ListViewSortState, type ListViewColumn } from '@/app/UI/
 import './rent.css'
 
 type Contract = {
+  readOnly?: boolean
   delegated?: boolean
   id: string
   archived?: boolean
@@ -32,6 +33,7 @@ type Contract = {
   sheets: { number: number; start: string; end: string; total: number }[] | null
 }
 type Bill = BillLinks & {
+  readOnly?: boolean
   allocations?:Movement[]
   direct_paid?:number
   allocated?:number
@@ -390,7 +392,7 @@ export default function RentTile({
   const b = board?.bills.find((x) => x.id === opened)
 
   function missingPaymentData(bill: Bill) {
-    if (!bill.valid || !bill.confirmed || bill.balance <= 0 || bill.archived) return []
+    if (bill.readOnly || !bill.valid || !bill.confirmed || bill.balance <= 0 || bill.archived) return []
     const info=board?.contracts.find(contract=>contract.id===bill.contract_id)
     if(!info || info.archived)return []
     return [!info.iban ? 'IBAN pro QR' : '', !info.vs ? 'variabilní symbol pro QR' : '',
@@ -419,9 +421,9 @@ export default function RentTile({
   const correction = mode === 'pay' ? undefined : b?.history?.find((h) => h.id === receiptId)
   const writable = !embedded && !unitId && board?.version === 124
   const documentsAllowed = (item?: Bill) =>
-    writable && item?.valid && !board?.contracts.find((x) => x.id === item.contract_id)?.archived
+    writable && !item?.readOnly && item?.valid && !board?.contracts.find((x) => x.id === item.contract_id)?.archived
   const contractPayments = !!(embedded && contractId && !unitId && view === 'payments')
-  const canOpenStatement = (item?: Bill) => !!(item?.confirmed && item.valid && !item.archived &&
+  const canOpenStatement = (item?: Bill) => !!(item?.confirmed && !item.readOnly && item.valid && !item.archived &&
     (documentsAllowed(item) || (contractPayments && item.contract_id === contractId &&
       board?.contracts.some(contract => contract.id === contractId && !contract.archived))))
   const editable = (item?:Bill)=>documentsAllowed(item) && !item?.settled
@@ -665,9 +667,9 @@ export default function RentTile({
           {tenantId && <label><input type="checkbox" checked={future} onChange={e=>showFuture(e.target.checked)}/> Zobrazit budoucí</label>}
           {unitId && <label><input type="checkbox" checked={history} onChange={e=>show(e.target.checked)}/> Zobrazit historii</label>}
           {!contractId && !tenantId && !embedded && !unitId && <RentIcon icon="account-balance" label="Kontrola nedoplatků a přeplatků" disabled={!writable} onClick={()=>openReview(true)} />}
-          {writable && board?.contracts.some(x=>!x.archived) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
+          {writable && board?.contracts.some(x=>!x.archived && !x.readOnly) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
           <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
-          <RentIcon icon="paperclip" label="Přílohy předpisu" disabled={!chosen} onClick={()=>{if(chosen){inspect(chosen.id);openAttachments(true)}}}/>
+          <RentIcon icon="paperclip" label="Přílohy předpisu" disabled={!chosen || chosen.readOnly} onClick={()=>{if(chosen){inspect(chosen.id);openAttachments(true)}}}/>
           <RentIcon icon="wallet" label="Saldo a započtení" disabled={!chosen?.allocations || !chosen.tenant_id || chosen.archived} onClick={()=>chosen && showAccount(chosen.id)}/>
           {contractPayments && <RentIcon icon="email" label="Připravit předpis k odeslání"
             disabled={!canOpenStatement(chosen)}
@@ -778,7 +780,7 @@ export default function RentTile({
             >
               <option value="">Vyberte smlouvu</option>
               {board.contracts
-                .filter((x) => !x.archived)
+                .filter((x) => !x.archived && !x.readOnly)
                 .map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.unit} · {x.tenant} · {x.number} · {phase(x)}
@@ -824,7 +826,7 @@ export default function RentTile({
             startAttachments={attachments}
             startReceipts={returnReceipts}
             bill={{ ...b, paymentStatus:state(b), sheet: b.sheet_id, reason: b.reason || null }}
-            links={{ ...linkCells(b), 'Stav smlouvy': phase(c), ...(b.allocations ? {
+            links={{ ...linkCells(b), ...(b.readOnly ? {Přístup:'Pouze čtení'} : {}), 'Stav smlouvy': phase(c), ...(b.allocations ? {
               'Přijato přímo':money(b.direct_paid??b.paid),'Započtení':money(b.allocated||0),'Doplaceno':fmt(resolved(b)||null)
             }:{}) }}
             approved={approvalTime(b)}
@@ -1144,12 +1146,12 @@ export default function RentTile({
           close: () => run('rentList'),
         } : {
           rentReview: writable ? () => openReview(true) : undefined,
-          add: writable && board?.contracts.some(x => !x.archived) ? () => run('add') : undefined,
+          add: writable && board?.contracts.some(x => !x.archived && !x.readOnly) ? () => run('add') : undefined,
           view: chosen ? () => run('view') : undefined,
-          rentAttachments: chosen ? () => { inspect(chosen.id); openAttachments(true) } : undefined,
+          rentAttachments: chosen && !chosen.readOnly ? () => { inspect(chosen.id); openAttachments(true) } : undefined,
           rentAccount: chosen?.allocations && chosen.tenant_id && !chosen.archived ? () => showAccount(chosen.id) : undefined,
           edit: writable && canEditBill(chosen) ? () => run('edit') : undefined,
-          rentPay: writable ? () => run('rentPay') : undefined,
+          rentPay: writable && !chosen?.readOnly ? () => run('rentPay') : undefined,
           rentYear: () => run('rentYear'),
           close: mobilePayments ? () => chooseQuick(null) : onCloseList,
         }}/> : annual && tableActions}
@@ -1187,7 +1189,7 @@ export default function RentTile({
                           ))}
                         </div>
                       ))}
-                    {!c.archived && <DeliveryForm contract={c} editable={!!settings && !c.delegated}
+                    {!c.archived && !c.readOnly && <DeliveryForm contract={c} editable={!!settings && !c.delegated}
                       busy={busy} saved={savedPreference===c.id} submit={data=>act(c.id,'preference',data)} />}
                   </details>
                 ))}
@@ -2175,7 +2177,7 @@ function BalanceReview({ pay,
   const now = today()
   const eligible = board.bills.filter(
     (b) =>
-      !b.archived &&
+      !b.archived && !b.readOnly &&
       b.valid &&
       b.confirmed &&
       !b.settled &&
