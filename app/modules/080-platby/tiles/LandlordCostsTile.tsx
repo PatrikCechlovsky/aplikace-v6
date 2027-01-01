@@ -4,6 +4,7 @@
 
 'use client'
 
+import { supabase } from '@/app/lib/supabaseClient'
 import PaymentQR from '@/app/UI/PaymentQR'
 import React, { useEffect, useMemo, useState } from 'react'
 import ListView, { type ListViewRow, type ListViewSortState } from '@/app/UI/ListView'
@@ -269,6 +270,59 @@ export default function LandlordCostsTile({ ListActions, onCloseList, onRegister
     }
   }, [items, payments])
 
+  const [allowed,allow]=useState('')
+  const [recording,record]=useState('')
+  const [savingCost,saveCost]=useState(false)
+  const target=current && !annual && !current.raw.is_archived && current.plannedTotal>current.paidTotal &&
+    current.raw.status!=='zruseno' && (!visibleIds||visibleIds.includes(current.id)) ? current.id : ''
+  useEffect(()=>{
+    let live=true
+    allow('')
+    if(target) void (async()=>{
+      const {data}=await supabase.rpc('cost_access',{target,writing:true})
+      if(live && data===true)allow(target)
+    })()
+    return ()=>{live=false}
+  },[target,refresh])
+  const ready=!!target && target===allowed && loadedId===target && !loading && !merging && !savingCost
+  const draft=current?.raw.status==='draft'
+  async function submitCost(fields?:FormData){
+    if(!current||!ready||draft===!!fields)return
+    if(!fields&&!window.confirm('Schválit '+current.name+' · '+formatMoney(current.plannedTotal)+'?'))return
+    saveCost(true)
+    setError(null)
+    try{
+      const payload={target,planned:current.plannedTotal}
+      const {error}=fields ? await supabase.rpc('record_cost',{...payload,expected:current.paidTotal,
+        paid:fields.get('paid'),price:Number(fields.get('price')),vs:fields.get('vs'),memo:fields.get('memo')})
+        : await supabase.rpc('approve_cost',payload)
+      if(error)throw error
+      record('')
+      allow('')
+      setRefresh(n=>n+1)
+    }catch{setError('Zápis se nezdařil. Ověřte oprávnění, částku a aktuální úhrady.')}
+    finally{saveCost(false)}
+  }
+  if(recording && current && recording===target){
+    const due=((Math.round(current.plannedTotal*100)-Math.round(current.paidTotal*100))/100).toFixed(2)
+    const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})
+    return <form id="cost-payment" className="detail-form" onSubmit={e=>{e.preventDefault();void submitCost(new FormData(e.currentTarget))}}>
+      {ListActions&&<ListActions actions={{costSave:ready?()=>document.querySelector<HTMLFormElement>('#cost-payment')?.requestSubmit():undefined,
+        close:savingCost?undefined:()=>{record('');setError(null)}}}/>}
+      <section className="detail-form__section">
+        <h3 className="detail-form__section-title">Zapsat výdaj · {current.name} · {current.period}</h3>
+        {error&&<p role="alert">{error}</p>}
+        <div className="detail-form__grid detail-form__grid--narrow">
+          <label className="detail-form__field">Zbývá ({current.raw.currency})<input className="detail-form__input" value={due} readOnly/></label>
+          <label className="detail-form__field">Částka ({current.raw.currency})<input className="detail-form__input" name="price" type="number" step="0.01" min="0.01" max={due} defaultValue={due} required/></label>
+          <label className="detail-form__field">Datum úhrady<input className="detail-form__input" type="date" name="paid" defaultValue={today} max={today} required/></label>
+          <label className="detail-form__field">Variabilní symbol<input className="detail-form__input" name="vs" inputMode="numeric" pattern="[0-9]{0,10}" defaultValue={terms?.vs||''}/></label>
+          <label className="detail-form__field">Poznámka<input className="detail-form__input" name="memo"/></label>
+        </div>
+      </section>
+    </form>
+  }
+
   return (
     <div className="tile-layout">
       <div className="tile-layout__header">
@@ -280,6 +334,8 @@ export default function LandlordCostsTile({ ListActions, onCloseList, onRegister
         {error ? <div className="tile-layout__error">{error} <button type="button" onClick={()=>setRefresh(n=>n+1)}>Zkusit znovu</button></div> : null}
 
         {ListActions && <ListActions actions={{
+          costApprove: ready && draft ? ()=>void submitCost() : undefined,
+          rentExpense: ready && !draft ? ()=>record(target) : undefined,
           rentYear: annual ? undefined : () => showAnnual(true),
           close: annual ? () => showAnnual(false) : onCloseList,
         }}/>}

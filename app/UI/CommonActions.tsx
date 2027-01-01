@@ -30,6 +30,9 @@ export type CommonActionId =
   | 'rentReview'
   | 'rentAccount'
   | 'rentAttachments'
+  | 'costSave'
+  | 'rentExpense'
+  | 'costApprove'
   | 'rentPay'
   | 'rentConfirm'
   | 'rentYear'
@@ -97,6 +100,9 @@ const COMMON_ACTION_DEFS: Record<CommonActionId, CommonActionDefinition> = {
   rentReview: { id: 'rentReview', icon: 'account-balance', label: { cs: 'Kontrola nedoplatků a přeplatků', en: 'Review balances' } },
   rentAccount: { id: 'rentAccount', icon: 'wallet', label: { cs: 'Saldo a započtení', en: 'Balance and allocation' } },
   rentAttachments: { id: 'rentAttachments', icon: 'paperclip', label: { cs: 'Přílohy předpisu', en: 'Bill attachments' } },
+  costSave: { id: 'costSave', icon: 'save', label: { cs: 'Uložit výdaj', en: 'Save expense' } },
+  rentExpense: { id: 'rentExpense', icon: 'payments', label: { cs: 'Zapsat výdaj', en: 'Record expense' } },
+  costApprove: { id: 'costApprove', icon: 'check', label: { cs: 'Schválit výdaj', en: 'Approve expense' } },
   rentPay: { id: 'rentPay', icon: 'payments', label: { cs: 'Přijmout platbu', en: 'Record payment' } },
   rentConfirm: { id: 'rentConfirm', icon: 'check', label: { cs: 'Potvrdit předpis', en: 'Confirm bill' } },
   rentYear: { id: 'rentYear', icon: 'calendar', label: { cs: 'Roční přehled', en: 'Annual overview' } },

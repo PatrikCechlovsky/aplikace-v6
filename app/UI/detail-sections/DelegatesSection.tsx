@@ -3,6 +3,7 @@
 
 'use client'
 
+import FinancePermissions from './FinancePermissions'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { getAvailableDelegates, getLandlordDelegates, type DelegateOption } from '@/app/lib/services/landlords'
 import { supabase } from '@/app/lib/supabaseClient'
@@ -41,6 +42,8 @@ const DEFAULT_SORT: ListViewSortState = { key: 'email', dir: 'asc' }
 
 export default function DelegatesSection({ subjectId, mode = 'edit', onCreateDelegateFromUser, onOpenNewDelegateForm }: Props) {
   const toast = useToast()
+  const [focus,choose]=useState('')
+
   const [delegates, setDelegates] = useState<DelegateOption[]>([])
   const [loading, setLoading] = useState(true)
   
@@ -317,6 +320,7 @@ export default function DelegatesSection({ subjectId, mode = 'edit', onCreateDel
     }))
   }, [delegates, listFilter, readOnly, handleRemove])
 
+  const selectedDelegate=delegateRows.find(x=>x.id===focus)?.raw ?? delegateRows[0]?.raw
   return (
     <div className="detail-form">
       {/* Seznam zástupců */}
@@ -334,12 +338,13 @@ export default function DelegatesSection({ subjectId, mode = 'edit', onCreateDel
             filterValue={listFilter}
             onFilterChange={setListFilter}
             emptyText="Žádní zástupci"
-            selectedId={null}
-            onRowClick={() => {}}
+            selectedId={selectedDelegate?.id}
+            onRowClick={row=>choose(String(row.id))}
           />
         )}
       </section>
 
+      {!loading && selectedDelegate && <FinancePermissions key={subjectId+selectedDelegate.id+mode} owner={subjectId} delegate={selectedDelegate.id} name={selectedDelegate.displayName||'Zástupce'} editing={!readOnly}/>}
       {/* Vybrat zástupce */}
       {!readOnly && (
         <section className="detail-form__section">

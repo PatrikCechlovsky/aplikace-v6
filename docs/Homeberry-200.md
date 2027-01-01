@@ -32,3 +32,30 @@ Plus zakládá měsíční návrh podle EL. Výběr zahrnuje i nearchivované sm
 ### Čtení předpisů v zastoupení (210)
 
 Migrace 150 odděluje čtení od správy úhrad. Samotné zastoupení nestačí. Správce povoluje čtení v hb_rent.bill_read_grants pro konkrétní nemovitost, vlastníka, zástupce, účet a aktuální vazbu. Po zrušení vazby se při dalším načtení přístup ztratí. Přehled vrací částky a zůstatky bez detailů jednotlivých úhrad, kontaktů a bankovních údajů. Při další úpravě rent_board zachovejte čtecí větev a původní oprávnění v hb_rent.writable_board.
+
+## 211 · Finanční role, výdaje a vyúčtování
+
+V detailu pronajímatele na záložce Zástupci vyberte existujícího zástupce s přihlášením a nemovitost. V režimu úprav vlastník nebo administrátor vybírá předvolbu a může změnit jednotlivá práva. Disketa v části Finanční oprávnění ukládá jen vybranou nemovitost. Změny před přepnutím uložte. Vlastní role se odvozuje ze skutečné kombinace práv.
+
+| Finanční předvolba | Předpisy | Plány EL a slevy | Opravy textů EL | Úhrady, doklady, vyúčtování | Výdaje |
+|---|---|---|---|---|---|
+| Bez finančních práv | — | — | — | — | — |
+| Makléř – náhled | čtení | — | — | — | — |
+| Kontrolor | čtení | — | — | — | čtení |
+| Účetní | správa | ano | — | ano | zápis |
+| Zástupce | správa | ano | ano | ano | zápis |
+
+Rozsah je finanční. Ostatní oprávnění k nemovitostem, smlouvám, subjektům a přílohám dál řídí jejich původní pravidla. Práva vlastníka a administrátora existují nezávisle na těchto předvolbách. Správa úhrad zahrnuje i opravy předpisů bez úhrad a dokumentů, zápočty, zasílání a schválení vyúčtování. Plán zahrnuje i přístup k finančním údajům EL. Opravy textu vyžadují plán. Kontrola vazby probíhá při každém novém přístupu. Odebráním a opětovným přidáním zástupce vzniká nová vazba bez automatického přenosu práv. Uložení detailu subjektu ponechá existující vazby beze změny.
+
+Migrace 151 vyžaduje předchozí migrace včetně 118, 142, 149 a 150. Obecná migrace žádnou nemovitost nepřiděluje. Privátní instalační soubor 211 navíc jednorázově nastavuje tři ověřené vazby. Obsahuje identifikátory a nepatří do repozitáře. Změny eviduje hb_rent.access_events. Nastavení příjemce QR a VS zůstává uzamčeno pro zástupce. Přímý zápis bankovních účtů pod přihlášenou rolí vyžaduje vlastní přihlašovací účet subjektu nebo již oprávněného administrátora. Měsíční rozesílka ověřuje trvající zastoupení odesílatele. Po jeho zániku je třeba nastavení zasílání znovu uložit oprávněným účtem.
+
+V přehledu plateb pronajímatele vyberte existující koncept a schvalte výdaj. U kladného zůstatku lze kartou zaznamenat částečnou nebo úplnou skutečnou platbu. Tato akce neposílá bankovní příkaz. Částka nesmí převýšit zůstatek. Server kontroluje součet úhrad, stav konceptu, datum a VS. Pokud součet starších úhrad nesouhlasí s evidovaným součtem skupiny, nejprve ověřte zdrojová data.
+
+Vyúčtování zobrazuje správci směr platby, splatnost, datum úhrady a zbývající částku za služby. Nulový schválený rozdíl je vypořádaný. Nedoplatky nájemného zůstávají na předpisech. Platba rozdílu služeb se nadále zaznamenává v plné výši. Pro skutečné uzavření jsou potřeba odečty a náklady SVJ.
+
+### Kontrola po instalaci
+
+- Ověřit tři řádky instalace a částky v přehledech po novém přihlášení.
+- Z účtu zástupce zkontrolovat zpřístupněné nemovitosti a čtení při odebrání správy na testovací vazbě.
+- Ověřit nastavení účtů subjektů bez vlastního přihlášení před změnou bankovních údajů.
+- Doplnit skutečné odečty, podklady SVJ a provést kontrolu rozdílů před schválením.

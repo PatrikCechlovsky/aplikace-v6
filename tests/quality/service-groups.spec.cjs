@@ -158,6 +158,7 @@ test('080 – spojení dvou konceptů a vyloučení uhrazené platby', async ({p
         return query
       },
       rpc: (method,params) => {
+        if(method==='cost_access') return {data:true}
         window.merged = {method,params}
         drafts.splice(0,2,{...drafts[0],name:'Voda + Teplo',id:'merged',planned_total:220})
         return {data:'merged'}
@@ -189,4 +190,31 @@ test('080 – spojení dvou konceptů a vyloučení uhrazené platby', async ({p
   await page.getByRole('button',{name:/Sloučit.*220/}).click()
   await expect(page.getByRole('button',{name:'Voda + Teplo'})).toBeVisible()
   expect(await page.evaluate(()=>window.merged)).toEqual({method:'merge_service_drafts',params:{p_ids:['Voda','Teplo'],p_total:220}})
+})
+
+test('Zástupci • finanční role, závislosti a uložení pouze pro vybranou nemovitost',async({page})=>{
+  await page.setContent('<main></main>')
+  for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
+  await page.evaluate(()=>{
+    const properties=['Dům','Byt'].map((property,i)=>({id:String(i),property,manager:true,link:'L',read:false,plan:false,manage:false,text:false,costs:false,pay:false}))
+    window.exports={}
+    window.require=n=>n==='react'?window.React:{getIcon:k=>k,supabase:{rpc:async(method,p)=>{
+      if(p.change_set){window.saved=p;Object.assign(properties[Number(p.prop)],p.change_set.rights)}
+      return {data:JSON.parse(JSON.stringify(properties))}
+    }}}
+  })
+  const js=ts.transpileModule(fs.readFileSync(path.join(root,'app/UI/detail-sections/FinancePermissions.tsx'),'utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}
+  }).outputText
+  await page.addScriptTag({content:'(function(){'+js+'})()'})
+  await page.evaluate(()=>window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(window.exports.default,{owner:'o',delegate:'a',name:'Test',editing:true})))
+  await page.getByLabel('Nemovitost').selectOption('1')
+  await page.getByLabel('Finanční role').selectOption('Zástupce')
+  await page.getByLabel('Číst výdaje pronajímatele').uncheck()
+  await expect(page.getByLabel('Zapisovat výdaje pronajímatele')).not.toBeChecked()
+  await page.getByRole('button',{name:'Uložit finanční oprávnění'}).click()
+  await expect(page.getByRole('status')).toContainText('uložena')
+  expect(await page.evaluate(()=>window.saved.prop)).toBe('1')
+  await page.getByLabel('Nemovitost').selectOption('0')
+  await expect(page.getByLabel('Finanční role')).toHaveValue('Bez finančních práv')
 })

@@ -161,7 +161,7 @@ export default function AnnualTile({ ListActions, onCloseList }: import('@/app/U
         {error && icon('refresh', 'Obnovit', refresh)}
       </section>
     )
-  const all = board.bills.filter((b) => !b.archived)
+  const all = board.bills.filter((b) => !b.archived && !b.readOnly)
   const groups = new Map<string, Bill[]>()
   for (const b of all) {
     if (!b.period.startsWith(year)) continue
@@ -193,10 +193,10 @@ export default function AnnualTile({ ListActions, onCloseList }: import('@/app/U
         Nájemník: b.tenant_name,
         Stav: bills.some((b) => !b.valid || !b.confirmed)
           ? 'Ke kontrole'
-          : d?.paid
+          : d?.paid || (d?.approved && d.difference === 0)
             ? 'Vypořádáno'
             : d?.created
-              ? 'K úhradě'
+              ? d.due && d.due < new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'}) ? 'Po splatnosti' : 'K úhradě'
               : d?.approved
                 ? 'Schváleno'
                 : d?.started
@@ -205,6 +205,10 @@ export default function AnnualTile({ ListActions, onCloseList }: import('@/app/U
         Měsíců: new Set(bills.map((b) => b.period)).size,
         ...totals(bills),
         'Rozdíl služeb': d?.approved ? money(d.difference) : '—',
+        'Kdo platí': d?.approved && d.difference ? (d.difference>0?'Pronajímatel':'Nájemník') : '—',
+        Splatnost: d?.due ? czDate(d.due) : '—',
+        'Uhrazeno dne': d?.paid ? czDate(d.paid) : '—',
+        'Zbývá za služby': d?.created ? money(d.paid ? 0 : Math.abs(d.difference)) : '—',
         Nemovitost: b.property_name,
         Pronajímatel: b.owner_name,
       },

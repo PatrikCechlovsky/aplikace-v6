@@ -477,6 +477,62 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.exec(readerSql)
     await db.exec(readerSql)
     await db.exec('insert into hb_rent.bill_read_grants(property_id,owner_id,delegate_id,account_id,link_id) select property_id,owner_id,delegate_id,account_id,link_id from hb_rent.plan_grants;set role authenticated')
+    await db.exec(`reset role;savepoint roles;
+      create table app_admins(user_id uuid);
+      create table landlord_cost_groups(id uuid primary key,landlord_id uuid,property_id uuid,unit_id uuid,planned_total numeric,paid_total numeric,status text,currency text,is_archived boolean,updated_at timestamptz);
+      create table landlord_cost_group_items(group_id uuid);
+      create table landlord_cost_payments(id uuid default gen_random_uuid(),group_id uuid,paid_at date,amount numeric,currency text,payee_name text,variable_symbol text,note text,is_archived boolean default false);
+      insert into landlord_cost_groups values('${uid(3)}','${uid(1)}','${uid(4)}',null,100,0,'draft','CZK',false,now());
+      alter table landlord_cost_groups enable row level security;
+      grant select on landlord_cost_groups to authenticated;`)
+    await db.exec(`alter table bank_accounts enable row level security;
+      create policy fixture_access on bank_accounts for all to authenticated using(true);
+      grant select,insert,update,delete on bank_accounts to authenticated;`)
+    const rolesSql=readFileSync('supabase/migrations/151_finance_roles.sql','utf8').replace(/^begin;|commit;\s*$/g,'')
+    await db.exec(rolesSql)
+    await db.exec(rolesSql)
+    const permissions=async(change=null)=>(await db.query('select finance_permissions($1,$2,$3,$4) as p',[uid(1),uid(8),uid(4),change])).rows[0].p[0]
+    const payCost=(before,amount)=>db.query("select record_cost($1,$2,100,current_date,$3,'123','test')",[uid(3),before,amount])
+    const checkDenied=async fn=>{
+      await db.exec('savepoint denial')
+      await assert.rejects(fn())
+      await db.exec('rollback to denial')
+    }
+    await db.exec('set role authenticated')
+    const rights={read:true,manage:true,plan:true,text:true,costs:true,pay:true}
+    await checkDenied(()=>permissions({expected:null,rights}))
+    await checkDenied(()=>payCost(0,20))
+    await db.exec(`set test.uid='${uid(1)}'`)
+    const prevRights=await permissions()
+    assert.equal(prevRights.manager,true)
+    await permissions({expected:prevRights,rights})
+    await checkDenied(()=>permissions({expected:prevRights,rights}))
+    await db.exec(`set test.uid='${uid(8)}'`)
+    assert.equal((await permissions()).manage,true)
+    assert.equal((await one('select count(*)::int as n from landlord_cost_groups')).n,1)
+    assert.ok((await one('select rent_board() as data')).data.bills.some(b=>!b.readOnly && b.id===generated.id))
+    await checkDenied(()=>db.query('select rent_preference($1,$2)',[uid(5),JSON.stringify({tenant:uid(2),mode:'manual',iban:'OTHER',vs:'123'})]))
+    await preference('manual')
+    await db.exec('reset role')
+    assert.equal((await one("select actor from hb_rent.delivery_preferences where contract_id='"+uid(5)+"'")).actor,uid(8))
+    await db.exec('set role authenticated')
+    const currentRevision=async()=> (await one('select rent_board() as data')).data.bills.find(b=>b.id===generated.id).changes?.length||0
+    await db.query("select rent_write($1,'confirm',$2)",[generated.id,JSON.stringify({expectedPaid:0,revision:await currentRevision(),rent:generated.rent,services:generated.services,due:generated.due,reason:'Schválení'})])
+    await db.query("select rent_write($1,'edit',$2)",[generated.id,JSON.stringify({expectedPaid:0,revision:await currentRevision(),rent:generated.rent,services:generated.services,due:'2025-03-26',reason:'Posun splatnosti'})])
+    assert.equal((await one('select rent_board() as data')).data.bills.find(b=>b.id===generated.id).due,'2025-03-26')
+    await checkDenied(()=>db.query('insert into bank_accounts(subject_id,iban) values($1,$2)',[uid(1),'OTHER']))
+    const approveCost=()=>db.query('select approve_cost($1,100)',[uid(3)])
+    await checkDenied(()=>payCost(0,20))
+    await approveCost()
+    await checkDenied(approveCost)
+    await payCost(0,20)
+    await checkDenied(()=>payCost(0,20))
+    await checkDenied(()=>payCost(20,90))
+    await payCost(20,80)
+    assert.equal((await one('select status from landlord_cost_groups')).status,'uhrazeno')
+    await db.exec('reset role;delete from subject_delegates;set role authenticated')
+    assert.equal((await one('select count(*)::int as n from landlord_cost_groups')).n,0)
+    await db.exec('rollback to roles;set role authenticated')
     const readerBoard=(await one('select rent_board() as data')).data
     assert.ok(readerBoard.bills.some(b=>b.readOnly && b.id===generated.id))
     assert.ok(readerBoard.contracts.every(c=>c.readOnly && !c.iban && !c.contact))

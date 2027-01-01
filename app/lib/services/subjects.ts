@@ -522,40 +522,7 @@ export async function saveSubject(input: SaveSubjectInput): Promise<SubjectDetai
     if (error) throw new Error(error.message)
     if (!data || typeof data !== 'object' || !('id' in data)) throw new Error('Nepodařilo se aktualizovat subjekt.')
 
-    // Aktualizovat zástupce v subject_delegates tabulce
-    // Nejdřív smazat všechny existující zástupce
-    const { error: deleteError } = await supabase
-      .from('subject_delegates')
-      .delete()
-      .eq('subject_id', subjectId)
-
-    if (deleteError) {
-      console.error('Failed to delete existing delegates', deleteError)
-      // Nevyhodit chybu, pokračovat
-    }
-
-    // Pak přidat nové zástupce
-    if (input.delegateIds && input.delegateIds.length > 0) {
-      const delegatesToInsert = input.delegateIds
-        .map((id) => id.trim())
-        .filter(Boolean)
-        .map((delegateId) => ({
-          subject_id: subjectId,
-          delegate_subject_id: delegateId,
-        }))
-
-      if (delegatesToInsert.length > 0) {
-        const { error: delegatesError } = await supabase
-          .from('subject_delegates')
-          .insert(delegatesToInsert)
-
-        if (delegatesError) {
-          console.error('Failed to save delegates', delegatesError)
-          // Nevyhodit chybu, jen logovat
-        }
-      }
-    }
-
+    // DelegatesSection saves assignments directly. Recreating links would revoke financial grants.
     return data as any as SubjectDetailRow
   }
 }

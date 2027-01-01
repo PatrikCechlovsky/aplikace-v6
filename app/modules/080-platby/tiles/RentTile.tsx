@@ -427,7 +427,7 @@ export default function RentTile({
     (documentsAllowed(item) || (contractPayments && item.contract_id === contractId &&
       board?.contracts.some(contract => contract.id === contractId && !contract.archived))))
   const editable = (item?:Bill)=>documentsAllowed(item) && !item?.settled
-  const canEditBill=(item?:Bill)=>editable(item) && !item?.paid && !item?.delivery && !(item?.confirmed && item.delegated)
+  const canEditBill=(item?:Bill)=>editable(item) && !item?.paid && !item?.delivery
   const paying = mode === 'pay' || mode === 'correct'
   const columns: ListViewColumn[] = [
     { key: 'unit_name', width: 160, label: 'Jednotka' },
@@ -1189,7 +1189,7 @@ export default function RentTile({
                           ))}
                         </div>
                       ))}
-                    {!c.archived && !c.readOnly && <DeliveryForm contract={c} editable={!!settings && !c.delegated}
+                    {!c.archived && !c.readOnly && <DeliveryForm contract={c} editable={!!settings}
                       busy={busy} saved={savedPreference===c.id} submit={data=>act(c.id,'preference',data)} />}
                   </details>
                 ))}
@@ -1489,10 +1489,10 @@ function DeliveryForm({contract:c,editable,busy,saved,submit}:{
     </label>}
     {mode!=='off' && <>
       <label className="detail-form__field">IBAN pronajímatele pro QR
-        <input className="detail-form__input" name="iban" readOnly={!editable} defaultValue={c.iban||''}/>
+        <input className="detail-form__input" name="iban" readOnly={!editable||c.delegated} defaultValue={c.iban||''}/>
       </label>
       <label className="detail-form__field">Variabilní symbol
-        <input className="detail-form__input" name="vs" readOnly={!editable} defaultValue={c.vs||''}/>
+        <input className="detail-form__input" name="vs" readOnly={!editable||c.delegated} defaultValue={c.vs||''}/>
       </label>
     </>}
     {monthly && <small style={{gridColumn:'1/-1'}}>První den v měsíci odešle aktivní služba schválený předpis na další měsíc. Bez ověřeného účtu a VS odejde PDF bez platebního QR.</small>}
