@@ -122,6 +122,8 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
   const [items, setItems] = useState<LandlordCostGroupItemRow[]>([])
   const [loadedId,loaded]=useState('')
   const [payments, setPayments] = useState<LandlordCostPaymentRow[]>([])
+  const [visibleIds,limit]=useState<string[]|null>(null)
+  const [annual,showAnnual]=useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mergeIds, setMergeIds] = useState<string[]>([])
   const [merging, setMerging] = useState(false)
@@ -225,6 +227,18 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
     raw: g,
   })), [sorted])
 
+  const yearly=new Map<string,{year:string;currency:string;planned:number;paid:number;count:number}>()
+  for(const g of sorted){
+    if(visibleIds&&!visibleIds.includes(g.id)||g.raw.status==='zruseno'||g.raw.status==='draft'||g.raw.is_archived)continue
+    const year=String(g.raw.period_year||g.raw.due_date?.slice(0,4)||'Bez roku')
+    const currency=g.raw.currency||'CZK'
+    const k=year+' '+currency
+    const row=yearly.get(k)||{year,currency,planned:0,paid:0,count:0}
+    row.count++
+    row.planned+=Math.round(g.plannedTotal*100)
+    row.paid+=Math.round(g.paidTotal*100)
+    yearly.set(k,row)
+  }
   const current = groups.find(g => g.id === selectedId)
   const payee = current?.raw.payee_name
   const terms = current?.raw.payment_terms
@@ -264,7 +278,14 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
       <div className="tile-layout__content" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {error ? <div className="tile-layout__error">{error}</div> : null}
 
-        <ListView settingsKey="LandlordCostsTile.lines"
+        {annual&&<div className="hb-scroll"><table className="generic-type__table" aria-label="Roční přehled výdajů">
+          <caption>Výběr podle roku předpisu bez konceptů, zrušených a archivních skupin</caption>
+          <thead><tr>{['Rok','Měna','Skupiny','Plán','Zaplaceno','Rozdíl'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{Array.from(yearly.entries()).sort().map(([k,r])=><tr key={k}><td>{r.year}</td><td>{r.currency}</td><td>{r.count}</td>
+          {[r.planned,r.paid,r.planned-r.paid].map((n,i)=><td key={i}>{(n/100).toLocaleString('cs-CZ',{minimumFractionDigits:2})}</td>)}</tr>)}</tbody>
+        </table></div>}
+        <ListView settingsKey="LandlordCostsTile.lines" onVisibleRows={limit}
+          toolbarRightSlot={<label><input type="checkbox" checked={annual} onChange={e=>showAnnual(e.target.checked)}/> Roční přehled</label>}
           columns={GROUP_COLUMNS}
           rows={rows}
           filterValue={search}

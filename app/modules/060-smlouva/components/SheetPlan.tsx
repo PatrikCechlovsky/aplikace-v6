@@ -91,12 +91,13 @@ function Icon({
   )
 }
 export default function SheetPlan({
-  id,
+  id, onCount,
   readOnly: lockedView,
   links,
   onActivated,
 }: {
   id: string
+  onCount?:(n:number)=>void
   links?: BillLinks
   readOnly: boolean
   onActivated: () => void
@@ -107,6 +108,7 @@ export default function SheetPlan({
   const [notice, info] = useState('')
   const [revision, load] = useState(0)
   const [query, search] = useState('')
+  const [visibleIds,limitRows]=useState<string[]|null>(null)
   const [ids, pick] = useState<string[]>([])
   const [action, go] = useState('')
   const [focus, show] = useState('')
@@ -131,6 +133,7 @@ export default function SheetPlan({
       }
       const p = data as Plan
       set(p)
+      onCount?.(p.rows.length)
       if (!lockedView && !p.closed && !revision && !p.rows.length) {
         go(p.status === 'draft' && !p.plan_only ? 'activate' : p.status === 'active' ? 'generate' : '')
       }
@@ -142,7 +145,7 @@ export default function SheetPlan({
     return () => {
       live = false
     }
-  }, [id, revision, lockedView])
+  }, [id, revision, lockedView,onCount])
   if (!plan || plan.sheet !== id) return <p role="status">{error || 'Načítám plán…'}</p>
   const p = plan
   const finance=p.finance ?? !p.plan_only
@@ -177,12 +180,13 @@ export default function SheetPlan({
       [month(r.period), r.period, fmt(r.due), r.reason].join(' ').toLowerCase().includes(query.toLowerCase()),
   )
   const eligible = (x: Row) => x.valid && !x.delivery && !x.paid && usable
-  const candidates = available.filter((x) => eligible(x) && x.confirmed === (status === 'approved'))
-  const selected = available.filter((r) => eligible(r) && ids.includes(r.id))
+  const visibleRows=available.filter(r=>!visibleIds||visibleIds.includes(String(r.id)))
+  const candidates = visibleRows.filter((x) => eligible(x) && x.confirmed === (status === 'approved'))
+  const selected = visibleRows.filter((r) => eligible(r) && ids.includes(r.id))
   const draftsOnly = selected.length > 0 && selected.every((r) => !r.confirmed)
   const approvedOnly = selected.length > 0 && selected.every((r) => r.confirmed)
   const allChecked = candidates.length > 0 && candidates.every((r) => ids.includes(r.id))
-  const row = available.find((x) => x.id === focus)
+  const row = visibleRows.find((x) => x.id === focus)
   const review =
     action === 'activate' ? p.rows : action === 'detail' || action === 'edit' ? (row ? [row] : []) : selected
   const changed = action === 'activate'
@@ -637,7 +641,7 @@ export default function SheetPlan({
       ) : (
         <>
           <PaymentList
-            scope="060.plan"
+            scope="060.plan" onVisibleRows={limitRows}
             amounts={status === 'cancelled' ? [] : available}
             checked={selected}
             sums={{
@@ -815,7 +819,7 @@ export default function SheetPlan({
               show(String(r.id))
               enter('detail')
             }}
-            tableWrapperMaxHeight="43vh"
+
             emptyText="Žádné předpisy ve výběru."
           />
         </>

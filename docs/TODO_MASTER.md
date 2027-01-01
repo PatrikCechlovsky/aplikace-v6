@@ -9,6 +9,15 @@ Pravidla:
 
 ---
 
+## 1. 1. 2027 • seznamy a platby
+
+[Souhrn změn od 27. 12. 2026 a návod k filtrům](changelogs/2027-01-01-prehled.md)
+
+- [x] Výška hlavních seznamů plateb a EL, ikona detailu u záložek Vazeb, počet předpisů v plánu EL.
+- [x] Aktivní filtry včetně skrytých sloupců a volitelné zapamatování.
+- [ ] Pojmenované pohledy pro opakované kombinace filtrů.
+- [ ] Ověřit na produkčních účtech přehled smlouvy a roční porovnání výdajů s podklady.
+
 ## 29. 12. 2026 • aktuální stav a další kontrola
 
 [Stav aplikace, EL, plateb a kontrola rozhraní k 29. 12. 2026](changelogs/2026-12-29-EL-platby.md)
@@ -72,7 +81,7 @@ Starší plán doplňuje aktuální kontrolu z 29. 12. 2026. Při rozporu má p�
 ### 2. Nyní – společné tabulky nejprve v platbách a EL
 
 - [ ] Navázat na ListView, ColumnPicker a CommonActions. Nabídnout dostupná pole detailu, vazeb i vypočtené hodnoty podle oprávnění. Volit viditelnost, pořadí, šířku, připnutí a obnovu výchozího nastavení.
-- [ ] Filtry ve sloupcích jako v Google Sheets. Výběr více hodnot, prázdné a vyplněné hodnoty, datum a částka od–do, vymazání filtrů. Později pojmenované pohledy.
+- [x] Filtry ve sloupcích jako v Google Sheets. Výběr více hodnot, prázdné a vyplněné hodnoty, datum a částka od–do, vymazání filtrů.
 - [ ] Ověřit návrh Σ nad hlavičkami uvnitř tabulky. Souhrn zůstane vidět při rolování, zarovnaný se sloupci. Volit sčítané sloupce a režim vypnuto, filtrované, pouze označené nebo automaticky. Vždy ukázat rozsah a počet, při filtrování vyloučit skrytý výběr.
 - [ ] Otestovat více stran, prázdný výběr, dlouhé seznamy a odlišné jednotky. Nesčítat nesrovnatelné hodnoty. Výchozí součty ověřit u plateb, plánů, služeb a vyúčtování, v běžných evidencích ponechat vypnuté.
 - [ ] Ukládat preference zvlášť podle uživatele, místa otevření a mobilu či počítače. V EL skrýt opakující se údaje, ve všech platbách nabídnout celý řetězec vazeb. Po odebrání oprávnění znovu ověřit dostupnost sloupců.
@@ -631,15 +640,15 @@ Navázat na datový model plateb a návrh potvrzení. Cíl: mít průchod „kon
 
 - [ ] **Akce „Přijata platba“ v modulu 080** – přidat workflow pro zápis přijaté platby: datum, částka, měna, VS/poznámka, zdroj platby.
 - [ ] **Automatický výpočet zbývajícího dluhu** – po uložení platby přepočítat stav smlouvy: předepsáno, uhrazeno, zbývá doplatit. Zahrnout i částečné úhrady.
-- [ ] **Kontrolní přehled dluhu** – přidat list/indikátor na úrovni smlouvy: „aktuální dluh“, „po splatnosti“, „přeplatek“.
+- [x] **Kontrolní přehled dluhu** – přidat list/indikátor na úrovni smlouvy: „aktuální dluh“, „po splatnosti“, „přeplatek“.
 
 ### P1 – seskupení služeb a 1 platba (MVP provoz)
 
 - [ ] **080 / skupiny nákladů** – doplnit CRUD workflow pro `landlord_cost_groups` (název, scope, období, stav, splatnost).
 - [ ] **080 / položky skupiny** – doplnit výběr více služeb z `property_services`/`unit_services` a mezisoučet skupiny.
 - [ ] **080 / skutečná platba** – doplnit akci zápisu platby ke skupině (datum, částka, VS, poznámka).
-- [ ] **080 / roční přehled** – doplnit agregaci plán vs zaplaceno vs rozdíl po rocích.
-- [ ] **060 / měsíční předpis celkem** – v detailu smlouvy zobrazit readonly součet `najem_vyse + služby aktivního evidenčního listu` podle data.
+- [x] **080 / roční přehled** – doplnit agregaci plán vs zaplaceno vs rozdíl po rocích.
+- [x] **060 / měsíční předpis celkem** – v detailu smlouvy zobrazit readonly součet `najem_vyse + služby aktivního evidenčního listu` podle data.
 - [ ] **Validace period a split pravidel** – sjednotit pravidla `periodicity`, `billing_periodicity`, `split_to_units` napříč service vrstvou.
 
 ### P1 – potvrzení o platbě

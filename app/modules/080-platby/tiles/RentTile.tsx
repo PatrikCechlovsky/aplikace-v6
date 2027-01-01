@@ -237,6 +237,7 @@ export default function RentTile({
   const [quickMonth, setQuickMonth] = useState('')
   const compact = mobilePayments && quick !== 'table' && !planBill && !unitId && !embedded
   const [opened, open] = useState<string | null>(planBill?.id ?? null)
+  const [visibleIds,limitRows]=useState<string[]|null>(null)
   const [selected, select] = useState<string | null>(null)
   const [sort, sortBy] = useState<ListViewSortState>(null)
 
@@ -457,7 +458,8 @@ export default function RentTile({
       )
     })
 
-  const chosen = rows.find(x=>x.id===selected) ?? (tenantId?rows[0]:undefined)
+  const visibleRows=visibleIds?rows.filter(x=>visibleIds.includes(String(x.id))):rows
+  const chosen = visibleRows.find(x=>x.id===selected) ?? (tenantId?visibleRows[0]:undefined)
   const active = b ?? chosen
   const canPay = !!(editable(active) && active?.confirmed && active.balance > 0)
   const draft = mode === 'edit' && !b?.confirmed
@@ -1129,7 +1131,7 @@ export default function RentTile({
           )}
       </section>
     ) : (
-      <div className={tenantId?"hb-rent hb-tenant-list":"hb-rent"}>
+      <div className={tenantId?"hb-rent hb-tenant-list":!embedded&&!annual?"hb-rent hb-full-list":"hb-rent"}>
         {annual && filterPanel}
         {annual && tableActions}
         {error && <p role="alert">{error}</p>}
@@ -1173,6 +1175,7 @@ export default function RentTile({
               </details>
             ) : null}
 
+            {contractId && board && view==='payments' && !annual && <ContractBalance items={board.bills.filter(x=>x.contract_id===contractId&&!x.archived)}/>}
             {view === 'payments' && !annual && (
               <PaymentList
                 scope={
@@ -1187,6 +1190,7 @@ export default function RentTile({
                           ? 'embedded'
                           : 'payments')
                 }
+                onVisibleRows={limitRows}
                 amounts={bills.filter((x) => x.confirmed && x.valid)}
                 sums={{
                   total: 'total',
@@ -1214,7 +1218,7 @@ export default function RentTile({
                 sort={sort}
                 onSortChange={sortBy}
                 emptyText="Žádné předpisy ve výběru."
-                tableWrapperMaxHeight={tenantId?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":"60vh"}
+                tableWrapperMaxHeight={tenantId?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":undefined}
                 rows={rows.map((x) => ({
                   id: x.id,
                   raw: x,
@@ -1756,4 +1760,15 @@ function AccountPanel({
       )}
     </section>
   )
+}
+
+function ContractBalance({items}:{items:Bill[]}){
+ const valid=items.filter(x=>x.valid&&x.confirmed)
+ const sum=(f:(x:Bill)=>number)=>money(valid.reduce((s,x)=>s+f(x),0))
+ return <div className="hb-contract-balance" role="group" aria-label="Saldo smlouvy">
+ <span>Dluh ke dnešku <b>{sum(x=>x.due&&x.due<=today()?Math.max(0,x.balance):0)}</b></span>
+ <span>Po splatnosti <b>{sum(x=>x.due&&x.due<today()?Math.max(0,x.balance):0)}</b></span>
+ <span>Přeplatek <b>{sum(x=>Math.max(0,-x.balance))}</b></span>
+ {(!valid.length||items.some(x=>!x.valid||!x.confirmed||!x.due))&&<span>Jen platné schválené předpisy · zkontrolujte plán</span>}
+ </div>
 }

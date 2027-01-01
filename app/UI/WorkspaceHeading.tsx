@@ -1,5 +1,6 @@
 'use client'
 import React, { useEffect, useRef, useState } from 'react'
+import { getIcon } from './icons'
 import { createPortal } from 'react-dom'
 
 // Legacy tiles own their headings. Mirror only the outer page title, never nested form titles.
@@ -7,6 +8,7 @@ export default function WorkspaceHeading({ fallback }: { fallback?: string }) {
   const marker = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState({ title: '', help: '', relations: false })
   const [tip, setTip] = useState(false)
+  const [slot,target]=useState<Element|null>(null)
   const [wide, expand] = useState(false)
   useEffect(() => {
     const main = marker.current?.closest('.layout')?.querySelector('main.layout__content')
@@ -22,6 +24,7 @@ export default function WorkspaceHeading({ fallback }: { fallback?: string }) {
       const current = eligible && head ? head : null
       const label = current ? title?.textContent?.trim() || '' : ''
       const help = current?.querySelector('.tile-layout__description')?.textContent?.trim() || ''
+      target(current?.closest('.hb-relations')?.querySelector(':scope > .tile-layout__content > nav.detail-tabs')??null)
       if (previous === current && summary === label + help) return
       previous?.removeAttribute('data-in-toolbar')
       previous = current
@@ -75,7 +78,7 @@ export default function WorkspaceHeading({ fallback }: { fallback?: string }) {
           </button>
         </h1>
       )}
-      {page.relations && (
+      {page.relations && slot && createPortal(
         <button
           type="button"
           className="common-actions__btn hb-expand"
@@ -84,8 +87,8 @@ export default function WorkspaceHeading({ fallback }: { fallback?: string }) {
           aria-label={wide ? 'Vrátit seznam' : 'Zvětšit detail'}
           onClick={() => expand(!wide)}
         >
-          {wide ? '⤡' : '⤢'}
-        </button>
+          {getIcon(wide?'detail-split':'detail-full')}
+        </button>,slot
       )}
       {tip &&
         box &&

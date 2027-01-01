@@ -5,7 +5,7 @@ import ColumnsDrawer from '@/app/UI/ListViewColumnsDrawer'
 import { applyColumnPrefs, loadViewPrefs, saveViewPrefs, type ViewPrefs } from '@/app/lib/services/viewPrefs'
 import { supabase } from '@/app/lib/supabaseClient'
 
-type Bill = { bonus?: { earned: number }; rent: number; services: number; paid: number }
+type Bill = { id?:string; bonus?: { earned: number }; rent: number; services: number; paid: number }
 type Props<T> = ListViewProps<T> & {
   scope: string
   amounts: Bill[]
@@ -21,6 +21,7 @@ export default function PaymentList<T>({
   sums,
   columns,
   toolbarRightSlot,
+  onVisibleRows,
   ...props
 }: Props<T>) {
   const [key, setKey] = useState('')
@@ -52,9 +53,12 @@ export default function PaymentList<T>({
     set(value)
     if (key) void saveViewPrefs(key, value).catch(() => {})
   }
+  const [shown,limit]=useState<string[]|null>(null)
+  const included=(b:Bill,i:number)=>!shown||shown.includes(String(b.id??props.rows[i]?.id))
+  const checkedVisible=checked?.filter(included)
   const mode = prefs.mode || 'auto'
-  const selection = !!checked?.length && (mode === 'auto' || mode === 'checked')
-  const group = selection ? checked! : amounts
+  const selection = !!checkedVisible?.length && (mode === 'auto' || mode === 'checked')
+  const group = selection ? checkedVisible! : amounts.filter(included)
   const visible = mode !== 'off' && (mode !== 'checked' || selection)
   const keys = prefs.totals || Object.keys(sums).filter((k) => !['rent', 'services'].includes(sums[k]))
   const sumsFor = group.reduce<Bill & { total: number; balance: number }>(
@@ -76,6 +80,8 @@ export default function PaymentList<T>({
     <>
       <ListView
         {...props}
+        filterScope={scope}
+        onVisibleRows={React.useCallback((ids:string[]|null)=>{limit(ids);onVisibleRows?.(ids)},[onVisibleRows])}
         columns={visibleColumns.map((c) => {
           const metric = sums[c.key]
           if (!visible || !metric || !keys.includes(c.key)) return c

@@ -82,6 +82,15 @@ export default function EvidenceSheetModal({
   const [replaceOptions, setReplaceOptions] = useState<{ id: string; label: string }[]>([])
   const [attachmentsCount, setAttachmentsCount] = useState(0)
   const [usersCount, setUsersCount] = useState(0)
+  const [planCount,countPlan]=useState<number>()
+  useEffect(()=>{
+    let live=true
+    countPlan(undefined)
+    if(sheetId&&sheetId!=='new')void supabase.rpc('sheet_plan',{p_sheet:sheetId,p_op:'read',p:{}}).then(({data,error})=>{
+      if(live&&!error&&Array.isArray(data?.rows))countPlan(data.rows.length)
+    })
+    return ()=>{live=false}
+  },[sheetId])
   const [servicesCount, setServicesCount] = useState(0)
   const [pendingValue, setPendingValue] = useState<EvidenceSheetFormValue | null>(null)
   const {bonus,setBonus,bonusError,changedBonus,validate,saveBonus,generation,setGeneration,generate} = useSheetBonus(sheetId,sheet)
@@ -406,7 +415,7 @@ export default function EvidenceSheetModal({
             onAttachmentsCountChange: setAttachmentsCount,
             sectionCounts: {
               users: people.pending ? people.pending.ids.length+1 : usersCount,
-              services: servicesCount,
+              services: servicesCount, paymentPlan:planCount,
               attachments: attachmentsCount,
             },
             detailContent: (
@@ -445,7 +454,7 @@ export default function EvidenceSheetModal({
                 onCountChange={setUsersCount}
               />
             ),
-            paymentPlanContent: dirty ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan links={{sheet_number:sheet.sheet_number,tenant_name:tenantLabel ?? undefined,unit_name:unitName ?? undefined,property_name:propertyName ?? undefined,owner_name:landlordName ?? undefined}} key={sheet.id} id={sheet.id} readOnly={archived || sheet.is_archived || (readOnly && sheet.status !== 'archived')} onActivated={()=>{
+            paymentPlanContent: dirty ? <p role="alert">Nejdříve uložte změny evidenčního listu ikonou Uložit. Potom zkontrolujte plán.</p> : <SheetPlan onCount={countPlan} links={{sheet_number:sheet.sheet_number,tenant_name:tenantLabel ?? undefined,unit_name:unitName ?? undefined,property_name:propertyName ?? undefined,owner_name:landlordName ?? undefined}} key={sheet.id} id={sheet.id} readOnly={archived || sheet.is_archived || (readOnly && sheet.status !== 'archived')} onActivated={()=>{
                 setSheet({...sheet,status:'active'})
                 setPendingValue(null)
                 onSheetCreated?.(sheet.id)

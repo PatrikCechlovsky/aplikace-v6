@@ -10,7 +10,8 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import ColumnsDrawer from './ListViewColumnsDrawer'
+import ColumnFilter,{type Rule,cellText,matches,compareCells} from './ColumnFilter'
+import ColumnsDrawer,{prepareFilterPreference} from './ListViewColumnsDrawer'
 import {applyColumnPrefs,loadViewPrefs,saveViewPrefs,type ViewPrefs} from '@/app/lib/services/viewPrefs'
 import { getIcon, type IconKey } from '@/app/UI/icons'
 import '@/app/styles/components/ListView.css'
@@ -42,7 +43,11 @@ export type ListViewRow<TData = any> = {
   raw?: TData
 }
 
+type FilterMemory={rules:Rule[];remember:boolean;sort:ListViewSortState;top:number;left:number}
+const tableMemory=new Map<string,FilterMemory>()
 export type ListViewProps<TData = any> = {
+  filterScope?:string
+  onVisibleRows?:(ids:string[]|null)=>void
   settingsKey?: string
   columns: ListViewColumn[]
   rows: ListViewRow<TData>[]
@@ -119,7 +124,7 @@ function sortIndicator(current: ListViewSortState | undefined, key: string): str
 export default function ListView<TData = any>({
   settingsKey,
   columns: base,
-  rows,
+  rows:inputRows, filterScope,onVisibleRows,
   filterPlaceholder = 'Hledat podle názvu, kódu nebo popisu...',
   filterValue,
   onFilterChange,
@@ -146,7 +151,7 @@ export default function ListView<TData = any>({
   const [exporting,working]=useState(false)
   const [prefs,setPrefs]=useState<ViewPrefs>({})
   const [issueId,setIssueId]=useState<string|number|null>(null)
-  const issues=issueId===null ? undefined : rows.find(row=>row.id===issueId)?.missing
+
   const [drawer,open]=useState(false)
   const managed=!!settingsKey && !onColumnSettings && base.length>1
   const edited=useRef(false)
@@ -167,6 +172,64 @@ export default function ListView<TData = any>({
   if(managed){
     onColumnSettings=()=>open(true)
     onColumnResize??=(key,width)=>save({...prefs,colWidths:{...prefs.colWidths,[key]:width}})
+  }
+  const wrapper=useRef<HTMLDivElement>(null)
+  const [panel,showPanel]=useState<string|null>(null)
+  const [memory,update]=useState<FilterMemory>({rules:[],remember:false,sort:null,top:0,left:0})
+  const [identity,identify]=useState('')
+  const tableKey=filterScope||settingsKey||base[0]?.key
+  const [storageError,failed]=useState(false)
+  const restored=useRef(false)
+  useEffect(()=>{
+    const shell=wrapper.current?.closest<HTMLElement>('[data-view-user]')
+    const user=shell?.dataset.viewUser
+    const key=user&&tableKey?JSON.stringify(['hb.filters.1',user,shell?.dataset.viewTile||location.pathname,tableKey,window.innerWidth<=768?'mobile':'desktop']):''
+    identify(key)
+    restored.current=false
+    let current=tableMemory.get(key)
+    if(!current&&key)try{
+      const data=JSON.parse(localStorage.getItem(key)||'null')
+      if(data&&Array.isArray(data.rules))current={rules:data.rules,sort:data.sort,remember:true,top:0,left:0}
+    }catch{failed(true)}
+    const initial=current||{rules:[],remember:false,sort:null,top:0,left:0}
+    if(key)tableMemory.set(key,initial)
+    update(initial)
+  },[tableKey])
+  const rules=memory.rules
+  function saveTable(patch:Partial<FilterMemory>){
+    const next={...memory,...patch}
+    update(next)
+    if(!identity)return
+    tableMemory.set(identity,next)
+    try{
+      if(next.remember)localStorage.setItem(identity,JSON.stringify({rules:next.rules,sort:next.sort}))
+      else localStorage.removeItem(identity)
+      failed(false)
+    }catch{failed(true)}
+  }
+  function applyRules(next:Rule[]){
+    saveTable({rules:next,top:0})
+    if(wrapper.current)wrapper.current.scrollTop=0
+    showPanel(null)
+  }
+  const filtered=rules.length?inputRows.filter(r=>rules.every(rule=>matches(rule,cellText(r.data[rule.key])))):inputRows
+  const localSort=memory.sort
+  const rows=localSort?[...filtered].sort((a,b)=>(localSort.dir==='asc'?1:-1)*compareCells(cellText(a.data[localSort.key]),cellText(b.data[localSort.key]))):filtered
+  const visibleIds=rules.length?JSON.stringify(rows.map(r=>String(r.id))):''
+  useEffect(()=>{onVisibleRows?.(visibleIds?JSON.parse(visibleIds):null)},[visibleIds,onVisibleRows])
+  useEffect(()=>{
+    const el=wrapper.current
+    if(!identity||!el||!rows.length||restored.current)return
+    restored.current=true
+    el.scrollTop=memory.top
+    el.scrollLeft=memory.left
+  },[identity,rows.length,memory])
+  const issues=issueId===null ? undefined : rows.find(row=>row.id===issueId)?.missing
+  const column=panel?columns.find(c=>c.key===panel)||rules.find(r=>r.key===panel):undefined
+  const remember=(enabled:boolean)=>saveTable({remember:enabled})
+  function sortColumn(next:ListViewSortState){
+    if(onSortChange)onSortChange(next)
+    saveTable({sort:onSortChange?null:next})
   }
   const tableWrapperStyle = typeof tableWrapperMaxHeight !== 'undefined'
     ? { maxHeight: typeof tableWrapperMaxHeight === 'number' ? `${tableWrapperMaxHeight}px` : tableWrapperMaxHeight }
@@ -219,6 +282,11 @@ export default function ListView<TData = any>({
     <div className={listViewClassName}>
       <div className="listview__toolbar">
         <div className="listview__toolbar-left">
+          {!!rules.length&&<div className="hb-active-filters">
+            <button type="button" onClick={()=>showPanel('')}>Filtry ({rules.length}) · {rows.length} z {inputRows.length}</button>
+            <button type="button" title="Zrušit všechny filtry sloupců" aria-label="Zrušit všechny filtry sloupců" onClick={()=>applyRules([])}>{getIcon('close')}</button>
+          </div>}
+          {storageError&&<span role="alert">Filtry se nepodařilo uložit.</span>}
           {toolbarLeftSlot ?? <input
             type="text"
             className="generic-type__filter-input"
@@ -231,7 +299,7 @@ export default function ListView<TData = any>({
             <button
               type="button"
               className="listview__columns-btn"
-              onClick={onColumnSettings}
+              onClick={()=>{prepareFilterPreference?.(identity?{enabled:memory.remember,change:remember}:undefined);onColumnSettings?.()}}
               title={columnSettingsAriaLabel}
               aria-label={columnSettingsAriaLabel}
             >
@@ -271,14 +339,19 @@ export default function ListView<TData = any>({
         <button type="button" className="common-actions__btn" aria-label="Zavřít upozornění" onClick={()=>setIssueId(null)}>×</button>
         {' Doplnit – '+issues.join(', ')}
       </div>}
-      <div className="listview__table-wrapper" style={tableWrapperStyle}>
+      {panel!==null&&<ColumnFilter key={panel} column={column?{key:column.key,label:column.label}:undefined} rules={rules} close={()=>showPanel(null)}
+        choose={showPanel} apply={applyRules} sort={sortColumn} canRemember={!!identity} remember={memory.remember} toggle={remember}
+        items={column?inputRows.filter(r=>rules.every(rule=>rule.key===column.key||matches(rule,cellText(r.data[rule.key])))).map(r=>cellText(r.data[column.key])):[]}/>}
+      <div className="listview__table-wrapper" style={tableWrapperStyle} ref={wrapper} onScroll={e=>{
+        if(identity){const entry=tableMemory.get(identity);if(entry){entry.top=e.currentTarget.scrollTop;entry.left=e.currentTarget.scrollLeft}}
+      }}>
         <table className="generic-type__table" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr>
               {columns.map((col) => {
                 const alignClass = getAlignClass(col.align)
-                const canSort = !!col.sortable && typeof onSortChange === 'function'
-                const indicator = canSort ? sortIndicator(sort ?? undefined, col.key) : ''
+                const canSort = col.key!=='select' && !!col.label && col.sortable!==false
+                const indicator = canSort ? sortIndicator(localSort ?? sort ?? undefined, col.key) : ''
                 const canResize = typeof onColumnResize === 'function' && (col.resizable ?? true)
 
                 return (
@@ -294,11 +367,13 @@ export default function ListView<TData = any>({
                     }}
                     onClick={() => {
                       if (!canSort) return
-                      onSortChange?.(nextSortState(sort ?? undefined, col.key))
+                      sortColumn(nextSortState(localSort ?? sort ?? undefined, col.key))
                     }}
                     title={canSort ? 'Klik: A–Z → Z–A → bez řazení' : undefined}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {col.key!=='select'&&!!col.label&&<button type="button" className="hb-filter-trigger" aria-pressed={rules.some(r=>r.key===col.key)}
+                      title={'Filtr – '+col.label} aria-label={'Filtr – '+col.label} onClick={e=>{e.stopPropagation();showPanel(col.key)}}>{getIcon('column-filter')}</button>}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                       <span>{col.headerContent ?? col.label}</span>
                       {indicator ? <span aria-hidden="true">{indicator}</span> : null}
                     </span>

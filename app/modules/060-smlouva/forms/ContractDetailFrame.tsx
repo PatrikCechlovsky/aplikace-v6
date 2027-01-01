@@ -274,19 +274,20 @@ export default function ContractDetailFrame({
 
       try {
         const rows = await listEvidenceSheets(contractId, false)
-        const today = new Date().toISOString().split('T')[0]
+        const today = new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'})
 
         const published = rows
-          .filter((row) => row.status !== 'draft' && row.status !== 'archived')
+          .filter(row => row.status==='active' && !row.is_archived)
           .sort((a, b) => b.sheet_number - a.sheet_number)
 
         const active = published
           .filter((row) => !!row.valid_from && row.valid_from <= today && (!row.valid_to || row.valid_to >= today))[0]
 
-        const selected = active ?? published[0] ?? null
+        const selected = active
 
         const servicesTotal = selected?.services_total ?? null
-        const total = selected?.total_amount ?? formValue.najemVyse ?? null
+        const total = formValue.najemVyse==null ? null :
+          (Math.round(Number(formValue.najemVyse)*100)+Math.round(Number(servicesTotal??0)*100))/100
 
         if (mounted) {
           setServicesTotalOverride(servicesTotal !== null ? Number(servicesTotal) : null)
@@ -296,7 +297,7 @@ export default function ContractDetailFrame({
         logger.error('Failed to load monthly payment total from evidence sheets', err)
         if (mounted) {
           setServicesTotalOverride(null)
-          setMonthlyPaymentTotalOverride(formValue.najemVyse ?? null)
+          setMonthlyPaymentTotalOverride(null)
         }
       }
     }

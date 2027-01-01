@@ -50,6 +50,7 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
   const [period, month] = useState('')
   const [states, filter] = useState<string[]>([])
   const [direction, choose] = useState('')
+  const [visibleIds,limit]=useState<string[]|null>(null)
   const [focus, show] = useState('')
   const [currency, denom] = useState('CZK')
   const [year, pick] = useState(String(new Date().getFullYear()))
@@ -244,7 +245,8 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
       </section>
     )
   }
-  const detail = shown.find((r) => r.id === focus) ?? (related?shown[0]:undefined)
+  const visible=visibleIds?shown.filter(r=>visibleIds.includes(r.id)):shown
+  const detail = visible.find((r) => r.id === focus) ?? (related?visible[0]:undefined)
   if (detail && !related)
     return (
       <section className="hb-rent">
@@ -271,9 +273,9 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
       </section>
     )
   return (
-    <section className={related?"hb-rent hb-tenant-list":"hb-rent"}>
+    <section className={related?"hb-rent hb-tenant-list":"hb-rent hb-full-list"}>
       {partial&&<p role="alert">Neúplný přehled. Nelze načíst {partial}. <button type="button" onClick={()=>refresh(n=>n+1)}>Obnovit</button></p>}
-      <ListView settingsKey="PaymentOverview.lines"
+      <ListView settingsKey="PaymentOverview.lines" onVisibleRows={limit}
         selectedId={detail?.id} onRowClick={related?r=>show(String(r.id)):undefined}
         tableWrapperMaxHeight={related?'calc(var(--table-row-h,40px)*5 + 44px)':undefined}
         filterValue={query}

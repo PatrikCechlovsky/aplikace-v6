@@ -96,9 +96,10 @@ export default function EvidenceIndex(props: Props) {
   const [error, warn] = useState('')
   const [query, search] = useState('')
   const [archive, include] = useState(false)
-  const [state, choose] = useState('')
+
   const [year, period] = useState('')
   const [onlyIncomplete, missing] = useState(false)
+  const [visibleIds,limit]=useState<string[]|null>(null)
   const [selected, select] = useState('')
   const [detail, open] = useState<Entry>()
   const [edit, change] = useState(false)
@@ -220,7 +221,7 @@ export default function EvidenceIndex(props: Props) {
     })
     .filter(
       ({ data, raw: e }) =>
-        (!state || state === data.Stav) &&
+
         (!year ||
           ((!e.valid_from || e.valid_from <= year + '-12-31') &&
             (!e.valid_to || e.valid_to >= year + '-01-01'))) &&
@@ -233,20 +234,36 @@ export default function EvidenceIndex(props: Props) {
         String(a.data[sort.key]).localeCompare(String(b.data[sort.key]), 'cs', { numeric: true }) *
         (sort.dir === 'asc' ? 1 : -1),
     )
-  const focus = filtered.find(r => r.id === selected) ?? (embedded ? filtered[0] : undefined)
+  const visible=visibleIds?filtered.filter(r=>visibleIds.includes(String(r.id))):filtered
+  const focus = visible.find(r => r.id === selected) ?? (embedded ? visible[0] : undefined)
   const current = focus?.raw
   return (
-    <section className={embedded ? "hb-rent hb-tenant-list" : "hb-rent"}>
-      {!embedded && <h2>Přehled evidenčních listů</h2>}
+    <section className={embedded ? "hb-rent hb-tenant-list" : "hb-rent hb-full-list"}>
+
       {error && <p role="alert">{error}</p>}
-      <details className="hb-filter" open={!embedded}><summary hidden={!embedded}>Filtry EL</summary>
-      <div className="hb-tools">
-        <select aria-label="Stav EL" value={state} onChange={(e) => choose(e.target.value)}>
-          <option value="">Všechny stavy</option>
-          {Array.from(new Set(rows.map(evidenceStatus))).map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
+      <ListView
+        filterScope="060.evidence.index" onVisibleRows={limit}
+        columns={applyColumnPrefs(columns, prefs)}
+        filterValue={query}
+        onFilterChange={search}
+        filterPlaceholder="Smlouva, nájemník, jednotka…"
+        showArchived={archive}
+        onShowArchivedChange={(v) => {
+          include(v)
+          select('')
+
+        }}
+        showArchivedLabel="Zobrazit archivní"
+        selectedId={current?.id}
+        onRowClick={(r) => select(String(r.id))}
+        onRowDoubleClick={(r) => open(r.raw)}
+        onColumnSettings={() => drawer(true)}
+        sort={sort}
+        onSortChange={order}
+        tableWrapperMaxHeight={embedded?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":undefined}
+        emptyText={busy ? 'Načítám…' : 'Žádné evidenční listy ve výběru.'}
+        toolbarRightSlot={
+          <div className="common-actions">
         <select aria-label="Rok plánu" value={year} onChange={(e) => period(e.target.value)}>
           <option value="">Celá platnost</option>
           {Array.from(
@@ -268,30 +285,7 @@ export default function EvidenceIndex(props: Props) {
           <input type="checkbox" checked={onlyIncomplete} onChange={(e) => missing(e.target.checked)} />{' '}
           Neúplný plán
         </label>
-      </div>
-      </details>
-      <ListView
-        columns={applyColumnPrefs(columns, prefs)}
-        filterValue={query}
-        onFilterChange={search}
-        filterPlaceholder="Smlouva, nájemník, jednotka…"
-        showArchived={archive}
-        onShowArchivedChange={(v) => {
-          include(v)
-          select('')
-          choose('')
-        }}
-        showArchivedLabel="Zobrazit archivní"
-        selectedId={current?.id}
-        onRowClick={(r) => select(String(r.id))}
-        onRowDoubleClick={(r) => open(r.raw)}
-        onColumnSettings={() => drawer(true)}
-        sort={sort}
-        onSortChange={order}
-        tableWrapperMaxHeight={embedded?"calc(var(--table-header-h) + var(--table-row-h) * 5 + 2px)":"55vh"}
-        emptyText={busy ? 'Načítám…' : 'Žádné evidenční listy ve výběru.'}
-        toolbarRightSlot={
-          <div className="common-actions">
+
             <button
               type="button"
               className="common-actions__btn"

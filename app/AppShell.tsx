@@ -4,6 +4,7 @@
 
 'use client'
 
+import { getIcon } from './UI/icons'
 import WorkspaceHeading from './UI/WorkspaceHeading'
 import './styles/components/Workspace.css'
 import './styles/components/AppShell.css'
@@ -1412,7 +1413,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="layout" data-rail={isAuthenticated && !smallScreen && menuLayout==="sidebar"?rail:"full"} data-phone-menu={phoneMenu}>
+    <div className="layout" data-view-user={user?.id} data-view-tile={activeSelection?.tileId} data-rail={isAuthenticated && !smallScreen && menuLayout==="sidebar"?rail:"full"} data-phone-menu={phoneMenu}>
       {smallScreen && isAuthenticated && (
         <nav className="hb-phone-nav" aria-label="Rychlá navigace">
           <button type="button" aria-expanded={phoneMenu} onClick={() => setPhoneMenu(v => !v)}>{phoneMenu ? 'Zavřít menu' : '☰ Menu'}</button>
@@ -1437,7 +1438,7 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
       <header className="layout__topbar">
         <div className="layout__topbar-inner">
           <div className="layout__topbar-left">
-            {isAuthenticated && !smallScreen && menuLayout==='sidebar' && <button className="common-actions__btn" type="button" title={railLabel} aria-label={railLabel} onClick={cycleRail}>☰</button>}
+            {isAuthenticated && !smallScreen && menuLayout==='sidebar' && <button className="common-actions__btn" type="button" title={railLabel} aria-label={railLabel} onClick={cycleRail}>{getIcon('menu')}</button>}
             {menuLayout === 'top' && <HomeButton disabled={!isAuthenticated} onClick={handleHomeClick} />}
             <Breadcrumbs disabled={!isAuthenticated} segments={getBreadcrumbSegments()} />
           </div>

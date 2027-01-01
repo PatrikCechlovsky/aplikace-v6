@@ -60,6 +60,14 @@ const data = {
     aliasesCZ: ["přidat","nový"],
     aliasesEN: ["add","new"]
   },
+  "address-book": {
+    emoji: "📇",
+    nameCZ: "Subjekty",
+    nameEN: "Address Book",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Subjekty"],
+    aliasesEN: ["address-book"]
+  },
   "apartment": {
     emoji: "🏘️",
     nameCZ: "Byt",
@@ -508,6 +516,14 @@ const data = {
     aliasesCZ: ["nastavení","mechanismus"],
     aliasesEN: ["settings","gear"]
   },
+  "column-filter": {
+    emoji: "▼",
+    nameCZ: "Filtrovat sloupec",
+    nameEN: "Column Filter",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Filtrovat sloupec"],
+    aliasesEN: ["column-filter"]
+  },
   "columns": {
     emoji: "📑",
     nameCZ: "Sloupce",
@@ -532,6 +548,14 @@ const data = {
     aliasesCZ: ["poznámka"],
     aliasesEN: ["note"]
   },
+  "communication": {
+    emoji: "💬",
+    nameCZ: "Komunikace",
+    nameEN: "Communication",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Komunikace"],
+    aliasesEN: ["communication"]
+  },
   "compass": {
     emoji: "🧭",
     nameCZ: "Kompas",
@@ -539,6 +563,14 @@ const data = {
     category: "MAP / GEO",
     aliasesCZ: ["směr","orientace"],
     aliasesEN: ["direction","navigation"]
+  },
+  "contract": {
+    emoji: "📜",
+    nameCZ: "Smlouva",
+    nameEN: "Contract",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Smlouva"],
+    aliasesEN: ["contract"]
   },
   "couch": {
     emoji: "🛋️",
@@ -563,6 +595,14 @@ const data = {
     category: "E-COMMERCE / FINANCE",
     aliasesCZ: ["platební karta"],
     aliasesEN: ["payment card"]
+  },
+  "cube": {
+    emoji: "📦",
+    nameCZ: "Objekt",
+    nameEN: "Cube",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Objekt"],
+    aliasesEN: ["cube"]
   },
   "dashboard": {
     emoji: "📊",
@@ -603,6 +643,22 @@ const data = {
     category: "CRUD / ACTIONS",
     aliasesCZ: ["zobrazit","náhled"],
     aliasesEN: ["view","preview"]
+  },
+  "detail-full": {
+    emoji: "🔎",
+    nameCZ: "Zvětšit detail",
+    nameEN: "Detail Full",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Zvětšit detail"],
+    aliasesEN: ["detail-full"]
+  },
+  "detail-split": {
+    emoji: "🪟",
+    nameCZ: "Vrátit seznam",
+    nameEN: "Detail Split",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Vrátit seznam"],
+    aliasesEN: ["detail-split"]
   },
   "discount": {
     emoji: "🏷️",
@@ -675,6 +731,14 @@ const data = {
     category: "COMMUNICATION",
     aliasesCZ: ["pošta","elektronická pošta"],
     aliasesEN: ["mail","electronic mail"]
+  },
+  "energy": {
+    emoji: "⚡",
+    nameCZ: "Energie",
+    nameEN: "Energy",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Energie"],
+    aliasesEN: ["energy"]
   },
   "error": {
     emoji: "❌",
@@ -916,6 +980,14 @@ const data = {
     aliasesCZ: ["příchozí","přijaté"],
     aliasesEN: ["received","incoming"]
   },
+  "industry": {
+    emoji: "🏭",
+    nameCZ: "Průmysl",
+    nameEN: "Industry",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Průmysl"],
+    aliasesEN: ["industry"]
+  },
   "info": {
     emoji: "ℹ️",
     nameCZ: "Informace",
@@ -972,6 +1044,14 @@ const data = {
     aliasesCZ: ["vaření","sporák"],
     aliasesEN: ["cooking","stove"]
   },
+  "landmark": {
+    emoji: "🏛️",
+    nameCZ: "Instituce",
+    nameEN: "Landmark",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Instituce"],
+    aliasesEN: ["landmark"]
+  },
   "language": {
     emoji: "🗣️",
     nameCZ: "Jazyk",
@@ -987,6 +1067,14 @@ const data = {
     category: "MISC",
     aliasesCZ: ["počítač","PC"],
     aliasesEN: ["computer","PC"]
+  },
+  "layout": {
+    emoji: "🗂️",
+    nameCZ: "Rozložení",
+    nameEN: "Layout",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Rozložení"],
+    aliasesEN: ["layout"]
   },
   "leaf": {
     emoji: "🍃",
@@ -1628,6 +1716,14 @@ const data = {
     aliasesCZ: ["koupelna","hygiena"],
     aliasesEN: ["bathroom","hygiene"]
   },
+  "smile": {
+    emoji: "🙂",
+    nameCZ: "Osoba",
+    nameEN: "Smile",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Osoba"],
+    aliasesEN: ["smile"]
+  },
   "snow": {
     emoji: "❄️",
     nameCZ: "Sníh",
@@ -1953,6 +2049,14 @@ const data = {
     category: "ZÁKLAD / NAV",
     aliasesCZ: ["osoba","účet"],
     aliasesEN: ["person","account"]
+  },
+  "user-tie": {
+    emoji: "👔",
+    nameCZ: "Podnikatel",
+    nameEN: "User Tie",
+    category: "ZÁKLAD / NAV",
+    aliasesCZ: ["Podnikatel"],
+    aliasesEN: ["user-tie"]
   },
   "users": {
     emoji: "👥",

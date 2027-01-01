@@ -2,6 +2,8 @@
 
 ## Vzor pro další vývoj
 
+- Od 1. 1. 2027 používat [filtry společné tabulky](changelogs/2027-01-01-prehled.md). Ikony vybírat z ikons.md. Zvětšení detailu ve Vazbách patří vpravo vedle posuvných záložek. Detail vždy zůstává dostupný.
+
 - Stránku stavět pomocí TileLayout nebo stejné struktury s tile-layout__header, tile-layout__title, volitelným tile-layout__description a tile-layout__content. WorkspaceHeading zobrazuje název v liště akcí a nápovědu po najetí, zaměření klávesnicí i klepnutí. Dlouhé názvy se zkrátí. Pro obrazovky bez standardního záhlaví používá název z navigace.
 - Akce celé stránky patří do CommonActions, akce seznamu do lišty ListView. Ikony mají přístupný název a popisek. Zobrazení popisku nesmí měnit rozměry tlačítka. Filtry patří k seznamu.
 - Formuláře využívají detail-form__grid a detail-form__field. Základ jsou dva sloupce, na úzkém displeji jeden. Hustota určuje velikost řádků a písma. Okraje stránky jsou 8 a 12 px. Pro záložky používat DetailTabs a uvádět počty u seznamů. Na úzké obrazovce se záložky posouvají vodorovně.

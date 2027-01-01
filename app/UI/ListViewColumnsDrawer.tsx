@@ -17,6 +17,12 @@ export type ColumnsDrawerValue = {
   hidden: string[]
 }
 
+type FilterPreference={enabled:boolean;change:(enabled:boolean)=>void}
+let pending: FilterPreference | undefined
+export function prepareFilterPreference(value?:FilterPreference) {
+  pending=value
+  setTimeout(()=>{if(pending===value)pending=undefined},1000)
+}
 type Props = {
   open: boolean
   title?: string
@@ -161,6 +167,11 @@ export default function ListViewColumnsDrawer({
   // 6) RENDER
   // =====================
 
+  const [filterSetting,offer]=useState<FilterPreference>()
+  useEffect(()=>{
+    if(open&&pending){offer(pending);pending=undefined}
+    if(!open)offer(undefined)
+  },[open])
   if (!open) return null
 
   return (
@@ -171,6 +182,8 @@ export default function ListViewColumnsDrawer({
           <button type="button" className="lvcols__close" onClick={onClose} aria-label="Zavřít">✕</button>
         </div>
 
+        {filterSetting&&<label className="lvcols__search"><input type="checkbox" checked={filterSetting.enabled}
+          onChange={e=>{const enabled=e.target.checked;filterSetting.change(enabled);offer({...filterSetting,enabled})}}/> Pamatovat filtry</label>}
         <div className="lvcols__search">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Hledat sloupec…" />
         </div>

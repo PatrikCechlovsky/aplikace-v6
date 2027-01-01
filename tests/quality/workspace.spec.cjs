@@ -11,7 +11,7 @@ test('Vazby • lišta, nápověda, zvětšení, tři hustoty a telefon', async 
  <main class="layout__content"><div class="tile-layout hb-relations"><div class="tile-layout__header">
  <h1 class="tile-layout__title">Vazby – dlouhý název nemovitosti a jednotky</h1>
  <p class="tile-layout__description">Popis vazeb</p></div><div class="tile-layout__content">
- <nav>Jednotky (1)</nav><div class="relation-pane"><div class="relation-pane__list">Seznam</div>
+ <nav class="detail-tabs">Jednotky (1)</nav><div class="relation-pane"><div class="relation-pane__list">Seznam</div>
  <div class="relation-pane__detail">Formulář</div></div></div></div></main></div>`)
   for (const name of [
     'Workspace',
@@ -39,7 +39,7 @@ test('Vazby • lišta, nápověda, zvětšení, tři hustoty a telefon', async 
     content:
       '(function(exports,require){' +
       js +
-      '\nReactDOM.createRoot(document.getElementById("mount")).render(React.createElement(exports.default))})({},n=>n==="react"?React:ReactDOM)',
+      '\nReactDOM.createRoot(document.getElementById("mount")).render(React.createElement(exports.default))})({},n=>n==="react"?React:n.includes("icons")?{getIcon:k=>k}:ReactDOM)',
   })
   const title = page.locator('.hb-heading h1 button')
   await expect(title).toBeVisible()

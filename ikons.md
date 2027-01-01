@@ -445,6 +445,19 @@
 | ❓ | `help` | Nápověda | Help | pomoc, asistence | support, assistance |
 | ℹ️ | `info` | Informace | Info | údaj, poznámka | information, note |
 | 🔍 | `search` | Hledat | Search | vyhledávání, najít | find, lookup |
+| ▼ | `column-filter` | Filtrovat sloupec | Column Filter | Filtrovat sloupec | column-filter |
+| 🔎 | `detail-full` | Zvětšit detail | Detail Full | Zvětšit detail | detail-full |
+| 🪟 | `detail-split` | Vrátit seznam | Detail Split | Vrátit seznam | detail-split |
+| 📜 | `contract` | Smlouva | Contract | Smlouva | contract |
+| 📇 | `address-book` | Subjekty | Address Book | Subjekty | address-book |
+| 💬 | `communication` | Komunikace | Communication | Komunikace | communication |
+| 🏛️ | `landmark` | Instituce | Landmark | Instituce | landmark |
+| ⚡ | `energy` | Energie | Energy | Energie | energy |
+| 🏭 | `industry` | Průmysl | Industry | Průmysl | industry |
+| 🗂️ | `layout` | Rozložení | Layout | Rozložení | layout |
+| 📦 | `cube` | Objekt | Cube | Objekt | cube |
+| 🙂 | `smile` | Osoba | Smile | Osoba | smile |
+| 👔 | `user-tie` | Podnikatel | User Tie | Podnikatel | user-tie |
 | 🔍 | `filter` | Filtr | Filter | třídění, filtrování | sort, sieve |
 | ▶️ | `chevron-right` | Šipka vpravo | Chevron right | doprava, další | right arrow, next |
 | ◀️ | `chevron-left` | Šipka vlevo | Chevron left | doleva, zpět | left arrow, back |
