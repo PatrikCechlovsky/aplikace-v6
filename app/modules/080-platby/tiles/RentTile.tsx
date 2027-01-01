@@ -362,7 +362,7 @@ export default function RentTile({
       (!minimum || b.rent + b.services - (b.bonus?.earned || 0) >= Number(minimum)) &&
       (!maximum || b.rent + b.services - (b.bonus?.earned || 0) <= Number(maximum)) &&
       (annual ? b.period.startsWith(year + '-') : time.startsWith('year:') ? b.period.startsWith(time.slice(5)+'-') : b.period.startsWith(month)) &&
-      (!time || time.startsWith('year:') ||
+      (annual || !time || time.startsWith('year:') ||
         (time === 'past'
           ? b.period.slice(0, 7) < thisMonth
           : time === 'future'
@@ -495,8 +495,7 @@ export default function RentTile({
         break
       case 'rentYear':
       case 'rentList':
-        toggle(!annual)
-        setTime('')
+        toggle(action === 'rentYear')
         break
     }
   }
@@ -600,7 +599,7 @@ export default function RentTile({
     </section>
   }
   const tableActions = (
-    <div className="common-actions" aria-label="Akce předpisů">
+    <div className={annual ? "common-actions hb-annual-actions" : "common-actions"} aria-label="Akce předpisů">
       {!annual && (
         <>
           {tenantId && <label><input type="checkbox" checked={future} onChange={e=>{showFuture(e.target.checked);setTime('');period('');if(filter==='Budoucí') choose('')}}/> Zobrazit budoucí</label>}
@@ -629,12 +628,9 @@ export default function RentTile({
           )}
         </>
       )}
-      <RentIcon
-        icon={annual ? 'list' : 'calendar'}
-        label={annual ? 'Seznam' : 'Roční přehled'}
-        onClick={() => run(annual ? 'rentList' : 'rentYear')}
-      />
+      {!annual && <RentIcon icon="calendar" label="Roční přehled" onClick={() => run('rentYear')} />}
       <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
+      {annual && <RentIcon icon="close" label="Zavřít roční přehled" onClick={() => run('rentList')} />}
     </div>
   )
   const related=list.find(c=>c.id===relation)||list[0]
@@ -1154,8 +1150,8 @@ export default function RentTile({
       </section>
     ) : (
       <div className={tenantId?"hb-rent hb-tenant-list":!embedded&&!annual?"hb-rent hb-full-list":"hb-rent"}>
-        {annual && filterPanel}
         {annual && tableActions}
+        {annual && filterPanel}
         {error && <p role="alert">{error}</p>}
         {!board && !error && 'Načítám…'}
         {board && (

@@ -214,3 +214,10 @@
 .hb-credit-review {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;border-radius:12px;background:color-mix(in srgb,#edaa24 13%,transparent)}
 .hb-credit-review button {justify-content:space-between;text-align:left;overflow-wrap:anywhere}
 .hb-quick input[type=month]{box-sizing:border-box;max-width:100%}
+.hb-rent > .hb-annual-actions {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--color-surface, white);
+  justify-content: flex-end;
+}
