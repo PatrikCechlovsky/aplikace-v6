@@ -813,14 +813,14 @@ export default function UnitsTile({
             Seznam všech jednotek. Můžeš filtrovat, řadit a spravovat jednotky.
           </p>
         </div>
-        {error && <div style={{ padding: '0 1.5rem 0.5rem', color: 'crimson' }}>{error}</div>}
+        {error && <div style={{ padding: '0 1.5rem 0.5rem', color: 'crimson' }}>{error} <button type="button" onClick={()=>void fetchUnits()}>Zkusit znovu</button></div>}
         {loading ? (
           <div className="tile-layout__content">
             <SkeletonTable rows={8} columns={columns.length} />
           </div>
         ) : (
           <div className="tile-layout__content">
-            <ListView
+            <ListView onReturn={fetchUnits}
               columns={columns}
               rows={viewRows}
               filterValue={filterInput}

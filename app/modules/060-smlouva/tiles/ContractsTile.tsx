@@ -770,7 +770,7 @@ export default function ContractsTile({
   }
 
   if (error && viewMode === 'list') {
-    return <div className="tile-layout__error">{error}</div>
+    return <div className="tile-layout__error">{error} <button type="button" onClick={()=>reload(n=>n+1)}>Zkusit znovu</button></div>
   }
 
   if (viewMode === 'attachments-manager' && attachmentsManagerContractId) {
@@ -893,7 +893,7 @@ export default function ContractsTile({
       </div>
 
       <div className="tile-layout__content">
-        <ListView
+        <ListView onReturn={() => reload(n => n + 1)}
           columns={columns}
           rows={rows}
           filterValue={filterInput}

@@ -241,13 +241,12 @@ export default function EvidenceIndex(props: Props) {
   return (
     <section className={embedded ? "hb-rent hb-tenant-list" : "hb-rent hb-full-list"}>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error} <button type="button" onClick={()=>reload(n=>n+1)}>Zkusit znovu</button></p>}
       {ListActions && !embedded && <ListActions actions={{
         view: current ? () => open(current) : undefined,
-        rentReload: () => reload(n => n + 1),
         close: onCloseList,
       }}/>}
-      <ListView
+      <ListView onReturn={embedded || busy ? undefined : () => reload(n => n + 1)}
         filterScope="060.evidence.index" onVisibleRows={limit}
         columns={applyColumnPrefs(columns, prefs)}
         filterValue={query}

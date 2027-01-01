@@ -27,3 +27,9 @@ Pro hodnoty zobrazené v tabulce patří filtry do záhlaví. Samostatné panely
 ## Společné akce hlavních seznamů
 
 AppShell předává ListActions hlavním přehledům v Platbách a přehledu evidenčních listů. Nabídka se mění podle výběru řádku a oprávnění. Ve Všech platbách vybere řádek jedno kliknutí, detail otevře oko, dvojklik nebo odkaz na období. V ročním přehledu předpisů vrací křížek do seznamu.
+
+## Obnova seznamů po návratu
+
+V hlavním přehledu předpisů načíst po zápisu aktuální data. Při návratu z detailu zachovat hledání, řazení, sloupcové filtry a pozici tabulky v rámci otevřené aplikace. Když uhrazený řádek přestane vyhovovat filtru, vybrat další viditelný podle původního pořadí, na konci předchozí. V prázdném výběru žádný řádek neoznačovat. Po chybě načtení umožnit zopakovat čtení bez opakování zápisu.
+
+ListView přijímá onReturn pro opětovné načtení po návratu do aplikace. Používají ho hlavní seznamy pronajímatelů, nemovitostí, jednotek, nájemníků, smluv, EL a plateb. Rychlé platby a roční přehled předpisů sledují návrat samostatně. Při editaci úhrady formulář zachovat. Ve stále otevřeném okně se změny z jiných zařízení průběžně nepřenášejí.

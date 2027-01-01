@@ -1077,14 +1077,14 @@ export default function TenantsTile({
             Seznam všech nájemníků. Můžeš filtrovat, řadit a spravovat nájemníke.
           </p>
         </div>
-        {error && <div style={{ padding: '0 1.5rem 0.5rem', color: 'crimson' }}>{error}</div>}
+        {error && <div style={{ padding: '0 1.5rem 0.5rem', color: 'crimson' }}>{error} <button type="button" onClick={()=>void load()}>Zkusit znovu</button></div>}
         {loading ? (
           <div className="tile-layout__content">
             <SkeletonTable rows={8} columns={columns.length} />
           </div>
         ) : (
           <div className="tile-layout__content">
-            <ListView
+            <ListView onReturn={load}
               columns={columns}
               rows={rows}
               filterValue={filterInput}

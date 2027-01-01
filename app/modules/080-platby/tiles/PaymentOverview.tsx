@@ -269,10 +269,9 @@ export default function PaymentOverview({ ListActions, onCloseList, active=true,
       {partial&&<p role="alert">Neúplný přehled. Nelze načíst {partial}. <button type="button" onClick={()=>refresh(n=>n+1)}>Obnovit</button></p>}
       {ListActions && !related && <ListActions actions={{
         view: chosen ? () => show(chosen.id) : undefined,
-        rentReload: () => refresh(n => n + 1),
         close: onCloseList,
       }}/>}
-      <ListView settingsKey="PaymentOverview.lines"  onVisibleRows={limit}
+      <ListView onReturn={related ? undefined : () => refresh(n => n + 1)} settingsKey="PaymentOverview.lines"  onVisibleRows={limit}
         selectedId={related ? detail?.id : chosen?.id} onRowClick={r => (related ? show : select)(String(r.id))}
         tableWrapperMaxHeight={related?'calc(var(--table-row-h,40px)*5 + 44px)':undefined}
         filterValue={query}

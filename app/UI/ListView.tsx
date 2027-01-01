@@ -46,6 +46,7 @@ export type ListViewRow<TData = any> = {
 type FilterMemory={rules:Rule[];remember:boolean;sort:ListViewSortState;top:number;left:number}
 const tableMemory=new Map<string,FilterMemory>()
 export type ListViewProps<TData = any> = {
+  onReturn?: () => void
   filterScope?:string
   onVisibleRows?:(ids:string[]|null)=>void
   settingsKey?: string
@@ -119,7 +120,7 @@ function sortIndicator(current: ListViewSortState | undefined, key: string): str
 export default function ListView<TData = any>({
   settingsKey,
   columns: base,
-  rows:inputRows, filterScope,onVisibleRows,
+  onReturn, rows:inputRows, filterScope,onVisibleRows,
   filterPlaceholder = 'Hledat podle názvu, kódu nebo popisu...',
   filterValue,
   onFilterChange,
@@ -140,6 +141,25 @@ export default function ListView<TData = any>({
   toolbarRightSlot,
   tableWrapperMaxHeight,
 }: ListViewProps<TData>) {
+  // Only a mounted list may refresh. Coalesce focus and visibility events on mobile.
+  const refresh = useRef(onReturn)
+  useEffect(() => { refresh.current = onReturn }, [onReturn])
+  useEffect(() => {
+    let timer: number | undefined
+    function resume() {
+      window.clearTimeout(timer)
+      if (!document.hidden && refresh.current) {
+        timer = window.setTimeout(() => { if (!document.hidden) refresh.current?.() }, 150)
+      }
+    }
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [])
   const [exportOpen,showExport]=useState(false)
   const [exportScope,scope]=useState('rows')
   const [allFields,fields]=useState(false)
@@ -175,6 +195,7 @@ export default function ListView<TData = any>({
   const [identity,identify]=useState('')
   const tableKey=filterScope||settingsKey||base[0]?.key
   const [storageError,failed]=useState(false)
+  const [readyKey,ready]=useState<string>()
   const restored=useRef(false)
   useEffect(()=>{
     const shell=wrapper.current?.closest<HTMLElement>('[data-view-user]')
@@ -190,6 +211,7 @@ export default function ListView<TData = any>({
     const initial=current||{rules:[],remember:false,sort:null,top:0,left:0}
     if(key)tableMemory.set(key,initial)
     update(initial)
+    ready(tableKey)
   },[tableKey])
   const rules=memory.rules
   function saveTable(patch:Partial<FilterMemory>){
@@ -212,7 +234,7 @@ export default function ListView<TData = any>({
   const localSort=memory.sort
   const rows=localSort?[...filtered].sort((a,b)=>(localSort.dir==='asc'?1:-1)*compareCells(cellText(a.data[localSort.key]),cellText(b.data[localSort.key]))):filtered
   const visibleIds=rules.length?JSON.stringify(rows.map(r=>String(r.id))):''
-  useEffect(()=>{onVisibleRows?.(visibleIds?JSON.parse(visibleIds):null)},[visibleIds,onVisibleRows])
+  useEffect(()=>{if(readyKey===tableKey)onVisibleRows?.(visibleIds?JSON.parse(visibleIds):null)},[readyKey,tableKey,visibleIds,onVisibleRows])
   useEffect(()=>{
     const el=wrapper.current
     if(!identity||!el||!rows.length||restored.current)return

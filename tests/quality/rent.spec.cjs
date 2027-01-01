@@ -93,15 +93,20 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
         {...common,id:'later',period:'2099-10-01',due:'2099-09-25',paid:0,balance:21000,history:[]})
       window.mount('main')
     }
-    window.accountFixture=()=>{
+    window.accountFixture=(extra=false)=>{
       const common={...bills[0],owner_id:'o',unit_id:'u',tenant_id:'t',allocations:[],confirmed:true,valid:true}
       bills.splice(0,bills.length,
         {...common,id:'june',period:'2020-06-01',due:'2020-05-25',paid:19000,balance:2000,history:[]},
         {...common,id:'oct',period:'2020-10-01',paid:23000,balance:-2000,history:[{id:'bank',amount:23000,date:'2020-10-14'}]})
+      if(extra){bills.push({...bills[0],id:'next',period:'2020-07-01',history:[]});return}
       window.mount('contractBills')
     }
     const supabase = {
       rpc: async (name, args) => {
+        if(name==='rent_board'){
+          window.reads=(window.reads||0)+1
+          if(window.failRead)return {error:{code:'test'}}
+        }
         if(name==='rent_allocate'){
           window.allocation=args
           const move={id:'transfer',receipt:'bank',amount:2000,date:'2020-10-14',created:'2020-10-15',reversed:null}
@@ -113,6 +118,7 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
           return {data:'ok'}
         }
         if (name === 'rent_write') {
+          if(args.p_id==='june' && args.p_op==='pay')Object.assign(bills[0],{paid:21000,balance:0})
           window.savedReceipt = args
           if(args.p_id==='early' && args.p_op==='pay'){
             Object.assign(bills[0],{paid:22000,balance:-1000,history:[{id:'earlyCash',date:'2020-05-21',amount:19000}]})
@@ -380,12 +386,12 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   const registry = ts.transpileModule(fs.readFileSync(path.join(root,'app/UI/CommonActions.tsx'),'utf8'), {
     compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2020}
   }).outputText
-  await page.evaluate(code => {
-    const api = {}
-    new Function('exports','require',code)(api, name => name === 'react' ? window.React : {getIcon:id=>id})
-    window.shellActions = api.createListActions(ids=>{window.actions=ids},()=>{},fn=>{window.invoke=fn})
+  await page.addScriptTag({content:'window.registry={};(function(exports){'+registry+'\n})(window.registry)'})
+  await page.evaluate(() => {
+    document.querySelector('main').dataset.viewUser='test'
+    window.shellActions = window.registry.createListActions(ids=>{window.actions=ids},()=>{},fn=>{window.invoke=fn})
     window.mount('main')
-  },registry)
+  })
   await expect(page.getByText('Zobrazit archivní',{exact:true})).toBeVisible()
   await expect(page.getByTitle('Roční přehled')).toHaveCount(0)
   await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentYear')
@@ -395,6 +401,27 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect.poll(()=>page.evaluate(()=>window.actions)).not.toContain('rentYear')
   await page.evaluate(()=>window.invoke('close'))
   await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentYear')
+
+  expect(await page.evaluate(()=>window.actions)).not.toContain('rentReload')
+  await page.evaluate(()=>{window.failRead=true; window.dispatchEvent(new Event('focus'))})
+  await expect(page.getByRole('alert')).toContainText('nepodařilo načíst')
+  await page.evaluate(()=>{window.failRead=false;window.accountFixture(true)})
+  await page.getByTitle('Obnovit',{exact:true}).click()
+  await expect(page.locator('tbody tr')).toHaveCount(3)
+  await page.getByTitle('Filtr – Stav',{exact:true}).click()
+  await page.getByLabel('Přeplatek',{exact:true}).uncheck()
+  await page.getByRole('button',{name:'Použít',exact:true}).click()
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await page.locator('tbody tr').first().click()
+  await page.evaluate(()=>window.invoke('rentPay'))
+  await expect(page.getByLabel('Částka v Kč')).toHaveValue('2000')
+  const before=await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));return window.reads})
+  await page.waitForTimeout(250)
+  expect(await page.evaluate(()=>window.reads)).toBe(before)
+  await page.getByTitle('Přidat úhradu').click()
+  await page.getByTitle('Zpět',{exact:true}).first().click()
+  await expect(page.getByLabel('Zrušit všechny filtry sloupců')).toBeVisible()
+  await expect(page.locator('.generic-type__row--selected')).toContainText('07/2020')
 
 })
 

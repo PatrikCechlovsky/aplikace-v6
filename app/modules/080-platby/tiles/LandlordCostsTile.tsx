@@ -193,7 +193,7 @@ export default function LandlordCostsTile({ ListActions, onCloseList, onRegister
     return () => {
       mounted = false
     }
-  }, [selectedId, showArchived])
+  }, [selectedId, showArchived, refresh])
 
   const filtered = useMemo(() => {
     const q = normalizeText(search.trim())
@@ -277,11 +277,10 @@ export default function LandlordCostsTile({ ListActions, onCloseList, onRegister
       </div>
 
       <div className="tile-layout__content" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {error ? <div className="tile-layout__error">{error}</div> : null}
+        {error ? <div className="tile-layout__error">{error} <button type="button" onClick={()=>setRefresh(n=>n+1)}>Zkusit znovu</button></div> : null}
 
         {ListActions && <ListActions actions={{
           rentYear: annual ? undefined : () => showAnnual(true),
-          rentReload: () => setRefresh(n => n + 1),
           close: annual ? () => showAnnual(false) : onCloseList,
         }}/>}
         {annual&&<div className="hb-scroll"><table className="generic-type__table" aria-label="Roční přehled výdajů">
@@ -290,7 +289,7 @@ export default function LandlordCostsTile({ ListActions, onCloseList, onRegister
           <tbody>{Array.from(yearly.entries()).sort().map(([k,r])=><tr key={k}><td>{r.year}</td><td>{r.currency}</td><td>{r.count}</td>
           {[r.planned,r.paid,r.planned-r.paid].map((n,i)=><td key={i}>{(n/100).toLocaleString('cs-CZ',{minimumFractionDigits:2})}</td>)}</tr>)}</tbody>
         </table></div>}
-        <ListView settingsKey="LandlordCostsTile.lines" onVisibleRows={limit}
+        <ListView onReturn={loading || merging || mergeIds.length ? undefined : () => setRefresh(n => n + 1)} settingsKey="LandlordCostsTile.lines" onVisibleRows={limit}
           toolbarRightSlot={!ListActions && <label><input type="checkbox" checked={annual} onChange={e=>showAnnual(e.target.checked)}/> Roční přehled</label>}
           columns={GROUP_COLUMNS}
           rows={rows}

@@ -275,12 +275,33 @@ export default function RentTile({
   const [annual, toggle] = useState(false)
   const [year, pick] = useState(today().slice(0, 4))
   const [revision, reload] = useState(0)
+  const previousOrder = React.useRef<string[]>([])
+  const user = React.useRef<string>()
+  const canResume = !busy && opened === null && mode === 'view' && !account && !savedPreference && !planBill
+  // Quick payments and the annual overview have no ListView of their own.
+  useEffect(() => {
+    if (!canResume || !(compact || annual || reviewOpen)) return
+    let timer: number | undefined
+    function resume() {
+      window.clearTimeout(timer)
+      if (!document.hidden) timer = window.setTimeout(() => {
+        if (!document.hidden) reload(n => n + 1)
+      }, 150)
+    }
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [canResume, compact, annual, reviewOpen])
   useEffect(() => {
     let live = true
     set(undefined)
     warn('')
-    const load = () => {
-      supabase.rpc('rent_board', { p_unit: unitId ?? null }).then(({ data, error }) => {
+    const load = async () => {
+      await supabase.rpc('rent_board', { p_unit: unitId ?? null }).then(({ data, error }) => {
         if (!live) return
         if (error)
           warn(
@@ -291,9 +312,12 @@ export default function RentTile({
         else set(data)
       })
     }
-    load()
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
+    void load().catch(() => { if (live) warn('Přehled se nepodařilo načíst.') })
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const next = session?.user.id
+      const changed = user.current !== next
+      user.current = next
+      if (event === 'SIGNED_OUT' || (event === 'SIGNED_IN' && changed)) {
         live = false
         set(undefined)
         reload((v) => v + 1)
@@ -448,6 +472,23 @@ export default function RentTile({
 
   const visibleRows=visibleIds?rows.filter(x=>visibleIds.includes(String(x.id))):rows
   const chosen = visibleRows.find(x=>x.id===selected) ?? (tenantId?visibleRows[0]:undefined)
+  // Compare the filtered, sorted order before and after the write. A paid row
+  // can disappear even when its ID still exists in the underlying dataset.
+  useEffect(() => {
+    if (!board || opened !== null || annual || compact || reviewOpen || account || mode !== 'view') return
+    const order = visibleRows.map(row => row.id)
+    if (selected != null && !order.includes(selected)) {
+      const old = previousOrder.current
+      const index = old.indexOf(selected)
+      if (index >= 0) {
+        const remaining = new Set(order)
+        const next = old.slice(index + 1).find(id => remaining.has(id))
+          ?? old.slice(0, index).reverse().find(id => remaining.has(id))
+        select(next ?? order[0] ?? null)
+      }
+    }
+    previousOrder.current = order
+  }, [board, opened, annual, compact, reviewOpen, account, mode, selected, visibleRows])
   const active = b ?? chosen
   const canPay = !!(editable(active) && active?.confirmed && (active.balance > 0 || !active.archived && !!active.allocations))
   const draft = mode === 'edit' && !b?.confirmed
@@ -493,6 +534,7 @@ export default function RentTile({
     onRegisterCommonActionHandler?.(null)
   }, [embedded, unitId, ListActions, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
   const anchor=board?.bills.find(x=>x.id===account && x.tenant_id && !x.archived && (!tenantId||x.tenant_id===tenantId))
+  const retry = error && <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
   if (board&&anchor) return <AccountPanel items={accountRows(board,anchor)} anchor={anchor} preferredReceipt={preferredReceipt} close={()=>{showAccount('');preferReceipt('')}} refresh={()=>{preferReceipt('');reload(v=>v+1)}}/>
   if (reviewOpen && opened === null) {
     return <section className="hb-rent hb-full-list">
@@ -500,14 +542,14 @@ export default function RentTile({
         <strong>Kontrola nedoplatků a přeplatků</strong>
         <RentIcon icon="close" label="Zavřít kontrolu" onClick={()=>openReview(false)}/>
       </div>
-      {error ? <p role="alert">{error}</p> : !board ? <p>Načítám…</p> :
+      {error ? <p role="alert">{error}{retry}</p> : !board ? <p>Načítám…</p> :
         <BalanceReview includeSettled={includeSettled} showSettled={showSettled} board={board} query={reviewQuery} search={searchReview}
           allocate={showAccount} detail={id=>{inspect(id);showReceipts(true)}}/>}
     </section>
   }
   if (compact && opened !== null && (!board || !b || !c || (mode === 'document' && !correction))) {
     return <section className="hb-quick"><button type="button" onClick={back}>‹ Platby</button>
-      <p role="status">{error || (board ? 'Záznam již není dostupný. Obnovte seznam.' : 'Načítám…')}</p>
+      {retry}<p role="status">{error || (board ? 'Záznam již není dostupný. Obnovte seznam.' : 'Načítám…')}</p>
     </section>
   }
   if (compact && opened === null && mode === 'view') {
@@ -546,10 +588,9 @@ export default function RentTile({
       <header>
         {quick && <button type="button" onClick={()=>chooseQuick(null)}>‹ Platby</button>}
         <h2>{queue?.label || actions.find(a=>a[0]===quick)?.[1] || 'K vyřízení'}</h2>
-        <button type="button" className="hb-quick-refresh" aria-label="Obnovit" title="Obnovit" disabled={busy} onClick={()=>run('rentReload')}>{getIcon('refresh')}</button>
         {!quick && onCloseList && <RentIcon icon="close" label="Zavřít seznam předpisů" onClick={onCloseList}/>}
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error}{retry}</p>}
       {!board && !error && <p role="status">Načítám…</p>}
       {!quick ? <>
         {board && writable && !error && <div className="hb-queues">
@@ -634,7 +675,6 @@ export default function RentTile({
         </>
       )}
       {!annual && <RentIcon icon="calendar" label="Roční přehled" onClick={() => run('rentYear')} />}
-      <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
       {!annual && onCloseList && <RentIcon icon="close" label="Zavřít seznam předpisů" onClick={()=>mobilePayments ? chooseQuick(null) : onCloseList()}/>}
       {annual && <RentIcon icon="close" label="Zavřít roční přehled" onClick={() => run('rentList')} />}
     </div>
@@ -652,7 +692,7 @@ export default function RentTile({
         <span role="status">
           {error || (board ? 'Předpis se změnil nebo již není dostupný.' : 'Načítám předpis…')}
         </span>
-        <RentIcon icon="close" label="Zpět" onClick={back} />
+        {retry}<RentIcon icon="close" label="Zpět" onClick={back} />
       </div>
     )
   }
@@ -1076,7 +1116,6 @@ export default function RentTile({
     ) : (
       <div className={tenantId?"hb-rent hb-tenant-list":!embedded&&!annual?"hb-rent hb-full-list":"hb-rent"}>
         {ListActions ? <ListActions actions={annual ? {
-          rentReload: busy ? undefined : () => run('rentReload'),
           close: () => run('rentList'),
         } : {
           rentReview: writable ? () => openReview(true) : undefined,
@@ -1087,11 +1126,10 @@ export default function RentTile({
           edit: writable && canEditBill(chosen) ? () => run('edit') : undefined,
           rentPay: writable && canPay ? () => run('rentPay') : undefined,
           rentYear: () => run('rentYear'),
-          rentReload: busy ? undefined : () => run('rentReload'),
           close: mobilePayments ? () => chooseQuick(null) : onCloseList,
         }}/> : annual && tableActions}
         {annual && annualTools}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{error}{retry}</p>}
         {!board && !error && 'Načítám…'}
         {board && (
           <>
@@ -1147,6 +1185,7 @@ export default function RentTile({
                           ? 'embedded'
                           : 'payments')
                 }
+                onReturn={canResume && !embedded && !unitId ? () => reload(n => n + 1) : undefined}
                 onVisibleRows={limitRows}
                 amounts={bills.filter((x) => x.confirmed && x.valid)}
                 sums={{

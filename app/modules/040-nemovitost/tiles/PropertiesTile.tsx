@@ -827,7 +827,7 @@ export default function PropertiesTile({
           )}
 
           {!loading && !error && (
-            <ListView
+            <ListView onReturn={loadData}
               columns={columns}
               rows={rows}
               filterValue={searchText}

@@ -83,6 +83,7 @@ function Grid({
         width: key === 'Nájemník' || key === 'Smlouva' ? 215 : 155,
       }))}
       rows={shown}
+      onReturn={refresh}
       filterValue={q}
       onFilterChange={search}
       selectedId={active}
@@ -90,7 +91,6 @@ function Grid({
       onRowDoubleClick={(r) => open?.(String(r.id))}
       toolbarRightSlot={ListActions ? <ListActions actions={{
         view: open && active != null ? () => open(String(active)) : undefined,
-        rentReload: refresh,
         close: onCloseList,
       }}/> :
         <div className="common-actions">
@@ -158,7 +158,7 @@ export default function AnnualTile({ ListActions, onCloseList }: import('@/app/U
     return (
       <section>
         {error || 'Načítám přehled…'}
-        {icon('refresh', 'Obnovit', refresh)}
+        {error && icon('refresh', 'Obnovit', refresh)}
       </section>
     )
   const all = board.bills.filter((b) => !b.archived)
@@ -222,8 +222,8 @@ export default function AnnualTile({ ListActions, onCloseList }: import('@/app/U
             ))}
         </select>
       </header>
-      {!statuses && <p role="alert">Stav vyúčtování není dostupný. Ověřte instalaci SQL 178.</p>}
-      <Grid ListActions={ListActions} onCloseList={onCloseList} refresh={refresh} name="overview" rows={rows} open={show} tools={icon('refresh', 'Obnovit', refresh)} />
+      {!statuses && <p role="alert">Stav vyúčtování není dostupný. Ověřte instalaci SQL 178. {icon('refresh', 'Obnovit', refresh)}</p>}
+      <Grid ListActions={ListActions} onCloseList={onCloseList} refresh={refresh} name="overview" rows={rows} open={show} />
     </section>
   )
 }
