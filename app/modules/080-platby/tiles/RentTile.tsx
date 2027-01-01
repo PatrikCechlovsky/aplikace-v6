@@ -535,7 +535,7 @@ export default function RentTile({
   }, [embedded, unitId, ListActions, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
   const anchor=board?.bills.find(x=>x.id===account && x.tenant_id && !x.archived && (!tenantId||x.tenant_id===tenantId))
   const retry = error && <RentIcon icon="refresh" label="Obnovit" disabled={busy} onClick={() => run('rentReload')} />
-  if (board&&anchor) return <AccountPanel items={accountRows(board,anchor)} anchor={anchor} preferredReceipt={preferredReceipt} close={()=>{showAccount('');preferReceipt('')}} refresh={()=>{preferReceipt('');reload(v=>v+1)}}/>
+  if (board&&anchor) return <AccountPanel board={board} items={accountRows(board,anchor)} anchor={anchor} preferredReceipt={preferredReceipt} close={()=>{showAccount('');preferReceipt('')}} refresh={()=>{preferReceipt('');reload(v=>v+1)}}/>
   if (reviewOpen && opened === null) {
     return <section className="hb-rent hb-full-list">
       <div className="hb-document-header">
@@ -1588,19 +1588,332 @@ function allocationChoices(items: Bill[]) {
   })
   return { debts, sources }
 }
+
+type Handover = {
+  id: string
+  source: string
+  target: string
+  amount: number
+  created: string
+  proof?: string
+  allocation?: string
+  cancelled?: string
+}
+function ContractHandover({
+  board,
+  anchor,
+  refresh,
+  close,
+}: {
+  board: Board
+  anchor: Bill
+  refresh: () => void
+  close: () => void
+}) {
+  const [entries, setEntries] = useState<Handover[]>()
+  const [error, warn] = useState('')
+  const [busy, lock] = useState(false)
+  const [other, choose] = useState('')
+  const [selected, select] = useState('')
+  const [revision, reload] = useState(0)
+  const [query, search] = useState('')
+  const [receipt, pick] = useState('')
+  const [proof, describe] = useState('')
+  const [verified, verify] = useState(false)
+  const [amount, edit] = useState('')
+  const contracts = board.contracts
+  const current = contracts.find((c) => c.id === anchor.contract_id)
+  const bills = board.bills.filter((b) => b.owner_id === anchor.owner_id && b.unit_id === anchor.unit_id)
+  const credit = anchor.balance < 0
+  const following = bills.filter(
+    (b) =>
+      b.valid &&
+      b.confirmed &&
+      !b.settled &&
+      !b.archived &&
+      b.contract_id !== anchor.contract_id &&
+      (!credit || b.balance > 0) &&
+      contracts.some(
+        (c) =>
+          c.id === b.contract_id &&
+          current?.end &&
+          Date.parse(c.start) - Date.parse(current.end) === 86400000,
+      ),
+  )
+  const linked = following.find((x) => x.id === other)
+  const max = credit ? Math.min(-anchor.balance, linked?.balance || 0) : anchor.balance
+  const entry = entries?.find((x) => x.id === selected)
+  const src = bills.find((x) => x.id === entry?.source)
+  const dst = bills.find((x) => x.id === entry?.target)
+  const needsProof = src?.tenant_id !== dst?.tenant_id
+  const label = (b?: Bill) =>
+    b ? [b.tenant_name, b.cislo_smlouvy, monthLabel(b.period)].join(' · ') : 'Nedostupný předpis'
+  const valid = !!entry && !!src && !!dst && -src.balance >= entry.amount && dst.balance >= entry.amount
+  function reset(id = '') {
+    select(id)
+    pick('')
+    describe('')
+    verify(false)
+    warn('')
+  }
+  useEffect(() => {
+    let live = true
+    async function read() {
+      try {
+        const { data, error } = await supabase.rpc('rent_handover', {
+          p_op: 'list',
+          p: { contract: anchor.contract_id },
+        })
+        if (error || !Array.isArray(data)) throw Error()
+        if (live) setEntries(data)
+      } catch {
+        if (live) warn('Převody se nepodařilo načíst. Ověřte instalaci migrace 148.')
+      }
+    }
+    void read()
+    return () => {
+      live = false
+    }
+  }, [anchor.contract_id, revision])
+  async function send(op: 'plan' | 'apply' | 'cancel') {
+    if (busy) return
+    const p =
+      op === 'plan'
+        ? { source: credit ? anchor.id : other, target: credit ? other : anchor.id, amount: Number(amount) }
+        : { id: selected, receipt, proof, verified }
+    if (
+      op !== 'plan' &&
+      !window.confirm(
+        (op === 'apply' ? 'Započíst ' : 'Zrušit převod ') +
+          money(entry!.amount) +
+          '? ' +
+          label(src) +
+          ' → ' +
+          label(dst),
+      )
+    )
+      return
+    lock(true)
+    warn('')
+    try {
+      const { data, error } = await supabase.rpc('rent_handover', { p_op: op, p })
+      if (error) {
+        warn(error.code === 'P0001' ? error.message : 'Převod se nezdařil. Ověřte existující návrhy.')
+        return
+      }
+      if (op === 'plan') {
+        reset(data)
+        choose('')
+        edit('')
+        reload((n) => n + 1)
+      } else if (op === 'cancel' && !entry?.allocation) {
+        reset()
+        reload((n) => n + 1)
+      } else {
+        close()
+        refresh()
+      }
+    } catch {
+      warn('Přerušeno spojení. Před opakováním zkontrolujte historii.')
+    } finally {
+      lock(false)
+    }
+  }
+  return (
+    <section className="detail-form__section">
+      <div className="hb-document-header">
+        <strong>Převody mezi smlouvami · {anchor.unit_name}</strong>
+        <RentIcon icon="close" label="Zpět" disabled={busy} onClick={close} />
+      </div>
+      {error && (
+        <p role="alert">
+          {error}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              warn('')
+              reload((n) => n + 1)
+            }}
+          >
+            Obnovit
+          </button>
+        </p>
+      )}
+      {entries && (
+        <>
+          <ListView
+            settingsKey="RentTile.handover"
+            filterValue={query}
+            onFilterChange={search}
+            selectedId={selected}
+            onRowClick={(r) => {
+              if (!busy) reset(String(r.id))
+            }}
+            columns={['Stav', 'Částka', 'Z úhrady', 'Na předpis', 'Podklad', 'Založeno'].map((key) => ({
+              key,
+              label: key,
+              width: key === 'Částka' ? 125 : 230,
+            }))}
+            rows={entries.map((x) => ({
+              id: x.id,
+              data: {
+                Stav: x.cancelled ? 'Storno' : x.allocation ? 'Započteno' : 'Návrh bez vlivu na saldo',
+                Částka: money(x.amount),
+                'Z úhrady': label(bills.find((b) => b.id === x.source)),
+                'Na předpis': label(bills.find((b) => b.id === x.target)),
+                Podklad: x.proof || '—',
+                Založeno: new Date(x.created).toLocaleString('cs-CZ'),
+              },
+            }))}
+          />
+          {entry ? (
+            <fieldset className="detail-form__section" disabled={busy}>
+              <div className="hb-document-header">
+                <strong>{money(entry.amount)}</strong>
+                {!entry.cancelled && !entry.allocation && (
+                  <RentIcon
+                    icon="save"
+                    label="Započíst úhradu"
+                    disabled={!valid || !receipt || (needsProof && (!verified || proof.trim().length < 5))}
+                    onClick={() => send('apply')}
+                  />
+                )}
+                {!entry.cancelled && (
+                  <RentIcon
+                    icon="history"
+                    label={entry.allocation ? 'Vrátit započtení' : 'Zrušit návrh'}
+                    onClick={() => send('cancel')}
+                  />
+                )}
+                <RentIcon icon="close" label="Zavřít detail převodu" onClick={() => reset()} />
+              </div>
+              <p>
+                {label(src)} → {label(dst)}
+              </p>
+              {!entry.cancelled &&
+                !entry.allocation &&
+                (valid ? (
+                  <div className="detail-form__grid detail-form__grid--narrow">
+                    <label>
+                      Přijatá úhrada
+                      <select
+                        className="detail-form__input"
+                        value={receipt}
+                        onChange={(e) => pick(e.target.value)}
+                      >
+                        <option value="">Vyberte úhradu</option>
+                        {src?.history?.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {fmt(r.date)} · {money(r.amount)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {needsProof && (
+                      <>
+                        <label>
+                          Odkaz nebo číslo dohody
+                          <input
+                            className="detail-form__input"
+                            maxLength={300}
+                            value={proof}
+                            onChange={(e) => describe(e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={verified}
+                            onChange={(e) => verify(e.target.checked)}
+                          />{' '}
+                          Ověřil jsem doložený souhlas s použitím úhrady mezi nájemníky
+                        </label>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <p role="status">
+                    Zkontrolujte zbývající dluh a volný přeplatek. Do započtení zůstává dluh u původní
+                    smlouvy.
+                  </p>
+                ))}
+            </fieldset>
+          ) : following.length &&
+            anchor.balance !== 0 &&
+            anchor.valid &&
+            anchor.confirmed &&
+            !anchor.settled ? (
+            <fieldset disabled={busy} className="detail-form__section">
+              <div className="hb-document-header">
+                <strong>
+                  {credit ? 'Přeplatek na další smlouvu' : 'Doplatek z navazující smlouvy'} · {label(anchor)}
+                </strong>
+                <RentIcon
+                  icon="save"
+                  label="Uložit návrh převodu"
+                  disabled={!linked || !(Number(amount) > 0 && Number(amount) <= max)}
+                  onClick={() => send('plan')}
+                />
+              </div>
+              <div className="detail-form__grid detail-form__grid--narrow">
+                <label>
+                  {credit ? 'Cílový předpis' : 'Předpis pro přijetí doplatku'}
+                  <select
+                    className="detail-form__input"
+                    value={other}
+                    onChange={(e) => {
+                      choose(e.target.value)
+                      edit('')
+                    }}
+                  >
+                    <option value="">Vyberte navazující smlouvu a měsíc</option>
+                    {following.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {label(b)} · zbývá {money(b.balance)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Částka návrhu v Kč
+                  <input
+                    className="detail-form__input"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={max}
+                    value={amount}
+                    onChange={(e) => edit(e.target.value)}
+                  />
+                </label>
+              </div>
+              <small>Interní návrh nemění saldo ani předpisy a nikomu se neodesílá.</small>
+            </fieldset>
+          ) : (
+            <p>Nový návrh založíte u nevyrovnaného předpisu předchozí smlouvy.</p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 function AccountPanel({
+  board,
   preferredReceipt,
   items,
   anchor,
   close,
   refresh,
 }: {
+  board: Board
   items: Bill[]
   anchor: Bill
   preferredReceipt: string
   close: () => void
   refresh: () => void
 }) {
+  const [transfer, showTransfer] = useState(false)
   const [receipt, pick] = useState(preferredReceipt)
   const [target, select] = useState(anchor.balance > 0 ? anchor.id : '')
   const [amount, edit] = useState('')
@@ -1656,11 +1969,13 @@ function AccountPanel({
       lock(false)
     }
   }
+  if (transfer) return <ContractHandover board={board} anchor={anchor} refresh={refresh} close={()=>showTransfer(false)}/>
   const events = items.flatMap((x) => (x.allocations || []).filter((a) => !a.incoming).map((a) => ({ x, a })))
   return (
     <section className="detail-form__section">
       <div className="hb-document-header">
-        <strong>Saldo a započtení · všechny nearchivní smlouvy jednotky</strong>
+        <strong>Saldo a započtení · {anchor.tenant_name} · {anchor.unit_name}</strong>
+        <RentIcon icon="link" label="Převody mezi smlouvami" disabled={busy} onClick={()=>showTransfer(true)} />
         <RentIcon icon="close" label="Zpět" disabled={busy} onClick={close} />
       </div>
       <AccountSummary items={items} />

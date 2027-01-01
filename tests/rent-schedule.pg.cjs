@@ -529,6 +529,9 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const forwardSql=readFileSync('supabase/migrations/147_forward_credit.sql','utf8')
     await db.exec(forwardSql)
     await db.exec(forwardSql)
+    const handoverSql=readFileSync('supabase/migrations/148_contract_handover.sql','utf8')
+    await db.exec(handoverSql)
+    await db.exec(handoverSql)
     await db.exec('begin')
     const assign=async(amount,undo=null)=>(await db.query(
       'select rent_allocate($1,$2,(select id from hb_rent.receipts where bill=$1 order by paid desc,created_at desc limit 1),$3,$4) a',
@@ -536,6 +539,45 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.exec(`set test.uid='${uid(2)}'`)
     await blockedOp(()=>assign(10),/dostupné/)
     await db.exec(`set test.uid='${uid(1)}'`)
+    await db.exec('savepoint handover')
+    await db.exec(`
+      insert into subjects(id,display_name,is_archived) values('${uid('a')}','Other',false);
+      insert into contracts(id,landlord_id,unit_id,property_id,tenant_id,cislo_smlouvy,datum_zacatek,datum_konec,periodicita_najmu,is_archived)
+      values('${uid('b')}','${uid(1)}','${uid(3)}','${uid(4)}','${uid('a')}','NEXT','2025-06-01','2025-06-30','mesic',false);
+      insert into contract_evidence_sheets(id,contract_id,sheet_number,valid_from,valid_to,status,rent_amount,services_total,is_archived)
+      values('${uid('c')}','${uid('b')}',1,'2025-06-01','2025-06-30','active',900,100,false);
+      insert into hb_rent.bills(id,contract_id,unit_id,owner_id,tenant_id,sheet_id,period,rent,services,due,confirmed)
+      values('${uid('d')}','${uid('b')}','${uid(3)}','${uid(1)}','${uid('a')}','${uid('c')}','2025-06-01',900,100,'2025-05-25',true);
+      set role authenticated;`)
+    const move=async(op,p)=>(await db.query('select rent_handover($1,$2) v',[op,JSON.stringify(p)])).rows[0].v
+    const plan={source:uid('d'),target:ids[0],amount:20}
+    const id=await move('plan',plan)
+    await blockedOp(()=>move('apply',{id}),/přeplatek/)
+    await db.exec(`reset role;insert into hb_rent.receipts(id,bill,paid,amount,actor) values('${uid('e')}','${uid('d')}','2025-06-02',1020,'${uid(1)}');set role authenticated`)
+    const apply={id,receipt:uid('e'),verified:true,proof:'test evidence'}
+    await blockedOp(()=>move('apply',{id,receipt:uid('e')}),/souhlas/)
+    await db.exec(`set test.uid='${uid(2)}'`)
+    assert.equal((await move('list',{contract:uid('b')})).length,0)
+    await blockedOp(()=>move('apply',apply),/dostupné/)
+    await db.exec(`set test.uid='${uid(1)}'`)
+    await move('apply',apply)
+    await blockedOp(()=>move('apply',apply),/přeplatek/)
+    const balances=async()=> (await db.query('select rent_board() as b')).rows[0].b.bills.filter(x=>[ids[0],uid('d')].includes(x.id)).map(x=>x.balance)
+    assert.deepEqual(await balances(),[0,930])
+    await move('cancel',{id})
+    assert.deepEqual(await balances(),[-20,950])
+    await db.exec(`reset role;update hb_rent.receipts set amount=900 where id='${uid('e')}';set role authenticated`)
+    const forwardPlan={source:ids[4],target:uid('d'),amount:45}
+    await blockedOp(()=>move('plan',{...forwardPlan,amount:51}),/částku/)
+    const forwardId=await move('plan',forwardPlan)
+    const paid=(await db.query('select rent_board() as b')).rows[0].b.bills.find(x=>x.id===ids[4])
+    await move('apply',{...apply,id:forwardId,receipt:paid.history.at(-1).id})
+    assert.deepEqual(await balances(),[55,950])
+    await move('cancel',{id:forwardId})
+    assert.deepEqual(await balances(),[100,950])
+    await db.exec(`reset role;update contracts set datum_zacatek='2025-06-02' where id='${uid('b')}';set role authenticated`)
+    await blockedOp(()=>move('plan',forwardPlan),/navazujících/)
+    await db.exec('rollback to handover')
     await db.exec('savepoint extra_credit')
     const extraPayment={key:uid(9),date:'2025-03-02',method:'cash',amount:20,expectedPaid:950,revision:(await one("select count(*) n from hb_rent.adjustments where bill='"+ids[4]+"'")).n,allowCredit:true,extraPayment:true}
     await db.query("select rent_write($1,'pay',$2)",[ids[4],JSON.stringify(extraPayment)])

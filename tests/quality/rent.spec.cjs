@@ -101,8 +101,19 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
       if(extra){bills.push({...bills[0],id:'next',period:'2020-07-01',history:[]});return}
       window.mount('contractBills')
     }
+    window.handoverFixture=()=>{
+      contracts[0].end='2020-09-30'
+      contracts[1].start='2020-10-01'
+      Object.assign(bills[1],{contract_id:'1',tenant_id:'new',tenant_name:'Jan',period:'2020-10-01',balance:0,paid:21000})
+      window.transfers=[]
+      window.dispatchEvent(new Event('focus'))
+    }
     const supabase = {
       rpc: async (name, args) => {
+        if(name==='rent_handover'){
+          if(args.p_op==='list')return {data:window.transfers}
+          if(args.p_op==='plan'){window.transfers.push({...args.p,id:'pending',created:'2026-01-02'});return {data:'pending'}}
+        }
         if(name==='rent_board'){
           window.reads=(window.reads||0)+1
           if(window.failRead)return {error:{code:'test'}}
@@ -422,6 +433,18 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByTitle('Zpět',{exact:true}).first().click()
   await expect(page.getByLabel('Zrušit všechny filtry sloupců')).toBeVisible()
   await expect(page.locator('.generic-type__row--selected')).toContainText('07/2020')
+
+  await page.getByLabel('Zrušit všechny filtry sloupců').click()
+  await page.evaluate(()=>window.handoverFixture())
+  await expect(page.locator('tbody').getByText('Jan')).toBeVisible()
+  await page.locator('tbody tr').filter({hasText:'07/2020'}).click()
+  await page.evaluate(()=>window.invoke('rentAccount'))
+  await page.getByTitle('Převody mezi smlouvami').click()
+  await page.getByLabel('Předpis pro přijetí doplatku').selectOption('oct')
+  await page.getByLabel('Částka návrhu v Kč').fill('400')
+  await page.getByTitle('Uložit návrh převodu').click()
+  await expect(page.getByText('Návrh bez vlivu na saldo')).toBeVisible()
+  await expect(page.getByText(/Do započtení zůstává dluh/)).toBeVisible()
 
 })
 

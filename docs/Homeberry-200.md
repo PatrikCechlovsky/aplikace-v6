@@ -1,0 +1,14 @@
+# Převody mezi smlouvami
+
+V Supabase spusťte po migraci 147 celou migraci 148_contract_handover.sql. Instalace nevytváří úhrady ani nemění zůstatky.
+
+V Předpisech nájemníků vyberte původní nevyrovnaný předpis. Otevřete peněženku Saldo a započtení a potom ikonu řetězu Převody mezi smlouvami. Vyberte měsíc na navazující smlouvě a částku. Uložení vytvoří interní návrh. Objeví se v přehledu převodů u obou smluv. Původní dluh zůstane otevřený. Nevystavuje se druhý předpis ani zpráva nájemníkovi.
+
+- U původního přeplatku zvolte předpis další smlouvy, na který se mají peníze použít.
+- U původního nedoplatku zvolte předpis navazující smlouvy, na němž bude skutečná úhrada s volným přeplatkem. Do té doby zůstane návrh bez dopadu na saldo. Když je následný nájem zaplacen jen částečně, není z něj co převádět.
+- Pro započtení vyberte návrh a konkrétní přijatou platbu. U různých nájemníků ověřte souhlas a uveďte číslo nebo odkaz na podklad. Aplikace uchovává tento údaj a prohlášení obsluhy. Obsah dohody sama nekontroluje.
+- Křížek zavírá detail. Ikona historie ruší návrh nebo vrací započtení. Storno zachová auditní stopu.
+
+Obě smlouvy musejí být na stejnou jednotku u stejného pronajímatele a druhá musí začít den po konci první. Vyžaduje se oprávnění k oběma smlouvám. Aktivní návrh nerezervuje peníze. Databáze při zápisu znovu kontroluje platnost, dostupné prostředky, uzavření EL a vyúčtování. Každý návrh je na jednu dvojici předpisů a čerpá z jedné úhrady. Pro částečné doplacení zvolte nižší částku, případně původní návrh zrušte a založte nový.
+
+Při opravě chybně evidované hotovosti zachovejte skutečnou částku a datum. Případné snížení pohledávky evidujte samostatně. Převod se používá jen pro skutečné peníze.
