@@ -192,7 +192,6 @@ function state(b: Bill) {
   if (!b.confirmed) return 'Návrh'
   if (b.balance < 0) return 'Přeplatek'
   if (!b.balance) {
-    if (b.allocations?.some(a=>a.incoming&&!a.reversed)) return 'Dodatečně doplaceno'
     const date=resolved(b)
     return date && b.due ? (date>b.due?'Uhrazeno pozdě':'Uhrazeno včas') : 'Uhrazeno'
   }
@@ -260,6 +259,9 @@ export default function RentTile({
     warn('')
   }
   const [account,showAccount]=useState('')
+  const [reviewOpen, openReview] = useState(false)
+  const [includeSettled, showSettled] = useState(false)
+  const [reviewQuery, searchReview] = useState('')
   const [board, set] = useState<Board>()
   const [error, warn] = useState('')
   const [relation,selectRelation]=useState('')
@@ -370,6 +372,7 @@ export default function RentTile({
             : b.period.slice(0, 7) === thisMonth)) &&
       (filter === 'Neuhrazené'
         ? b.valid && b.confirmed && b.paid === 0 && b.balance > 0
+        : filter==='Dodatečně doplaceno' ? b.balance===0 && b.confirmed && b.valid && b.allocations?.some(a=>a.incoming&&!a.reversed)
         : filter==='Uhrazeno'?b.confirmed&&b.valid&&b.balance===0:state(b).includes(filter)),
   )
   const b = board?.bills.find((x) => x.id === opened)
@@ -382,7 +385,7 @@ export default function RentTile({
       info.channel==='email' && !info.contact?.trim() ? 'e-mail pro rozesílku' : ''].filter(Boolean)
   }
   const c = board?.contracts.find((x) => x.id === b?.contract_id)
-  const receiptId = receipt ?? (!receiptQuery && b?.history?.length === 1 ? b.history[0].id : undefined)
+  const receiptId = receipt ?? (!receiptQuery && !b?.allocations?.some(a=>a.incoming&&!a.reversed) && b?.history?.length === 1 ? b.history[0].id : undefined)
   const [docRevision, refreshDocs] = useState(0)
   const [documentRows, documents] = useState<
     { receipt: string; number: string; issued: string; last: string; sent: number; voided: string | null }[]
@@ -507,6 +510,17 @@ export default function RentTile({
   }, [embedded, unitId, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
   const anchor=board?.bills.find(x=>x.id===account && x.tenant_id && !x.archived && (!tenantId||x.tenant_id===tenantId))
   if (board&&anchor) return <AccountPanel items={accountRows(board,anchor)} anchor={anchor} close={()=>showAccount('')} refresh={()=>reload(v=>v+1)}/>
+  if (reviewOpen && opened === null) {
+    return <section className="hb-rent hb-full-list">
+      <div className="hb-document-header">
+        <strong>Kontrola nedoplatků a přeplatků</strong>
+        <RentIcon icon="close" label="Zavřít kontrolu" onClick={()=>openReview(false)}/>
+      </div>
+      {error ? <p role="alert">{error}</p> : !board ? <p>Načítám…</p> :
+        <BalanceReview includeSettled={includeSettled} showSettled={showSettled} board={board} query={reviewQuery} search={searchReview}
+          allocate={showAccount} detail={id=>{inspect(id);showReceipts(true)}}/>}
+    </section>
+  }
   if (compact && opened !== null && (!board || !b || !c || (mode === 'document' && !correction))) {
     return <section className="hb-quick"><button type="button" onClick={back}>‹ Platby</button>
       <p role="status">{error || (board ? 'Záznam již není dostupný. Obnovte seznam.' : 'Načítám…')}</p>
@@ -569,6 +583,7 @@ export default function RentTile({
             <span aria-hidden="true">{getIcon(icon)}</span>
             <span><b>{title}</b><small>{description}</small></span>
           </button>)}
+        {writable && <button type="button" onClick={()=>openReview(true)}>Kontrola nedoplatků a přeplatků</button>}
         <button type="button" onClick={()=>chooseQuick('table')}>Celá tabulka předpisů</button>
       </> : <>
         <input type="search" aria-label="Nájemník nebo jednotka" placeholder="Nájemník, jednotka nebo smlouva" value={quickSearch} onChange={e=>setQuickSearch(e.target.value)} />
@@ -603,6 +618,7 @@ export default function RentTile({
       {!annual && (
         <>
           {tenantId && <label><input type="checkbox" checked={future} onChange={e=>{showFuture(e.target.checked);setTime('');period('');if(filter==='Budoucí') choose('')}}/> Zobrazit budoucí</label>}
+          {writable && !contractId && !tenantId && <RentIcon icon="account-balance" label="Kontrola nedoplatků a přeplatků" onClick={()=>openReview(true)} />}
           <RentIcon icon="filter"  label="Filtry" onClick={() => reveal(!filters)} />
           {writable && board?.contracts.some(x=>!x.archived && !x.delegated) && <RentIcon icon="add" label="Přidat předpis" onClick={() => run('add')} />}
           <RentIcon icon="eye" label="Zobrazit" disabled={!chosen} onClick={() => run('view')} />
@@ -750,6 +766,7 @@ export default function RentTile({
       </div>
     )
   }
+  const moves = b?.allocations?.filter(a=>!a.reversed) || []
   const receiptRows = (b?.history || [])
     .map((h) => ({
       id: h.id,
@@ -757,15 +774,29 @@ export default function RentTile({
       data: {
         Datum: fmt(h.date),
         Částka: money(h.amount),
+        'Na předpis': money((cents(h.amount) - moves.filter(a=>!a.incoming && a.receipt===h.id).reduce((sum,a)=>sum+cents(a.amount),0))/100),
         Potvrzení: activeDocs.get(h.id)?.number || 'Nevystaveno',
         Odesláno: activeDocs.has(h.id) ? activeDocs.get(h.id)?.sent + '×' : '—',
         'Poslední odeslání': docTime(activeDocs.get(h.id)?.last),
         Vystaveno: docTime(activeDocs.get(h.id)?.issued),
         Způsob: methods[h.method || ''] || 'Neuvedeno',
-        Poznámka:
-          h.note === 'HB128 · Excel plateb 2026 · způsob neuveden' ? 'Import z Excelu 2026' : h.note || '—',
+        Poznámka: [
+          h.note === 'HB128 · Excel plateb 2026 · způsob neuveden' ? 'Import z Excelu 2026' : h.note,
+          ...moves.filter(a=>!a.incoming && a.receipt===h.id).map(a=>'Započteno na '+monthLabel(a.period)+' · '+money(a.amount))
+        ].filter(Boolean).join(' · ') || '—',
       },
     }))
+    // Započtení mění pokrytí předpisu. V součtu skutečných příjmů má nulovou hodnotu.
+    .concat(moves.filter(a=>a.incoming).map(a=>({
+      id:'allocation-'+a.id,
+      raw:{id:'allocation-'+a.id,date:a.date,amount:0,actor:''},
+      data:{
+        Datum:fmt(a.date), Částka:'—', 'Na předpis':money(a.amount),
+        Potvrzení:'—',Odesláno:'—','Poslední odeslání':'—',Vystaveno:'—',
+        Způsob:'Započtení',Poznámka:'Uhrazeno přeplatkem platby '+monthLabel(a.period)+' · '+fmt(a.date)
+      }
+    })))
+    .sort((a,b)=>a.raw.date.localeCompare(b.raw.date))
     .filter((r) => Object.values(r.data).join(' ').toLowerCase().includes(receiptQuery.toLowerCase()))
   const content =
     mode === 'create' && writable && board ? (
@@ -836,7 +867,7 @@ export default function RentTile({
           <BillForm
             key={receiptVisit}
             startReceipts={returnReceipts}
-            bill={{ ...b, sheet: b.sheet_id, reason: b.reason || null }}
+            bill={{ ...b, paymentStatus:state(b), sheet: b.sheet_id, reason: b.reason || null }}
             links={{ ...linkCells(b), 'Stav smlouvy': phase(c), ...(b.allocations ? {
               'Přijato přímo':money(b.direct_paid??b.paid),'Započtení':money(b.allocated||0),'Doplaceno':fmt(resolved(b)||null)
             }:{}) }}
@@ -848,7 +879,7 @@ export default function RentTile({
                 {canEditBill(b) && !planBill && (
                   <RentIcon icon="edit" label="Upravit" onClick={() => inspect(b.id, 'edit')} />
                 )}
-                {editable(b) && b.confirmed && !!b.history?.length && (
+                {editable(b) && b.confirmed && !moves.length && !!b.history?.length && (
                   <RentIcon
                     icon="payments"
                     label={b.history.length === 1 ? 'Upravit přijatou platbu' : 'Vybrat úhradu k opravě'}
@@ -887,7 +918,7 @@ export default function RentTile({
             receipts={
               <PaymentList
                 scope="080.receipts"
-                amounts={receiptRows.map((r) => ({ rent: 0, services: 0, paid: r.raw.amount }))}
+                amounts={receiptRows.map((r) => ({ id:r.id, rent: 0, services: 0, paid: r.raw.amount }))}
                 sums={{ Částka: 'paid' }}
                 filterValue={receiptQuery}
                 onFilterChange={(v) => {
@@ -899,7 +930,8 @@ export default function RentTile({
                 onRowClick={(r) => setReceipt(String(r.id))}
                 onRowDoubleClick={(r) => {
                   setReceipt(String(r.id))
-                  setMode('receipt')
+                  if (String(r.id).startsWith('allocation-')) showAccount(b.id)
+                  else setMode('receipt')
                 }}
                 toolbarRightSlot={
                   <div className="common-actions">
@@ -909,8 +941,8 @@ export default function RentTile({
                     <RentIcon
                       icon="eye"
                       label="Zobrazit úhradu"
-                      disabled={!correction}
-                      onClick={() => setMode('receipt')}
+                      disabled={!correction && !String(receiptId).startsWith('allocation-')}
+                      onClick={() => correction ? setMode('receipt') : showAccount(b.id)}
                     />
                     {documentsAllowed(b) && (
                       <RentIcon
@@ -931,13 +963,14 @@ export default function RentTile({
                 }
                 columns={[
                   'Datum',
-                  'Částka',
+                  'Na předpis',
                   'Způsob',
+                  'Poznámka',
+                  'Částka',
                   'Potvrzení',
                   'Odesláno',
                   'Poslední odeslání',
                   'Vystaveno',
-                  'Poznámka',
                 ].map((key) => ({
                   key,
                   label: key,
@@ -1586,7 +1619,7 @@ function allocationChoices(items: Bill[]) {
   const debts = active
     .filter((x) => x.balance > 0 && x.due && x.due <= today())
     .sort((a, b) => a.due.localeCompare(b.due))
-  const sources = active.flatMap((x) => {
+  const sources = active.filter(x=>x.balance<0).sort((a,b)=>a.period.localeCompare(b.period)).flatMap((x) => {
     let sum = 0
     return [...(x.history || [])].sort((a,b)=>a.date.localeCompare(b.date)).flatMap((r) => {
       sum += cents(r.amount)
@@ -1621,14 +1654,15 @@ function AccountPanel({
   const [query, search] = useState('')
   const [movementQuery, searchMovements] = useState('')
   const { debts, sources } = allocationChoices(items)
-  const suggested = sources.find(s => s.x.period > anchor.period && anchor.balance > 0)
+  const suggested = sources.find(s => s.x.period > anchor.period && debts.some(d=>d.id===anchor.id))
   const source =
-    sources.find((s) => s.r.id === receipt) || sources.find((s) => s.x.id === anchor.id) || suggested || sources[0]
+    sources.find((s) => s.r.id === receipt) || sources.find((s) => s.x.id === anchor.id) || suggested
   const options = debts.filter((x) => source && x.period < source.x.period)
   const dst = options.find((x) => x.id === target) || options[0]
-  const max = dst ? Math.min(source.left, cents(dst.balance)) / 100 : 0
+  const max = dst && source ? Math.min(source.left, cents(dst.balance)) / 100 : 0
   const value = amount === '' ? max : Number(amount)
   async function save(undo?: string) {
+    if (!undo && (!source || !dst || !(value > 0 && value <= max))) return
     if (
       busy ||
       !window.confirm(
@@ -1637,7 +1671,7 @@ function AccountPanel({
           : 'Započíst ' +
               money(value) +
               ' z ' +
-              monthLabel(source.x.period) +
+              monthLabel(source!.x.period) +
               ' na ' +
               monthLabel(dst.period) +
               '?',
@@ -1648,9 +1682,9 @@ function AccountPanel({
     warn('')
     try {
       const { error } = await supabase.rpc('rent_allocate', {
-        p_source: undo ? null : source.x.id,
+        p_source: undo ? null : source!.x.id,
         p_target: undo ? null : dst.id,
-        p_receipt: undo ? null : source.r.id,
+        p_receipt: undo ? null : source!.r.id,
         p_amount: undo ? null : value,
         p_undo: undo || null,
       })
@@ -1676,14 +1710,17 @@ function AccountPanel({
       </div>
       <AccountSummary items={items} />
       {error && <p role="alert">{error}</p>}
+      {!source && anchor.balance<0 && <p role="status">Volný přeplatek za {monthLabel(anchor.period)} · {money(-anchor.balance)}. Bez započtení zůstává u původní platby.</p>}
+      {!source && anchor.balance>0 && <p role="status">Pro {monthLabel(anchor.period)} není k dispozici pozdější úhrada s volným přeplatkem.</p>}
       {source && dst && (
         <fieldset disabled={busy} className="detail-form__section">
           <div className="hb-document-header">
             <strong>Započíst přeplatek</strong>
+            <button type="button" onClick={close}>Ponechat přeplatek</button>
             <RentIcon
               icon="save"
               label="Potvrdit započtení"
-              disabled={!(value > 0 && value <= max)}
+              disabled={!(value > 0 && value <= max && Math.abs(value*100-cents(value))<0.0001)}
               onClick={() => save()}
             />
           </div>
@@ -1694,11 +1731,11 @@ function AccountPanel({
                 value={source.r.id}
                 onChange={(e) => {
                   pick(e.target.value)
-                  select('')
+                  select(anchor.balance>0 ? anchor.id : '')
                   edit('')
                 }}
               >
-                {sources.map(({ x, r, left }) => (
+                {sources.filter(s=>!suggested || s.x.period>anchor.period).map(({ x, r, left }) => (
                   <option key={r.id} value={r.id}>
                     {monthLabel(x.period)} · {fmt(r.date)} · volné {money(left / 100)}
                   </option>
@@ -1728,11 +1765,12 @@ function AccountPanel({
                 step="0.01"
                 min="0.01"
                 max={max}
-                value={amount || max}
+                value={amount === '' ? max : amount}
                 onChange={(e) => edit(e.target.value)}
               />
             </label>
           </div>
+          {value>0 && value<=max && <output>Po započtení zbude doplatit {money((cents(dst.balance)-cents(value))/100)} · volný přeplatek za {monthLabel(source.x.period)} {money((-cents(source.x.balance)-cents(value))/100)}</output>}
         </fieldset>
       )}
       <ListView
@@ -1797,4 +1835,121 @@ function ContractBalance({items}:{items:Bill[]}){
  <span>Přeplatek <b>{sum(x=>Math.max(0,-x.balance))}</b></span>
  {(!valid.length||items.some(x=>!x.valid||!x.confirmed||!x.due))&&<span>Jen platné schválené předpisy · zkontrolujte plán</span>}
  </div>
+}
+
+function BalanceReview({
+  board,
+  query,
+  search,
+  allocate,
+  detail,
+  includeSettled,
+  showSettled,
+}: {
+  includeSettled: boolean
+  showSettled: (v: boolean) => void
+  board: Board
+  query: string
+  search: (value: string) => void
+  allocate: (id: string) => void
+  detail: (id: string) => void
+}) {
+  const now = today()
+  const eligible = board.bills.filter(
+    (b) =>
+      !b.archived &&
+      b.valid &&
+      b.confirmed &&
+      !b.settled &&
+      board.contracts.some((c) => c.id === b.contract_id && !c.archived),
+  )
+  const entries = eligible
+    .filter(
+      (b) =>
+        (includeSettled && b.allocations?.some((a) => !a.reversed)) ||
+        b.balance < 0 ||
+        (b.balance > 0 && b.due && b.due <= now),
+    )
+    .sort(
+      (a, b) =>
+        a.unit_name.localeCompare(b.unit_name, 'cs', { numeric: true }) ||
+        a.tenant_name.localeCompare(b.tenant_name, 'cs') ||
+        a.period.localeCompare(b.period),
+    )
+  const columns = [
+    'Akce',
+    'Jednotka',
+    'Nájemník',
+    'Období',
+    'Stav',
+    'Doplatit',
+    'Volný přeplatek',
+    'Možnosti',
+    'Splatnost',
+    'Doplaceno',
+    'Smlouva',
+  ]
+  return (
+    <ListView
+      settingsKey="RentTile.balanceReview"
+      filterValue={query}
+      onFilterChange={search}
+      toolbarRightSlot={
+        <label>
+          <input type="checkbox" checked={includeSettled} onChange={(e) => showSettled(e.target.checked)} />{' '}
+          Zobrazit i započtené
+        </label>
+      }
+      filterPlaceholder="Jednotka, nájemník, období"
+      emptyText="Žádné otevřené splatné předpisy ani přeplatky ve výběru."
+      columns={columns.map((key) => ({
+        key,
+        label: key,
+        sortable: key !== 'Akce',
+        width: key === 'Možnosti' ? 250 : key === 'Období' || key === 'Akce' ? 105 : 170,
+      }))}
+      rows={entries.map((b) => {
+        const items = accountRows({ ...board, bills: eligible }, b)
+        const { sources } = allocationChoices(items)
+        const possible =
+          b.balance !== 0 && sources.some((s) => (b.balance < 0 ? s.x.id === b.id : s.x.period > b.period))
+        const olderCredit = b.balance > 0 && items.some((x) => x.period < b.period && x.balance < 0)
+        const action = !b.balance
+          ? 'Započteno'
+          : possible
+            ? 'Započíst'
+            : b.balance < 0
+              ? 'Volný přeplatek'
+              : olderCredit
+                ? 'Pouze starší přeplatek'
+                : 'Bez pozdějšího přeplatku'
+        return {
+          id: b.id,
+          data: {
+            Akce: (
+              <div
+                className="common-actions"
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <RentIcon icon="eye" label="Zobrazit úhrady" onClick={() => detail(b.id)} />
+                <RentIcon icon="wallet" label="Saldo a započtení" onClick={() => allocate(b.id)} />
+              </div>
+            ),
+            Jednotka: b.unit_name,
+            Nájemník: b.tenant_name,
+            Období: monthLabel(b.period),
+            Doplaceno: fmt(resolved(b) || null),
+            Stav: b.balance > 0 ? (b.paid ? 'Částečně uhrazeno' : 'Neuhrazeno') : state(b),
+            Doplatit: b.balance > 0 ? money(b.balance) : '—',
+            'Volný přeplatek': b.balance < 0 ? money(-b.balance) : '—',
+            Možnosti: action,
+            Splatnost: fmt(b.due),
+            Smlouva: b.cislo_smlouvy,
+          },
+        }
+      })}
+      onRowDoubleClick={(row) => detail(String(row.id))}
+    />
+  )
 }

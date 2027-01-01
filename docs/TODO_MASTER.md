@@ -15,6 +15,12 @@ Pravidla:
 
 - [x] Výška hlavních seznamů plateb a EL, ikona detailu u záložek Vazeb, počet předpisů v plánu EL.
 - [x] Aktivní filtry včetně skrytých sloupců a volitelné zapamatování.
+- [x] Jedna šipka pro řazení a filtr. Návrat z ročního přehledu křížkem.
+- [x] Kontrola splatných částečných a neuhrazených předpisů i přeplatků na telefonu a počítači. Odkaz na původní období, rozlišení skutečného příjmu a započtení, datum doplacení a včasnost.
+- [x] Porovnání dostupných exportů 14 a 17 za rok 2026 a návrh rozdělení pozdějších přeplatků mimo repozitář.
+- [ ] Porovnat návrhy s aktuálními úhradami, potvrdit jednotlivá započtení a zkontrolovat zůstatky. Oddělit osoby i při změně nájemníka ve stejné jednotce.
+- [ ] Rozhodnout o použití staršího přeplatku na novější předpis. Současné započtení umožňuje jen doplacení staršího období.
+- [ ] Vyúčtování odloženo nejméně do 15. 1. 2027, podle dostupnosti odečtů a podkladů SVJ.
 - [ ] Pojmenované pohledy pro opakované kombinace filtrů.
 - [ ] Ověřit na produkčních účtech přehled smlouvy a roční porovnání výdajů s podklady.
 
@@ -93,7 +99,7 @@ Starší plán doplňuje aktuální kontrolu z 29. 12. 2026. Při rozporu má p�
 - [ ] Prověřit plán na 12 měsíců nebo platnost EL, hromadné i jednotlivé schválení, změnu EL s kontrolou dopadů, první a poslední neúplný měsíc. Chránit zaplacené řádky, zabránit duplicitám a ztrátě historie.
 - [ ] Ověřit všechny platby, příjmy i výdaje podle nemovitosti, jednotky a nájemníka. Filtrovat historické, aktivní, budoucí, archivní a stav úhrady. Doplnit mimořádný předpis, více úhrad a doplatek pouze na zůstatek.
 - [ ] Ověřit výdajové plány pronajímatele ze služeb a skupin, dodavatele, období, doklady, ceny a sloučení bez dvojího započítání.
-- [ ] Ověřit QR na zbývající částku, potvrzení i dílčí úhrady a jeho webové ověření včetně opravy. Rozesílku testovat bez ostrého odesílání. První den připomenout další měsíc po dvou opožděných platbách ze tří, se souhlasem a ověřeným kontaktem pro e-mail nebo WhatsApp.
+- [ ] Ověřit QR na zbývající částku, potvrzení i dílčí úhrady a jeho webové ověření včetně opravy. Rozesílku testovat bez ostrého odesílání. První den připomenout následující měsíc všem se zapnutou volbou Automaticky a ověřeným kontaktem. Ověřit režimy Ručně a Nezasílat.
 
 ### 4. Vyúčtování 2026 a následné vypořádání
 
@@ -639,7 +645,7 @@ Navázat na datový model plateb a návrh potvrzení. Cíl: mít průchod „kon
 ### P1 – evidence přijaté platby a dluh
 
 - [ ] **Akce „Přijata platba“ v modulu 080** – přidat workflow pro zápis přijaté platby: datum, částka, měna, VS/poznámka, zdroj platby.
-- [ ] **Automatický výpočet zbývajícího dluhu** – po uložení platby přepočítat stav smlouvy: předepsáno, uhrazeno, zbývá doplatit. Zahrnout i částečné úhrady.
+- [x] **Automatický výpočet zbývajícího dluhu** – po uložení platby přepočítat stav smlouvy: předepsáno, uhrazeno, zbývá doplatit. Zahrnout i částečné úhrady.
 - [x] **Kontrolní přehled dluhu** – přidat list/indikátor na úrovni smlouvy: „aktuální dluh“, „po splatnosti“, „přeplatek“.
 
 ### P1 – seskupení služeb a 1 platba (MVP provoz)
@@ -665,14 +671,14 @@ Navázat na datový model plateb a návrh potvrzení. Cíl: mít průchod „kon
 
 ### P2 – workflow a notifikace
 
-- [ ] **Volitelné odeslání potvrzení e-mailem** – po vystavení nabídnout odeslání nájemníkovi.
+- [x] **Volitelné odeslání potvrzení e-mailem** – po vystavení nabídnout odeslání nájemníkovi.
 - [ ] **Napojení na modul 130** – zapsat událost odeslání a stav doručení.
 
 ### Akceptační kritéria MVP
 
-- [ ] U aktivní smlouvy lze zapsat přijatou platbu a okamžitě vidět „kolik zbývá doplatit“.
+- [x] U aktivní smlouvy lze zapsat přijatou platbu a okamžitě vidět „kolik zbývá doplatit“.
 - [ ] U každé platby lze vystavit potvrzení s unikátním číslem a částkou zbývající k doplacení.
-- [ ] Potvrzení má QR, které otevře veřejné ověření bez přihlášení a vrátí validní stav.
+- [x] Potvrzení má QR, které otevře veřejné ověření bez přihlášení a vrátí validní stav.
 - [ ] Přílohy potvrzení jsou verzované a auditovatelné.
 - [ ] Všechny zápisy jdou přes service vrstvu a respektují RLS.
 

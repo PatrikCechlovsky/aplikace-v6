@@ -15,6 +15,7 @@ const money = (n: number) => n.toLocaleString('cs-CZ', { style: 'currency', curr
 const date = (v: string) => v?.split('-').reverse().join('.') || '—'
 type Props = {
   bill: {
+    paymentStatus?:string
     bonus?: import('@/app/lib/bonus').Bonus
 
     id: string
@@ -182,10 +183,10 @@ export default function BillForm({
     'Stav úhrady':
       b.cancelled || !b.confirmed || !b.valid
         ? '—'
-        : balance < 0
+        : Math.round(balance*100) < 0
           ? 'Přeplatek'
-          : balance === 0
-            ? 'Uhrazeno'
+          : Math.round(balance*100) === 0
+            ? b.paymentStatus || 'Uhrazeno'
             : b.paid
               ? 'Částečně'
               : 'Neuhrazeno',

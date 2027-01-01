@@ -94,7 +94,16 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     }
     const supabase = {
       rpc: async (name, args) => {
-        if(name==='rent_allocate'){window.allocation=args;return {data:'ok'}}
+        if(name==='rent_allocate'){
+          window.allocation=args
+          const move={id:'transfer',receipt:'bank',amount:2000,date:'2020-10-14',created:'2020-10-15',reversed:null}
+          Object.assign(bills[0],{paid:21000,balance:0,direct_paid:19000,allocated:2000,
+            history:[{id:'early',date:'2020-05-21',amount:19000,method:'cash'}],
+            allocations:[{...move,period:'2020-10-01',incoming:true}]})
+          Object.assign(bills[1],{paid:21000,balance:0,direct_paid:23000,allocated:-2000,
+            allocations:[{...move,period:'2020-06-01',incoming:false}]})
+          return {data:'ok'}
+        }
         if (name === 'rent_write') {
           window.savedReceipt = args
           if(args.p_op==='pay') bills[0].history.push({id:args.p.key,amount:Number(args.p.amount),date:args.p.date})
@@ -313,12 +322,24 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await page.getByText('Prověřit',{exact:true}).click()
   await expect(page.getByLabel('Doplatit období')).toHaveValue('june')
   expect(await page.evaluate(()=>window.allocation)).toBeUndefined()
-  await page.evaluate(()=>window.mount('contractBills'))
-  await page.getByText('Eva',{exact:true}).first().click()
-  await page.getByTitle('Saldo a započtení').click()
+  await page.getByText('Ponechat přeplatek').click()
+  expect(await page.evaluate(()=>window.allocation)).toBeUndefined()
+  await page.evaluate(()=>window.mount('main'))
+  await page.getByTitle('Kontrola nedoplatků a přeplatků').click()
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await page.getByTitle('Saldo a započtení').first().click()
   await expect(page.getByLabel('Částka v Kč')).toHaveValue('2000')
   await page.getByTitle('Potvrdit započtení').click()
   await expect.poll(()=>page.evaluate(()=>window.allocation)).toEqual({p_source:'oct',p_target:'june',p_receipt:'bank',p_amount:2000,p_undo:null})
+  await expect(page.getByText('Bez dluhu po splatnosti')).toBeVisible()
+  await page.getByTitle('Zpět').click()
+  await page.getByLabel('Zobrazit i započtené').check()
+  const june = page.locator('tbody tr').filter({hasText:'06/2020'})
+  await expect(june).toContainText('Uhrazeno pozdě')
+  await june.getByTitle('Zobrazit úhrady').click()
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await expect(page.getByText('Uhrazeno přeplatkem platby 10/2020 · 14.10.2020')).toBeVisible()
+  await expect(page.getByTitle('Potvrzení o přijetí platby')).toBeDisabled()
 })
 
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {
