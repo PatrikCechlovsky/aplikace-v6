@@ -147,7 +147,8 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
     window.mount = (key) =>
       app.render(
         el(window.exports.default, {
-          key,
+          key: window.shellActions ? 'shell' : key,
+          ListActions: window.shellActions,
           onRegisterCommonActions: (actions) => {
             window.actions = actions
           },
@@ -376,6 +377,25 @@ test('080 • historie je místní, doplatek má QR na zůstatek, roční přehl
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await expect(page.getByText('Uhrazeno přeplatkem platby 10/2020 · 14.10.2020')).toBeVisible()
   await expect(page.getByTitle('Potvrzení o přijetí platby')).toBeDisabled()
+  const registry = ts.transpileModule(fs.readFileSync(path.join(root,'app/UI/CommonActions.tsx'),'utf8'), {
+    compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2020}
+  }).outputText
+  await page.evaluate(code => {
+    const api = {}
+    new Function('exports','require',code)(api, name => name === 'react' ? window.React : {getIcon:id=>id})
+    window.shellActions = api.createListActions(ids=>{window.actions=ids},()=>{},fn=>{window.invoke=fn})
+    window.mount('main')
+  },registry)
+  await expect(page.getByText('Zobrazit archivní',{exact:true})).toBeVisible()
+  await expect(page.getByTitle('Roční přehled')).toHaveCount(0)
+  await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentYear')
+  await page.locator('tbody tr').first().click()
+  await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentAttachments')
+  await page.evaluate(()=>window.invoke('rentYear'))
+  await expect.poll(()=>page.evaluate(()=>window.actions)).not.toContain('rentYear')
+  await page.evaluate(()=>window.invoke('close'))
+  await expect.poll(()=>page.evaluate(()=>window.actions)).toContain('rentYear')
+
 })
 
 test('060 • plán EL na telefonu, výběr měsíců a samostatné schválení', async ({ page }) => {

@@ -58,8 +58,9 @@ function Grid({
   name,
   rows,
   open,
-  tools,
-}: {
+  tools, ListActions, onCloseList, refresh,
+}: import('@/app/UI/CommonActions').ListTools & {
+  refresh?: () => void
   name: string
   rows: ListViewRow[]
   open?: (id: string) => void
@@ -87,7 +88,11 @@ function Grid({
       selectedId={active}
       onRowClick={(r) => pick(String(r.id))}
       onRowDoubleClick={(r) => open?.(String(r.id))}
-      toolbarRightSlot={
+      toolbarRightSlot={ListActions ? <ListActions actions={{
+        view: open && active != null ? () => open(String(active)) : undefined,
+        rentReload: refresh,
+        close: onCloseList,
+      }}/> :
         <div className="common-actions">
           {tools}
           {open && icon('view', 'Otevřít detail', () => open(String(active)), active == null)}
@@ -108,7 +113,7 @@ function totals(rows: Bill[]) {
     'Saldo předpisů': sum((b) => -b.balance),
   }
 }
-export default function AnnualTile() {
+export default function AnnualTile({ ListActions, onCloseList }: import('@/app/UI/CommonActions').ListTools = {}) {
   const [board, set] = useState<Board>(),
     [statuses, status] = useState<Decision[]>(),
     [error, warn] = useState(''),
@@ -218,7 +223,7 @@ export default function AnnualTile() {
         </select>
       </header>
       {!statuses && <p role="alert">Stav vyúčtování není dostupný. Ověřte instalaci SQL 178.</p>}
-      <Grid name="overview" rows={rows} open={show} tools={icon('refresh', 'Obnovit', refresh)} />
+      <Grid ListActions={ListActions} onCloseList={onCloseList} refresh={refresh} name="overview" rows={rows} open={show} tools={icon('refresh', 'Obnovit', refresh)} />
     </section>
   )
 }

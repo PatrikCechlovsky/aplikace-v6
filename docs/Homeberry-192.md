@@ -5,7 +5,7 @@
 - Od 1. 1. 2027 používat [filtry společné tabulky](changelogs/2027-01-01-prehled.md). Ikony vybírat z ikons.md. Zvětšení detailu ve Vazbách patří vpravo vedle posuvných záložek. Detail vždy zůstává dostupný.
 
 - Stránku stavět pomocí TileLayout nebo stejné struktury s tile-layout__header, tile-layout__title, volitelným tile-layout__description a tile-layout__content. WorkspaceHeading zobrazuje název v liště akcí a nápovědu po najetí, zaměření klávesnicí i klepnutí. Dlouhé názvy se zkrátí. Pro obrazovky bez standardního záhlaví používá název z navigace.
-- Akce celé stránky patří do CommonActions, akce seznamu do lišty ListView. Ikony mají přístupný název a popisek. Zobrazení popisku nesmí měnit rozměry tlačítka. Filtry patří k seznamu.
+- Akce stránky a vybraného řádku hlavního seznamu patří vedle nadpisu do CommonActions. Vzor je Přehled nemovitostí. V liště ListView je vlevo hledání, export, nastavení sloupců a případné součty. Vpravo jsou přepínače rozsahu, například archiv. Vnořené tabulky ve formulářích a Vazbách mají vlastní akce u tabulky, aby zachovaly lištu rodiče. Ikony mají přístupný název a popisek. Zobrazení popisku nesmí měnit rozměry tlačítka. Filtry patří k seznamu.
 - Formuláře využívají detail-form__grid a detail-form__field. Základ jsou dva sloupce, na úzkém displeji jeden. Hustota určuje velikost řádků a písma. Okraje stránky jsou 8 a 12 px. Pro záložky používat DetailTabs a uvádět počty u seznamů. Na úzké obrazovce se záložky posouvají vodorovně.
 - Vazby používají hb-relations, tabulku nahoře a čitelný detail vybraného záznamu pod ní. Automaticky vybrat první dostupný záznam. Seznam využije prostor podle obsahu přibližně do pěti řádků. Detail lze zvětšit a obnovit druhým stisknutím nebo Escape. Přednost mají formuláře používané v samostatných modulech v režimu čtení.
 - Oprávnění vyhodnocuje databáze pod přihlášeným uživatelem. Na klientovi navíc filtrovat podle právě otevřené entity. Nedostupný zdroj v přehledu plateb označit jako neúplný. Nikdy nedopočítávat chybějící údaje nulou.
@@ -23,3 +23,7 @@ Kontrola před vydáním zahrnuje sestavení, typy, lint a testy včetně tests/
 V hlavním seznamu předpisů je kontrola nedoplatků a přeplatků dostupná bez výběru řádku. Sponka otevře přímo záložku Přílohy vybraného předpisu. Peněženka otevře saldo nájemníka. Kalendář přepne na roční přehled. Křížek zavírá aktuální úroveň. Z ročního přehledu vede do seznamu, z celé tabulky na telefonu do rychlých plateb a z hlavního seznamu na počítači domů.
 
 Pro hodnoty zobrazené v tabulce patří filtry do záhlaví. Samostatné panely byly odebrány u předpisů a všech plateb. Typ nájemníka, nemovitost ve vyúčtování a stav plánu EL se filtrují ve sloupci. Ponechat volby měnící rozsah načtených dat a výpočet, například historii, archiv, budoucí platby a rok vyúčtování. V plánu EL přepínač Pouze zrušené zpřístupní záznamy z historie. Hromadný výběr se týká viditelných návrhů, při zobrazení výhradně schválených řádků vybírá schválené položky bez úhrad splňující podmínky akce.
+
+## Společné akce hlavních seznamů
+
+AppShell předává ListActions hlavním přehledům v Platbách a přehledu evidenčních listů. Nabídka se mění podle výběru řádku a oprávnění. Ve Všech platbách vybere řádek jedno kliknutí, detail otevře oko, dvojklik nebo odkaz na období. V ročním přehledu předpisů vrací křížek do seznamu.

@@ -56,7 +56,7 @@ import { MODULE_SOURCES } from '@/app/modules.index'
 import type { IconKey } from '@/app/UI/icons'
 
 import { TopMenu } from '@/app/UI/TopMenu'
-import CommonActions from '@/app/UI/CommonActions'
+import CommonActions, { createListActions } from '@/app/UI/CommonActions'
 import type { CommonActionId, CommonActionsUiState, ViewMode } from '@/app/UI/CommonActions'
 import '@/app/styles/components/TileLayout.css'
 
@@ -254,6 +254,11 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
   const registerCommonActionHandler = useCallback((fn: (id: CommonActionId) => void) => {
     setCommonActionHandler(() => fn)
   }, [])
+
+  const ListActions = useMemo(
+    () => createListActions(registerCommonActions, registerCommonActionsUi, registerCommonActionHandler),
+    [registerCommonActions, registerCommonActionsUi, registerCommonActionHandler]
+  )
 
   const getDefaultTileId = useCallback(
     (moduleId?: string | null) => {
@@ -1354,7 +1359,9 @@ export default function AppShell({ initialModuleId = null }: AppShellProps) {
             <section className="content__section" aria-label={tile.label}>
               <TileComponent
                 key={`${selection.tileId}-${tileRenderKey}`}
-                {...(selection.tileId === 'rent-schedule' ? { mobilePayments: smallScreen, onCloseList: handleHomeClick } : {})}
+                {...(selection.moduleId === '080-platby' || selection.tileId === 'evidence-list'
+                  ? { ListActions, onCloseList: handleHomeClick } : {})}
+                {...(selection.tileId === 'rent-schedule' ? { mobilePayments: smallScreen } : {})}
                 onRegisterCommonActions={registerCommonActions}
                 onRegisterCommonActionsState={registerCommonActionsUi}
                 onRegisterCommonActionHandler={registerCommonActionHandler}

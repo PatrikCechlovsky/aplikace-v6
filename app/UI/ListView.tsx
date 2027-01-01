@@ -77,6 +77,7 @@ export type ListViewProps<TData = any> = {
   columnSettingsAriaLabel?: string
 
   /** extra obsah do pravé části toolbaru */
+  toolbarAfterSettings?: React.ReactNode
   toolbarRightSlot?: React.ReactNode
 
   /** max výška scrollovatelné tabulky (např. pro vazby) */
@@ -135,6 +136,7 @@ export default function ListView<TData = any>({
   onColumnSettings,
   columnSettingsAriaLabel = 'Nastavit sloupce',
   toolbarLeftSlot,
+  toolbarAfterSettings,
   toolbarRightSlot,
   tableWrapperMaxHeight,
 }: ListViewProps<TData>) {
@@ -300,6 +302,7 @@ export default function ListView<TData = any>({
               {getIcon('settings' as IconKey)}
             </button>
           )}
+          {toolbarAfterSettings}
         </div>
 
         <div className="listview__toolbar-right">

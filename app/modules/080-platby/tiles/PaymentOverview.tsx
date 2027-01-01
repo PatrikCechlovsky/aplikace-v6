@@ -9,7 +9,7 @@ import ListView from '@/app/UI/ListView'
 import type { Board } from './RentTile'
 import './rent.css'
 
-type Scope = { active?:boolean;onCount?:(n:number)=>void; finance?: boolean; units?: string[]; propertyId?: string; ownerId?: string; unitId?: string }
+type Scope = import('@/app/UI/CommonActions').ListTools & { active?:boolean;onCount?:(n:number)=>void; finance?: boolean; units?: string[]; propertyId?: string; ownerId?: string; unitId?: string }
 type Entry = {
   bill?: Board['bills'][number]
   id: string
@@ -37,7 +37,7 @@ const status = (draft: boolean, paid: number, total: number, due: string) => {
 export function FinanceOverview() {
   return <PaymentOverview finance />
 }
-export default function PaymentOverview({ active=true,onCount,finance, units, propertyId, ownerId, unitId }: Scope) {
+export default function PaymentOverview({ ListActions, onCloseList, active=true,onCount,finance, units, propertyId, ownerId, unitId }: Scope) {
   const related=!!(unitId||propertyId||ownerId)
   const [future,showFuture]=useState(false)
   const [retry,refresh]=useState(0)
@@ -46,6 +46,7 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
   const [error, warn] = useState(false)
   const [query, search] = useState('')
   const [visibleIds,limit]=useState<string[]|null>(null)
+  const [selected, select] = useState('')
   const [focus, show] = useState('')
   const [currency, denom] = useState('CZK')
   const [year, pick] = useState(String(new Date().getFullYear()))
@@ -236,6 +237,7 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
     )
   }
   const visible=visibleIds?shown.filter(r=>visibleIds.includes(r.id)):shown
+  const chosen = visible.find(r => r.id === selected)
   const detail = visible.find((r) => r.id === focus) ?? (related?visible[0]:undefined)
   if (detail && !related)
     return (
@@ -265,8 +267,13 @@ export default function PaymentOverview({ active=true,onCount,finance, units, pr
   return (
     <section className={related?"hb-rent hb-tenant-list":"hb-rent hb-full-list"}>
       {partial&&<p role="alert">Neúplný přehled. Nelze načíst {partial}. <button type="button" onClick={()=>refresh(n=>n+1)}>Obnovit</button></p>}
-      <ListView settingsKey="PaymentOverview.lines" onVisibleRows={limit}
-        selectedId={detail?.id} onRowClick={related?r=>show(String(r.id)):undefined}
+      {ListActions && !related && <ListActions actions={{
+        view: chosen ? () => show(chosen.id) : undefined,
+        rentReload: () => refresh(n => n + 1),
+        close: onCloseList,
+      }}/>}
+      <ListView settingsKey="PaymentOverview.lines"  onVisibleRows={limit}
+        selectedId={related ? detail?.id : chosen?.id} onRowClick={r => (related ? show : select)(String(r.id))}
         tableWrapperMaxHeight={related?'calc(var(--table-row-h,40px)*5 + 44px)':undefined}
         filterValue={query}
         onFilterChange={search}

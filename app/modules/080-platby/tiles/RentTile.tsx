@@ -75,8 +75,7 @@ type Mode = 'statements' | 'view' | 'edit' | 'pay' | 'correct' | 'receipt' | 'do
 const methods: Record<string, string> = { bank: 'Převod', cash: 'Hotovost', card: 'Karta', other: 'Jiné' }
 export type Board = { version?: number; contracts: Contract[]; bills: Bill[] }
 
-type Props = {
-  onCloseList?: () => void
+type Props = import('@/app/UI/CommonActions').ListTools & {
   mobilePayments?: boolean
   planBill?: { id: string; sheet: string; receipts?: boolean; firstPayment?:boolean; close: () => void }
   tenantId?: string
@@ -220,7 +219,7 @@ function phase(c: Contract) {
   return c.status === 'aktivni' ? 'Aktivní' : 'Neaktivní'
 }
 export default function RentTile({
-  onCloseList,
+  ListActions, onCloseList,
   mobilePayments = false,
   planBill,
   embedded,
@@ -488,11 +487,11 @@ export default function RentTile({
     }
   }
   useEffect(() => {
-    if (embedded || unitId) return
+    if (embedded || unitId || ListActions) return
     onRegisterCommonActions?.([])
     onRegisterCommonActionsState?.({ viewMode: 'list', hasSelection: false, isDirty: false })
     onRegisterCommonActionHandler?.(null)
-  }, [embedded, unitId, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
+  }, [embedded, unitId, ListActions, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
   const anchor=board?.bills.find(x=>x.id===account && x.tenant_id && !x.archived && (!tenantId||x.tenant_id===tenantId))
   if (board&&anchor) return <AccountPanel items={accountRows(board,anchor)} anchor={anchor} preferredReceipt={preferredReceipt} close={()=>{showAccount('');preferReceipt('')}} refresh={()=>{preferReceipt('');reload(v=>v+1)}}/>
   if (reviewOpen && opened === null) {
@@ -1076,7 +1075,21 @@ export default function RentTile({
       </section>
     ) : (
       <div className={tenantId?"hb-rent hb-tenant-list":!embedded&&!annual?"hb-rent hb-full-list":"hb-rent"}>
-        {annual && tableActions}
+        {ListActions ? <ListActions actions={annual ? {
+          rentReload: busy ? undefined : () => run('rentReload'),
+          close: () => run('rentList'),
+        } : {
+          rentReview: writable ? () => openReview(true) : undefined,
+          add: writable && board?.contracts.some(x => !x.archived && !x.delegated) ? () => run('add') : undefined,
+          view: chosen ? () => run('view') : undefined,
+          rentAttachments: chosen ? () => { inspect(chosen.id); openAttachments(true) } : undefined,
+          rentAccount: chosen?.allocations && chosen.tenant_id && !chosen.archived ? () => showAccount(chosen.id) : undefined,
+          edit: writable && canEditBill(chosen) ? () => run('edit') : undefined,
+          rentPay: writable && canPay ? () => run('rentPay') : undefined,
+          rentYear: () => run('rentYear'),
+          rentReload: busy ? undefined : () => run('rentReload'),
+          close: mobilePayments ? () => chooseQuick(null) : onCloseList,
+        }}/> : annual && tableActions}
         {annual && annualTools}
         {error && <p role="alert">{error}</p>}
         {!board && !error && 'Načítám…'}
@@ -1143,7 +1156,10 @@ export default function RentTile({
                   rent: 'rent',
                   services: 'services',
                 }}
-                toolbarRightSlot={tableActions}
+                toolbarRightSlot={ListActions ? undefined : tableActions}
+                showArchived={archive}
+                onShowArchivedChange={ListActions ? setArchive : undefined}
+                showArchivedLabel="Zobrazit archivní"
                 columns={columns.map((column) => ({
                   ...column,
                   sortable: true,

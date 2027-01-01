@@ -9,7 +9,7 @@ import { evidenceStatus } from '@/app/lib/evidenceStatus'
 import { getIcon } from '@/app/UI/icons'
 import EvidenceSheetModal from '../components/EvidenceSheetModal'
 
-type Props = Partial<
+type Props = import('@/app/UI/CommonActions').ListTools & Partial<
   Pick<
     React.ComponentProps<typeof EvidenceSheetModal>,
     'onRegisterCommonActions' | 'onRegisterCommonActionsState' | 'onRegisterCommonActionHandler'
@@ -82,6 +82,7 @@ function coverage(e: Entry, year: string) {
   return done + ' / ' + count + (done === count ? ' ✓' : '')
 }
 export default function EvidenceIndex(props: Props) {
+  const { ListActions, onCloseList } = props
   const {
     unit,
     property,
@@ -147,12 +148,12 @@ export default function EvidenceIndex(props: Props) {
     }
   }, [unit, property, owner, tenant, archive, revision])
   useEffect(() => {
-    if (!detail) {
+    if (!detail && !ListActions) {
       onRegisterCommonActions?.([])
       onRegisterCommonActionHandler?.(null)
       onRegisterCommonActionsState?.({ viewMode: 'list', hasSelection: false, isDirty: false })
     }
-  }, [detail, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
+  }, [detail, ListActions, onRegisterCommonActions, onRegisterCommonActionsState, onRegisterCommonActionHandler])
   useEffect(()=>{ if(!busy&&!error) props.onCount?.(rows.length) },[rows,busy,error,props.onCount])
   if(props.active===false)return null
   const form=(detail:Entry,inline=false)=>(
@@ -241,6 +242,11 @@ export default function EvidenceIndex(props: Props) {
     <section className={embedded ? "hb-rent hb-tenant-list" : "hb-rent hb-full-list"}>
 
       {error && <p role="alert">{error}</p>}
+      {ListActions && !embedded && <ListActions actions={{
+        view: current ? () => open(current) : undefined,
+        rentReload: () => reload(n => n + 1),
+        close: onCloseList,
+      }}/>}
       <ListView
         filterScope="060.evidence.index" onVisibleRows={limit}
         columns={applyColumnPrefs(columns, prefs)}
@@ -286,7 +292,7 @@ export default function EvidenceIndex(props: Props) {
           Neúplný plán
         </label>
 
-            <button
+            {!ListActions && <button
               type="button"
               className="common-actions__btn"
               title="Zobrazit EL"
@@ -295,7 +301,7 @@ export default function EvidenceIndex(props: Props) {
             >
               {getIcon('eye')}
               <span className="common-actions__label">Zobrazit EL</span>
-            </button>
+            </button>}
           </div>
         }
         rows={filtered.map((r) => ({

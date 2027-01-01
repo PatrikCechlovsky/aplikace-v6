@@ -76,6 +76,66 @@ export default function PaymentList<T>({
   const fixed = base[0].key
   const options = applyColumnPrefs(base, prefs)
   const visibleColumns = [...columns.filter((c) => c.key === 'select'), ...options]
+  const totals = (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+      <button
+        type="button"
+        className="common-actions__btn"
+        aria-expanded={panel}
+        title="Nastavit součty"
+        aria-label="Nastavit součty"
+        onClick={() => show(!panel)}
+      >
+        Σ
+      </button>
+      {visible && (
+        <small>
+          {selection
+            ? 'Vybráno'
+            : checked || scope === '080.receipts'
+              ? 'Ve výběru'
+              : 'Platné schválené'}{' '}
+          {group.length}
+        </small>
+      )}
+      {panel && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, flexBasis: '100%' }}>
+          <select
+            aria-label="Součty"
+            value={mode}
+            onChange={(e) => save({ ...prefs, mode: e.target.value })}
+          >
+            <option value="off">Vypnuto</option>
+            <option value="all">Filtrované</option>
+            {checked && <option value="checked">Pouze označené</option>}
+            {checked && <option value="auto">Automaticky</option>}
+            {!checked && mode === 'auto' && (
+              <option value="auto">
+                {scope === '080.receipts' ? 'Ve výběru' : 'Platné schválené'}
+              </option>
+            )}
+          </select>
+          {options
+            .filter((c) => sums[c.key])
+            .map((c) => (
+              <label key={c.key}>
+                <input
+                  type="checkbox"
+                  checked={keys.includes(c.key)}
+                  onChange={(e) =>
+                    save({
+                      ...prefs,
+                      totals: e.target.checked ? [...keys, c.key] : keys.filter((k) => k !== c.key),
+                    })
+                  }
+                />
+                {c.label}
+              </label>
+            ))}
+        </div>
+      )}
+    </div>
+  )
   return (
     <>
       <ListView
@@ -100,67 +160,8 @@ export default function PaymentList<T>({
         })}
         onColumnSettings={() => open(true)}
         onColumnResize={(k, width) => save({ ...prefs, colWidths: { ...prefs.colWidths, [k]: width } })}
-        toolbarRightSlot={
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-            <button
-              type="button"
-              className="common-actions__btn"
-              aria-expanded={panel}
-              title="Nastavit součty"
-              aria-label="Nastavit součty"
-              onClick={() => show(!panel)}
-            >
-              Σ
-            </button>
-            {visible && (
-              <small>
-                {selection
-                  ? 'Vybráno'
-                  : checked || scope === '080.receipts'
-                    ? 'Ve výběru'
-                    : 'Platné schválené'}{' '}
-                {group.length}
-              </small>
-            )}
-            {toolbarRightSlot}
-            {panel && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, flexBasis: '100%' }}>
-                <select
-                  aria-label="Součty"
-                  value={mode}
-                  onChange={(e) => save({ ...prefs, mode: e.target.value })}
-                >
-                  <option value="off">Vypnuto</option>
-                  <option value="all">Filtrované</option>
-                  {checked && <option value="checked">Pouze označené</option>}
-                  {checked && <option value="auto">Automaticky</option>}
-                  {!checked && mode === 'auto' && (
-                    <option value="auto">
-                      {scope === '080.receipts' ? 'Ve výběru' : 'Platné schválené'}
-                    </option>
-                  )}
-                </select>
-                {options
-                  .filter((c) => sums[c.key])
-                  .map((c) => (
-                    <label key={c.key}>
-                      <input
-                        type="checkbox"
-                        checked={keys.includes(c.key)}
-                        onChange={(e) =>
-                          save({
-                            ...prefs,
-                            totals: e.target.checked ? [...keys, c.key] : keys.filter((k) => k !== c.key),
-                          })
-                        }
-                      />
-                      {c.label}
-                    </label>
-                  ))}
-              </div>
-            )}
-          </div>
-        }
+        toolbarAfterSettings={totals}
+        toolbarRightSlot={toolbarRightSlot}
       />
       {drawer && (
         <ColumnsDrawer

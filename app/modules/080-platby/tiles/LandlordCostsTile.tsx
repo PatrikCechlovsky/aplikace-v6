@@ -21,7 +21,7 @@ import {
 import { formatDate } from '@/app/lib/formatters/formatDateTime'
 import '@/app/styles/components/TileLayout.css'
 
-type Props = {
+type Props = import('@/app/UI/CommonActions').ListTools & {
   onRegisterCommonActions?: (actions: CommonActionId[]) => void
   onRegisterCommonActionsState?: (state: { viewMode: ViewMode; hasSelection: boolean; isDirty: boolean }) => void
 }
@@ -117,7 +117,7 @@ function getSortValue(row: UiGroup, key: string): string | number {
   }
 }
 
-export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterCommonActionsState }: Props) {
+export default function LandlordCostsTile({ ListActions, onCloseList, onRegisterCommonActions, onRegisterCommonActionsState }: Props) {
   const [groups, setGroups] = useState<UiGroup[]>([])
   const [items, setItems] = useState<LandlordCostGroupItemRow[]>([])
   const [loadedId,loaded]=useState('')
@@ -135,9 +135,10 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
   const [sort, setSort] = useState<ListViewSortState>({ key: 'period', dir: 'desc' })
 
   useEffect(() => {
+    if (ListActions) return
     onRegisterCommonActions?.([])
     onRegisterCommonActionsState?.({ viewMode: 'list', hasSelection: !!selectedId, isDirty: false })
-  }, [onRegisterCommonActions, onRegisterCommonActionsState, selectedId])
+  }, [ListActions, onRegisterCommonActions, onRegisterCommonActionsState, selectedId])
 
   useEffect(() => {
     let mounted = true
@@ -278,6 +279,11 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
       <div className="tile-layout__content" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {error ? <div className="tile-layout__error">{error}</div> : null}
 
+        {ListActions && <ListActions actions={{
+          rentYear: annual ? undefined : () => showAnnual(true),
+          rentReload: () => setRefresh(n => n + 1),
+          close: annual ? () => showAnnual(false) : onCloseList,
+        }}/>}
         {annual&&<div className="hb-scroll"><table className="generic-type__table" aria-label="Roční přehled výdajů">
           <caption>Výběr podle roku předpisu bez konceptů, zrušených a archivních skupin</caption>
           <thead><tr>{['Rok','Měna','Skupiny','Plán','Zaplaceno','Rozdíl'].map(h=><th key={h}>{h}</th>)}</tr></thead>
@@ -285,7 +291,7 @@ export default function LandlordCostsTile({ onRegisterCommonActions, onRegisterC
           {[r.planned,r.paid,r.planned-r.paid].map((n,i)=><td key={i}>{(n/100).toLocaleString('cs-CZ',{minimumFractionDigits:2})}</td>)}</tr>)}</tbody>
         </table></div>}
         <ListView settingsKey="LandlordCostsTile.lines" onVisibleRows={limit}
-          toolbarRightSlot={<label><input type="checkbox" checked={annual} onChange={e=>showAnnual(e.target.checked)}/> Roční přehled</label>}
+          toolbarRightSlot={!ListActions && <label><input type="checkbox" checked={annual} onChange={e=>showAnnual(e.target.checked)}/> Roční přehled</label>}
           columns={GROUP_COLUMNS}
           rows={rows}
           filterValue={search}
