@@ -60,6 +60,7 @@ export type PropertyLookupOption = {
 }
 
 export type ContractDetailFormProps = {
+  delivery?: React.ReactNode
   contractId?: string | null
   contract: Partial<ContractFormValue>
   readOnly: boolean
@@ -91,6 +92,7 @@ function safeNumber(v: any): number | null {
 }
 
 export default function ContractDetailForm({
+  delivery,
   contract,
   readOnly,
   units,
@@ -572,6 +574,8 @@ export default function ContractDetailForm({
 
         <div className="detail-form__hint">Stavy plateb budou doplněny z modulu Plateb.</div>
       </div>
+
+      {delivery}
 
       <div className="detail-form__section">
         <h3 className="detail-form__section-title">Poznámky</h3>

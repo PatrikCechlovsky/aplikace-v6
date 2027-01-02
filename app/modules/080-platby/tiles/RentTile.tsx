@@ -10,7 +10,6 @@ import { getIcon, type IconKey } from '@/app/UI/icons'
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/app/lib/supabaseClient'
 import PaymentQR from '@/app/UI/PaymentQR'
-import { czIban } from '@/app/lib/paymentCode'
 import ListView, { type ListViewSortState, type ListViewColumn } from '@/app/UI/ListView'
 import './rent.css'
 
@@ -84,7 +83,6 @@ type Props = import('@/app/UI/CommonActions').ListTools & {
   tenantId?: string
   embedded?: boolean
   contractId?: string
-  settings?: boolean
   unitId?: string
   view?: 'contracts' | 'payments' | 'tenant'
   onRegisterCommonActions?: (actions: CommonActionId[]) => void
@@ -227,7 +225,6 @@ export default function RentTile({
   planBill,
   embedded,
   contractId,
-  settings,
   unitId,
   tenantId,
   view = 'payments',
@@ -278,14 +275,13 @@ export default function RentTile({
   const [relation,selectRelation]=useState('')
   const [history, show] = useState(!unitId)
   const [query, search] = useState('')
-  const [savedPreference, showPreference] = useState('')
   const [busy, lock] = useState(false)
   const [annual, toggle] = useState(false)
   const [year, pick] = useState(today().slice(0, 4))
   const [revision, reload] = useState(0)
   const previousOrder = React.useRef<string[]>([])
   const user = React.useRef<string>()
-  const canResume = !busy && opened === null && mode === 'view' && !account && !savedPreference && !planBill
+  const canResume = !busy && opened === null && mode === 'view' && !account && !planBill
   // Quick payments and the annual overview have no ListView of their own.
   useEffect(() => {
     if (!canResume || !(compact || annual || reviewOpen)) return
@@ -342,10 +338,7 @@ export default function RentTile({
     warn('')
     try {
       const write = ['create', 'edit', 'pay', 'correct', 'confirm', 'draft'].includes(op)
-      if (op==='preference') showPreference('')
-      const { data: result, error } = op==='preference'
-        ? await supabase.rpc('rent_preference',{p_id:id,p})
-        : await supabase.rpc(write ? 'rent_write' : 'rent_action', {
+      const { data: result, error } = await supabase.rpc(write ? 'rent_write' : 'rent_action', {
         p_id: id,
         p_op: op,
         p,
@@ -353,7 +346,6 @@ export default function RentTile({
       if (error)
         warn(error.code === 'P0001' ? error.message : 'Zápis se nezdařil. Před opakováním obnovte seznam.')
       else {
-        if (op==='preference') showPreference(id)
         if (write) {
           inspect(result as string, op === 'create' ? 'edit' : 'view')
           showReceipts(op === 'correct' || op === 'pay')
@@ -1175,7 +1167,7 @@ export default function RentTile({
               </div></section>}
             </> : view !== 'payments' ? (
               <details open>
-                <summary>{unitId ? 'Historie a platnost' : 'Platební údaje, QR a rozesílka'}</summary>
+                <summary>Historie a platnost</summary>
                 {list.map((c) => (
                   <details key={c.id} open={!!contractId}>
                     <summary>
@@ -1194,8 +1186,6 @@ export default function RentTile({
                           ))}
                         </div>
                       ))}
-                    {!c.archived && !c.readOnly && <DeliveryForm contract={c} editable={!!settings}
-                      busy={busy} saved={savedPreference===c.id} submit={data=>act(c.id,'preference',data)} />}
                   </details>
                 ))}
                 {!list.length && 'Žádné dostupné smlouvy.'}
@@ -1457,55 +1447,6 @@ const deliveryLabels = {
   monthly: 'Automaticky každý měsíc',
   off: 'Nezasílat',
   legacy: 'Původní režim po dvou zpožděních ze tří',
-}
-function DeliveryForm({contract:c,editable,busy,saved,submit}:{
-  contract:Contract;editable:boolean;busy:boolean;saved:boolean;submit:(p:Record<string,unknown>)=>void
-}) {
-  const [mode,setMode]=useState(c.mailMode || 'manual')
-  const [warning,warn]=useState('')
-  const [changed,dirty]=useState(false)
-  const monthly=mode==='monthly'
-  if(!c.mailMode) return <p role="status">Pro nastavení zasílání je potřeba SQL 142.</p>
-  return <form className="detail-form__section detail-form__grid detail-form__grid--narrow"
-    onChange={()=>{dirty(true);warn('')}}
-    onSubmit={event=>{
-      event.preventDefault()
-      event.stopPropagation()
-      if(!editable || mode==='legacy' || busy)return
-      const data=new FormData(event.currentTarget)
-      const raw=String(data.get('iban')||'').trim()
-      const vs=String(data.get('vs')||'').trim()
-      const iban=raw?czIban(raw):''
-      if((raw||vs) && (!iban||!/^\d{1,10}$/.test(vs)))return warn('Pro QR zadejte ověřený IBAN i variabilní symbol.')
-      submit({mode,tenant:c.tenantKey,iban,vs,contact:String(data.get('contact')||'').trim(),consent:data.has('consent')})
-    }}>
-    <div className="common-actions" style={{gridColumn:'1/-1'}}>
-      <b style={{marginRight:'auto'}}>Zasílání předpisů</b>
-      {editable && <RentIcon icon="save" label="Uložit nastavení zasílání" type="submit" disabled={busy || mode==='legacy'}/>}
-    </div>
-    <label className="detail-form__field">Způsob zasílání
-      <select className="detail-form__input" value={mode} disabled={!editable||busy} onChange={e=>setMode(e.target.value as typeof mode)}>
-        {Object.entries(deliveryLabels).filter(([id])=>id!=='legacy'||c.mailMode==='legacy').map(([id,label])=>
-          <option value={id} key={id}>{label}</option>)}
-      </select>
-    </label>
-    {<label className="detail-form__field">E-mail z karty nájemníka
-      <input className="detail-form__input" type="email" name="contact" required={monthly} readOnly value={c.contact?.includes('@')?c.contact:''}/>
-    </label>}
-    {mode!=='off' && <>
-      <label className="detail-form__field">IBAN pronajímatele pro QR
-        <input className="detail-form__input" name="iban" readOnly={!editable||c.delegated} defaultValue={c.iban||''}/>
-      </label>
-      <label className="detail-form__field">Variabilní symbol
-        <input className="detail-form__input" name="vs" readOnly={!editable||c.delegated} defaultValue={c.vs||''}/>
-      </label>
-    </>}
-    {monthly && <small style={{gridColumn:'1/-1'}}>První den v měsíci odešle aktivní služba schválený předpis na další měsíc. Bez ověřeného účtu a VS odejde PDF bez platebního QR.</small>}
-    {monthly && editable && <label style={{gridColumn:'1/-1'}}><input type="checkbox" required name="consent"/> Ověřil jsem e-mail a souhlas se zasíláním.</label>}
-    {mode==='off' && <small>Potvrzení úhrad lze dál odesílat.</small>}
-    {saved && !changed && <span role="status">Nastavení uloženo.</span>}
-    {warning && <span role="alert">{warning}</span>}
-  </form>
 }
 type Movement = {
   id: string

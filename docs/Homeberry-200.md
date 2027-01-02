@@ -74,4 +74,8 @@ Ikona Obnovit se dotáže Resendu na poslední událost. Přijetí službou ješ
 
 Předpis, vyúčtování i potvrzení úhrady se odesílají na aktuální e-mail z karty nájemníka. Adresa je při odesílání pouze pro čtení. Po úpravě karty obnovte rozesílku. Pro zkoušku použijte u předpisu Odeslat test sobě. Původní příjemce zůstává v historii. Pokud byla zpráva přijata službou na starou adresu, řádek po změně kontaktu vyberte jednotlivě. Hromadný výběr ho vynechá.
 
-V hromadném přehledu má řádek sloupec Zasílání smlouvy. Volba Nezasílat nebo Ručně po potvrzení změní režim pro celou smlouvu. Pro jednorázové vynechání pouze zrušte zaškrtnutí. Režim Nezasílat se vztahuje na předpisy. Ruční potvrzení úhrady zůstává dostupné. Automatické zasílání nastavte úpravou smlouvy na kartě Účty v části Platební údaje, QR a rozesílka. Po změně e-mailu znovu ověřte kontakt a potvrďte souhlas před uložením automatiky.
+V hromadném přehledu má řádek sloupec Zasílání smlouvy. Volba Nezasílat nebo Ručně po potvrzení změní režim pro celou smlouvu. Pro jednorázové vynechání pouze zrušte zaškrtnutí. Režim Nezasílat se vztahuje na předpisy. Ruční potvrzení úhrady zůstává dostupné. Automatické zasílání nastavte úpravou smlouvy na kartě Detail v části Zasílání předpisů. Po změně e-mailu znovu ověřte kontakt a potvrďte souhlas před uložením automatiky.
+
+## 214 – Zasílání předpisů v detailu smlouvy
+
+U uložené smlouvy vyberte Upravit → Detail → Zasílání předpisů. Režim platí pro všechny EL smlouvy. Použijte hlavní disketu smlouvy. E-mail opravujte na kartě nájemníka. Zástupce s oprávněním může změnit režim, IBAN a VS upravuje pronajímatel. Nezasílat nevypíná potvrzení úhrad. Pro automatiku ověřte kontakt a potvrďte souhlas. Aktivní služba připravuje první den v měsíci schválené předpisy na následující měsíc.

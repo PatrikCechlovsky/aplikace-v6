@@ -1193,3 +1193,41 @@ test('Ruční rozesílka • jednotlivé adresy, vyřazení a ověření doruče
   await expect(page.getByText('Doručeno')).toHaveCount(3)
   expect(await page.evaluate(()=>window.sent.map(x=>x.to))).toEqual(['1@example.invalid','2@example.invalid'])
 })
+
+test('Detail smlouvy • režim bez vlastního formuláře, zástupce a souhlas',async({page})=>{
+  await page.setContent('<main></main>')
+  for(const name of ['react','react-dom'])await page.addScriptTag({path:path.join(root,'node_modules',name,'umd',name+'.production.min.js')})
+  await page.evaluate(()=>{
+    window.exports={}
+    window.writes=[]
+    const supabase={rpc:async(name,args)=>{
+      if(name==='rent_board')return {data:{contracts:[{id:'one',tenantKey:'tenant',contact:'a@example.invalid',mailMode:'manual',delegated:true}]}}
+      window.writes.push(args)
+      return {}
+    }}
+    window.require=n=>n==='react'?window.React:{supabase}
+  })
+  const code=ts.transpileModule(fs.readFileSync(path.join(root,'app/modules/060-smlouva/forms/ContractDelivery.tsx'),'utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2020}
+  }).outputText
+  await page.addScriptTag({content:'(function(exports){'+code+'\n})(window.exports)'})
+  await page.evaluate(()=>{
+    function Detail(){
+      const d=window.exports.useContractDelivery('one','unit')
+      return window.React.createElement('div',{},d.fields(false,false),window.React.createElement('button',{
+        disabled:!d.dirty||!!d.validate(),onClick:d.save
+      },'Uložit'))
+    }
+    window.ReactDOM.createRoot(document.querySelector('main')).render(window.React.createElement(Detail))
+  })
+  await expect(page.getByLabel('E-mail z karty')).toHaveValue('a@example.invalid')
+  await expect(page.getByLabel('IBAN')).not.toBeEditable()
+  await expect(page.locator('form')).toHaveCount(0)
+  await page.getByLabel('Způsob zasílání').selectOption('monthly')
+  await expect(page.getByRole('button')).toBeDisabled()
+  await page.getByRole('checkbox').check()
+  await expect(page.getByRole('button')).toBeEnabled()
+  await page.getByLabel('Způsob zasílání').selectOption('off')
+  await page.getByRole('button').click()
+  expect(await page.evaluate(()=>window.writes)).toEqual([{p_id:'one',p:{mode:'off',tenant:'tenant',iban:'',vs:'',contact:'a@example.invalid',consent:false}}])
+})

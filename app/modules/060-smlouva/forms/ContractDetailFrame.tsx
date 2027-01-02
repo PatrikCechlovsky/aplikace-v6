@@ -13,6 +13,7 @@ import { formatDateTime } from '@/app/lib/formatters/formatDateTime'
 import { listAttachments } from '@/app/lib/attachments'
 import { listUnits } from '@/app/lib/services/units'
 import {ContractChain,type Continuation} from '../components/ContinueContract'
+import { useContractDelivery } from './ContractDelivery'
 import RentTile from '@/app/modules/080-platby/tiles/RentTile'
 import { listProperties, listContractPrefixes } from '@/app/lib/services/properties'
 import { listLandlords } from '@/app/lib/services/landlords'
@@ -191,17 +192,29 @@ export default function ContractDetailFrame({
     }
   }, [formValue])
 
+  const delivery = useContractDelivery(isNewId(resolvedContract.id) ? null : resolvedContract.id, resolvedContract.unitId)
+  const changedParty = formValue.tenantId !== resolvedContract.tenantId ||
+    formValue.unitId !== resolvedContract.unitId || formValue.landlordId !== resolvedContract.landlordId
+  const deliveryRef = useRef(delivery)
+  const contractDirty = useRef(false)
+  useEffect(() => { deliveryRef.current = delivery }, [delivery])
+  useEffect(() => {
+    onDirtyChange?.(contractDirty.current || delivery.dirty)
+  }, [delivery.dirty, onDirtyChange])
+
   const markDirtyIfChanged = useCallback(
     (next: ContractFormValue) => {
       const isDirty = JSON.stringify(next) !== initialSnapshotRef.current
-      onDirtyChange?.(isDirty)
+      contractDirty.current = isDirty
+      onDirtyChange?.(isDirty || deliveryRef.current.dirty)
     },
     [onDirtyChange]
   )
 
   const handleFormDirtyChange = useCallback(
     (dirty: boolean) => {
-      onDirtyChange?.(dirty)
+      contractDirty.current = dirty
+      onDirtyChange?.(dirty || deliveryRef.current.dirty)
     },
     [onDirtyChange]
   )
@@ -436,6 +449,27 @@ export default function ContractDetailFrame({
   const handleSubmit = useCallback(async (): Promise<UiContract | null> => {
     const current = formValueRef.current
 
+    const prefs = deliveryRef.current
+    if (prefs.dirty) {
+      const problem = changedParty ? 'Před změnou účastníků nebo jednotky vraťte nastavení zasílání na původní hodnoty.' : prefs.validate()
+      if (problem) {
+        toast.showWarning(problem)
+        return null
+      }
+      if (!contractDirty.current) {
+        try {
+          await prefs.save()
+        } catch (error) {
+          toast.showError(error instanceof Error ? error.message : 'Zasílání se nepodařilo uložit.')
+          return null
+        }
+        onDirtyChange?.(false)
+        toast.showSuccess('Zasílání předpisů uloženo')
+        onSaved?.(resolvedContract)
+        return resolvedContract
+      }
+    }
+
     if (!current.cisloSmlouvy?.trim()) {
       toast.showWarning('Číslo smlouvy je povinné.')
       return null
@@ -588,6 +622,18 @@ export default function ContractDetailFrame({
         updatedBy: savedRow.updated_by,
       }
 
+      if (prefs.dirty) {
+        try {
+          await prefs.save()
+        } catch (error) {
+          toast.showError('Smlouva uložena, zasílání se neuložilo. ' + (error instanceof Error ? error.message : 'Zkuste to znovu.'))
+          contractDirty.current = false
+          initialSnapshotRef.current = JSON.stringify(current)
+          setResolvedContract(saved)
+          return null
+        }
+      }
+      contractDirty.current = false
       setResolvedContract(saved)
       const newInitial = buildInitialFormValue(saved)
       setFormValue(newInitial)
@@ -604,7 +650,7 @@ export default function ContractDetailFrame({
       toast.showError(err instanceof Error ? err.message : 'Chyba při ukládání smlouvy')
       return null
     }
-  }, [contract,continuation, resolvedContract, toast, onDirtyChange, onSaved, tenantSubjectType, landlordSubjectType,overlap,agreed,explanation])
+  }, [changedParty,contract,continuation, resolvedContract, toast, onDirtyChange, onSaved, tenantSubjectType, landlordSubjectType,overlap,agreed,explanation])
 
   useEffect(() => {
     onRegisterSubmit?.(handleSubmit)
@@ -680,6 +726,7 @@ export default function ContractDetailFrame({
           </div>}
           <ContractDetailForm
             contractId={resolvedContract.id}
+            delivery={delivery.fields(readOnly, changedParty)}
             contract={formValue}
             readOnly={readOnly}
             units={units}
@@ -737,7 +784,7 @@ export default function ContractDetailFrame({
           />
         ),
         relationsContent: !isNewId(resolvedContract.id) && <><ContractChain key={resolvedContract.id} id={resolvedContract.id}/><h3>Platby smlouvy</h3><RentTile key={resolvedContract.id} contractId={resolvedContract.id} embedded /></>,
-        accountsContent: (<>
+        accountsContent: (
 
           <ContractAccountsTab
             tenantId={formValue.tenantId || null}
@@ -762,8 +809,7 @@ export default function ContractDetailFrame({
               markDirtyIfChanged(formValueRef.current)
             }}
           />
-          {!isNewId(resolvedContract.id) && <RentTile contractId={resolvedContract.id} embedded settings={!readOnly} view="contracts" />}
-          </>),
+        ),
         systemBlocks,
       }}
     />
