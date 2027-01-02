@@ -464,7 +464,7 @@ export default function ContractDetailFrame({
           return null
         }
         onDirtyChange?.(false)
-        toast.showSuccess('Zasílání předpisů uloženo')
+        toast.showSuccess('Zasílání dokumentů uloženo')
         onSaved?.(resolvedContract)
         return resolvedContract
       }

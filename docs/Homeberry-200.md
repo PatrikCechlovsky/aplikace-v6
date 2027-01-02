@@ -79,3 +79,9 @@ V hromadném přehledu má řádek sloupec Zasílání smlouvy. Volba Nezasílat
 ## 214 – Zasílání předpisů v detailu smlouvy
 
 U uložené smlouvy vyberte Upravit → Detail → Zasílání předpisů. Režim platí pro všechny EL smlouvy. Použijte hlavní disketu smlouvy. E-mail opravujte na kartě nájemníka. Zástupce s oprávněním může změnit režim, IBAN a VS upravuje pronajímatel. Nezasílat nevypíná potvrzení úhrad. Pro automatiku ověřte kontakt a potvrďte souhlas. Aktivní služba připravuje první den v měsíci schválené předpisy na následující měsíc.
+
+## 215 – Potvrzení po přijetí platby
+
+Po SQL 213 spusťte Homeberry-215-potvrzeni.sql (migrace 154). V Detailu smlouvy se blok nově jmenuje Zasílání platebních dokumentů. Zasílání potvrzení o úhradě je nezávislé na zasílání předpisů. Výchozí volba Zeptat se ukáže částku a adresu po zápisu úhrady. Nezasílat vynechá dotaz a ponechá ruční vystavení. Automaticky vyžaduje ověřený kontakt a souhlas. Při změně adresy se pro novou adresu uplatní Zeptat se.
+
+Používá se pro nový příjem v aplikaci včetně částečné platby. Oprava, import a interní zápočet potvrzení nespouštějí. Počkejte na výsledek ve formuláři. Zápis peněz a požadavek na vystavení PDF s odesláním jsou dva samostatné kroky. Při přerušení nebo chybě znovu nezapisujte platbu. Otevřete potvrzení u konkrétní úhrady, zkontrolujte historii a případně odešlete ručně. Přijetí službou samo nepotvrzuje doručení do schránky.

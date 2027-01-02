@@ -1201,7 +1201,7 @@ test('Detail smlouvy • režim bez vlastního formuláře, zástupce a souhlas'
     window.exports={}
     window.writes=[]
     const supabase={rpc:async(name,args)=>{
-      if(name==='rent_board')return {data:{contracts:[{id:'one',tenantKey:'tenant',contact:'a@example.invalid',mailMode:'manual',delegated:true}]}}
+      if(name==='rent_board')return {data:{contracts:[{id:'one',tenantKey:'tenant',contact:'a@example.invalid',mailMode:'manual',receiptMode:'ask',delegated:true}]}}
       window.writes.push(args)
       return {}
     }}
@@ -1223,11 +1223,16 @@ test('Detail smlouvy • režim bez vlastního formuláře, zástupce a souhlas'
   await expect(page.getByLabel('E-mail z karty')).toHaveValue('a@example.invalid')
   await expect(page.getByLabel('IBAN')).not.toBeEditable()
   await expect(page.locator('form')).toHaveCount(0)
-  await page.getByLabel('Způsob zasílání').selectOption('monthly')
+  await page.getByLabel('Zasílání předpisů').selectOption('monthly')
   await expect(page.getByRole('button')).toBeDisabled()
   await page.getByRole('checkbox').check()
   await expect(page.getByRole('button')).toBeEnabled()
-  await page.getByLabel('Způsob zasílání').selectOption('off')
+  await page.getByLabel('Zasílání předpisů').selectOption('off')
   await page.getByRole('button').click()
   expect(await page.evaluate(()=>window.writes)).toEqual([{p_id:'one',p:{mode:'off',tenant:'tenant',iban:'',vs:'',contact:'a@example.invalid',consent:false}}])
+  await page.getByLabel('Zasílání potvrzení').selectOption('auto')
+  await expect(page.getByRole('button')).toBeDisabled()
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button').click()
+  expect(await page.evaluate(()=>window.writes[1].p)).toMatchObject({receiptMode:'auto',receiptConsent:true,saveStatements:false,mode:'off'})
 })

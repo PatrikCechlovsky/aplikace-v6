@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { paymentCode } from '../../lib/paymentCode'
-import { receiptFile, signedMessage } from '../../lib/receiptText'
+import { receiptFile, signedMessage, message } from '../../lib/receiptText'
 import { renderReceipt } from './pdf'
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -34,14 +34,14 @@ export async function POST(req: Request) {
     } = await db.auth.getUser(token)
     if (error || !user || user.is_anonymous) return fail('Přihlaste se znovu.', 401)
     const x = await req.json()
-    if (!/^[a-f0-9-]{36}$/i.test(x.id) || !['read', 'preview', 'issue', 'send'].includes(x.op))
+    if (!/^[a-f0-9-]{36}$/i.test(x.id) || !['read', 'preview', 'issue', 'send', 'afterPay'].includes(x.op))
       return fail('Neplatný požadavek.')
     const call = async (op: string, p: Record<string, unknown> = {}) => {
       const { data, error } = await db.rpc('receipt_command', { who: user.id, rid: x.id, op, p })
       if (error) throw Error(error.code === 'PGRST202' ? 'migration' : 'unavailable')
       return data
     }
-    const info = await call('read')
+    let info = await call('read')
     const s = info.source
     const code =
       info.bank?.vs && paymentCode(info.bank?.iban || '', Number(info.balance), info.bank?.vs || '', s.period.slice(5, 7) + s.period.slice(0, 4), '', { recipient:s.recipient, unit:s.unit, period:s.period })
@@ -65,6 +65,16 @@ export async function POST(req: Request) {
       return Response.json({ ...info, sender, account: user.id, mail, qr: !!code }, { headers })
     if (!info.eligible || !s.payer || !s.recipient)
       return fail('Ověřte platnost předpisu a jména obou stran.')
+    const afterPay = x.op === 'afterPay'
+    if (afterPay) {
+      const { data: mode, error } = await db.rpc('receipt_delivery_mode', { rid: x.id })
+      if (error || !['ask','auto'].includes(mode) || mode !== x.mode || (mode === 'ask' && x.confirm !== true))
+        return fail('Zkontrolujte nastavení zasílání potvrzení.')
+      if (!mail || !valid(x.to || '') || x.to !== info.contact?.trim() || Number(x.amount) !== Number(s.amount))
+        return fail('Ověřte e-mail nájemníka, částku a nastavení pošty.')
+      x.op = 'issue'
+      x.expected = s
+    }
     if (x.op === 'preview' || x.op === 'issue') {
       if (info.current) return fail('Potvrzení už existuje. Obnovte seznam.', 409)
       const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' })
@@ -96,7 +106,13 @@ export async function POST(req: Request) {
         filename: receiptFile(s, number),
         pdf: pdf.toString('base64'),
       })
-      return Response.json({ ok: true }, { headers })
+      if (!afterPay) return Response.json({ ok: true }, { headers })
+      info = await call('read')
+      if (info.number !== number || JSON.stringify(info.source) !== JSON.stringify(s))
+        return fail('Ověřte uložené potvrzení v historii.')
+      Object.assign(x, message(s), { sender, reply, doc: info.current, balance: info.balance,
+        due: info.due, confirm: true, ticket: x.id, qr: false })
+
     }
     if (!reply) return fail('Nejdříve spusťte SQL 131 pro kontakty plateb.', 503)
     if (

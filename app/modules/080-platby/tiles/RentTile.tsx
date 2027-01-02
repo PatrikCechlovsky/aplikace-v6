@@ -27,6 +27,7 @@ type Contract = {
   status: string
   iban?: string
   vs?: string
+  receiptMode?: 'ask'|'off'|'auto'
   mailMode?: 'manual'|'off'|'monthly'|'legacy'
   channel?: string
   contact?: string
@@ -250,6 +251,7 @@ export default function RentTile({
   const [receiptVisit, visit] = useState(0)
   const [returnReceipts, showReceipts] = useState(!!planBill?.receipts)
   const [receiptQuery, findReceipt] = useState('')
+  const [deliveryNotice, reportDelivery] = useState('')
   const [receipt, setReceipt] = useState<string>()
   const [archive, setArchive] = useState(false)
   const [future,showFuture]=useState(false)
@@ -257,6 +259,7 @@ export default function RentTile({
     openAttachments(false)
     showReceipts(false)
     findReceipt('')
+    reportDelivery('')
     setMode(next)
     setReceipt(undefined)
     select(id)
@@ -353,7 +356,34 @@ export default function RentTile({
             preferReceipt(String(op==='correct' ? p.receipt : p.key))
             showAccount(id)
           }
-          if (compact && op === 'pay' && typeof p.key === 'string') {
+          if (op === 'pay' && typeof p.key === 'string' && c?.receiptMode) {
+            setReceipt(p.key)
+            const to = c.contact?.trim() || ''
+            const mode = c.receiptMode
+            if (mode !== 'off' && !to.includes('@')) {
+              reportDelivery('Úhrada uložena. Pro zaslání potvrzení doplňte e-mail nájemníka.')
+            } else if (mode === 'auto' || (mode === 'ask' &&
+              window.confirm('Úhrada uložena. Vystavit a odeslat potvrzení o úhradě ' + money(Number(p.amount)) + ' na ' + to + '?'))) {
+              reportDelivery('Úhrada uložena. Odesílám potvrzení…')
+              try {
+                const { data } = await supabase.auth.getSession()
+                if (!data.session) throw Error()
+                const response = await fetch('/api/receipt-document', {
+                  method: 'POST',
+                  headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ op: 'afterPay', id: p.key, mode, confirm: true, to, amount: p.amount })
+                })
+                const result = await response.json()
+                if (!response.ok || result.state !== 'accepted') throw Error(result.error || '')
+                reportDelivery('Úhrada uložena. Potvrzení převzala e-mailová služba.')
+                refreshDocs(n => n + 1)
+              } catch (error) {
+                reportDelivery('Úhrada uložena. ' + (error instanceof Error && error.message ? error.message + ' ' : '') +
+                  'Před ručním odesláním zkontrolujte historii potvrzení.')
+                if (!reviewCredit) setMode('document')
+              }
+            }
+          } else if (compact && op === 'pay' && typeof p.key === 'string') {
             setReceipt(p.key)
             setMode('document')
             chooseQuick('document')
@@ -746,6 +776,7 @@ export default function RentTile({
   const content =
     mode === 'create' && writable && board ? (
       <section className="hb-rent detail-form">
+        {deliveryNotice && <p role="status">{deliveryNotice}</p>}
         {error && <p role="alert">{error}</p>}
         <form
           className="detail-form__grid detail-form__grid--narrow"
@@ -804,6 +835,7 @@ export default function RentTile({
       </section>
     ) : b && c && view === 'payments' ? (
       <section className="hb-rent detail-form" key={b.id}>
+        {deliveryNotice && <p role="status">{deliveryNotice}</p>}
         {error && <p role="alert">{error}</p>}
         {mode === 'statements' && canOpenStatement(b) && (
           <Statements

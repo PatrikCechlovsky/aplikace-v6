@@ -494,6 +494,8 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     const rolesSql=readFileSync('supabase/migrations/151_finance_roles.sql','utf8').replace(/^begin;|commit;\s*$/g,'')
     await db.exec(rolesSql)
     await db.exec(rolesSql)
+    const deliverySql=readFileSync('supabase/migrations/154_receipt_mode.sql','utf8').replace(/^begin;/,'').replace('commit;','')
+    await db.exec(deliverySql)
     const permissions=async(change=null)=>(await db.query('select finance_permissions($1,$2,$3,$4) as p',[uid(1),uid(8),uid(4),change])).rows[0].p[0]
     const payCost=(before,amount)=>db.query("select record_cost($1,$2,100,current_date,$3,'123','test')",[uid(3),before,amount])
     const checkDenied=async fn=>{
@@ -515,7 +517,15 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     assert.equal((await one('select count(*)::int as n from landlord_cost_groups')).n,1)
     assert.ok((await one('select rent_board() as data')).data.bills.some(b=>!b.readOnly && b.id===generated.id))
     await checkDenied(()=>db.query('select rent_preference($1,$2)',[uid(5),JSON.stringify({tenant:uid(2),mode:'manual',iban:'OTHER',vs:'123'})]))
+    const receiptPref=(receiptMode,receiptConsent=false)=>db.query('select rent_document_preference($1,$2)',[uid(5),JSON.stringify({tenant:uid(2),receiptMode,receiptConsent,contact:'test@example.invalid'})])
+    const receiptChoice=async()=> (await one('select rent_board() as data')).data.contracts.find(c=>c.id===uid(5)).receiptMode
+    assert.equal(await receiptChoice(),'ask')
+    await checkDenied(()=>receiptPref('auto'))
+    await receiptPref('off')
     await preference('manual')
+    assert.equal(await receiptChoice(),'off')
+    await receiptPref('auto',true)
+    assert.equal(await receiptChoice(),'auto')
     await db.exec('reset role')
     assert.equal((await one("select actor from hb_rent.delivery_preferences where contract_id='"+uid(5)+"'")).actor,uid(8))
     await db.exec('set role authenticated')
@@ -757,6 +767,9 @@ test('125 • plán EL, schválení, opravy, změna EL a zachování úhrad', as
     await db.exec(batchSql)
     await db.exec(readFileSync('supabase/migrations/150_bill_read_grants.sql','utf8'))
     await db.exec(readFileSync('supabase/migrations/153_current_tenant_email.sql','utf8'))
+    const receiptModeSql=readFileSync('supabase/migrations/154_receipt_mode.sql','utf8')
+    await db.exec(receiptModeSql)
+    await db.exec(receiptModeSql)
     await db.exec('begin')
     const batchId=(await one("select id from hb_rent.review where valid and confirmed and balance>0 and due is not null and archived is not true limit 1")).id
     const batch=async(op,p={},actor=uid(1))=>(await db.query('select statement_batch($1,$2,$3,$4) as v',[actor,batchId,op,JSON.stringify(p)])).rows[0].v
